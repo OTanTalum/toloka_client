@@ -1,1 +1,38 @@
 # toloka_client
+
+Flutter-застосунок для пошуку релізів на Android-планшеті й телефоні. Шукає на Утопії (utp.to) та Толоці (toloka.to), показує зображення з постів, дає magnet-посилання та програє відео через P2P, поки файл послідовно завантажується. Рішення й подальші етапи описані в [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Запуск
+
+Потрібні Flutter 3.47+ (Dart 3.13+) та Android SDK.
+
+```sh
+flutter pub get
+flutter run
+```
+
+Далі відкрийте «Акаунти» в меню та увійдіть в Утопію або Толоку своїм логіном і паролем. Паролі не зберігаються, лишаються тільки зашифровані сесії.
+
+### Без акаунтів
+
+```sh
+flutter run --dart-define=DEMO=true
+```
+
+Замість трекерів будуть вигадані релізи. Для «sintel» працюють magnet і перегляд: це вільний фільм Blender Foundation.
+
+## Перевірка
+
+```sh
+flutter analyze
+flutter test
+```
+
+## Складання APK
+
+```sh
+flutter build apk --debug     # build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk
+```
+
+Release-збірка поки підписується debug-ключем із шаблону Flutter. Перед поширенням потрібно налаштувати власний ключ.

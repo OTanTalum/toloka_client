@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../search/models.dart';
+import '../sources/release_source.dart';
+import 'formatting.dart';
+import 'providers.dart';
+import 'search_state.dart';
+
+/// Вхід у всі джерела, яким потрібен акаунт.
+class AccountsPage extends ConsumerWidget {
+  const AccountsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accounts = ref
+        .watch(sourcesProvider)
+        .whereType<AccountSource>()
+        .toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Акаунти')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(4),
+              child: Text(
+                'Пароль надсилається лише на сайт джерела й не зберігається. '
+                'На пристрої лишається зашифрована сесія.',
+              ),
+            ),
+            if (accounts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(4),
+                child: Text('Підключеним джерелам вхід не потрібен.'),
+              ),
+            for (final source in accounts)
+              AccountCard(key: ValueKey(source.id), source: source),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AccountCard extends ConsumerStatefulWidget {
+  const AccountCard({super.key, required this.source});
+
+  final AccountSource source;
+
+  @override
+  ConsumerState<AccountCard> createState() => _AccountCardState();
+}
+
+class _AccountCardState extends ConsumerState<AccountCard> {
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = true;
+  bool _signedIn = false;
+  String _message = 'перевіряємо…';
+
+  @override
+  void initState() {
+    super.initState();
+    _check(widget.source.verify);
+  }
+
+  @override
+  void dispose() {
+    _username.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check(
+    Future<void> Function() action, {
+    String? authRequired,
+  }) async {
+    if (!_busy) setState(() => _busy = true);
+    var signedIn = false;
+    var message = 'вхід виконано';
+    try {
+      await action();
+      signedIn = true;
+    } on SourceException catch (e) {
+      message = e.status == SourceStatus.authRequired && authRequired != null
+          ? authRequired
+          : statusText(e.status);
+    } catch (_) {
+      message = statusText(SourceStatus.failed);
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _signedIn = signedIn;
+      _message = message;
+    });
+  }
+
+  Future<void> _login() async {
+    final username = _username.text.trim();
+    final password = _password.text;
+    if (username.isEmpty || password.isEmpty) {
+      setState(() => _message = 'введіть логін і пароль');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    await _check(
+      () => widget.source.login(username, password),
+      authRequired: 'логін або пароль не прийнято',
+    );
+    if (!mounted) return;
+    _password.clear();
+    if (_signedIn) ref.read(searchProvider.notifier).refresh();
+  }
+
+  Future<void> _logout() async {
+    await widget.source.logout();
+    await _check(widget.source.verify);
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Text(
+            '${widget.source.displayName}: $_message',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_signedIn)
+            OutlinedButton(
+              onPressed: _busy ? null : _logout,
+              child: const Text('Вийти'),
+            )
+          else ...[
+            TextField(
+              controller: _username,
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Логін',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _busy ? null : _login(),
+              decoration: const InputDecoration(
+                labelText: 'Пароль',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : _login,
+              child: const Text('Увійти'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}

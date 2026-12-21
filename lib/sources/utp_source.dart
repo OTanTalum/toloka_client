@@ -1,0 +1,169 @@
+import 'package:flutter/foundation.dart';
+import 'package:html/dom.dart';
+import 'package:html/parser.dart' as html;
+
+import '../search/models.dart';
+import '../search/title_parser.dart';
+import '../torrent/torrent_data.dart';
+import 'release_source.dart';
+import 'site_client.dart';
+import 'source_http.dart';
+
+final utpBase = Uri.https('utp.to', '/');
+
+/// UTP.to (рушій UNIT3D) через сторінку списку торентів.
+class UtpSource implements AccountSource, TorrentSource {
+  const UtpSource(this._site);
+
+  static const sourceId = 'utp';
+
+  final SiteClient _site;
+
+  @override
+  String get id => sourceId;
+  @override
+  String get displayName => 'Утопія';
+  @override
+  Duration get timeout => const Duration(seconds: 20);
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    final page = await _site.page(
+      Uri(
+        path: 'torrents',
+        queryParameters: {
+          'name': query.title,
+          'view': 'list',
+          'perPage': '100',
+          'page': ?cursor,
+          // З фільтром дати найновіші релізи мають бути на першій сторінці.
+          if (query.addedFrom != null) ...{
+            'sortField': 'created_at',
+            'sortDirection': 'desc',
+          },
+        },
+      ),
+      cancel,
+    );
+    return compute(parseUtpSearch, page);
+  }
+
+  @override
+  Future<void> login(String username, String password) async {
+    await _site.clearSession();
+    final cancel = CancelSignal();
+    final loginPage = Uri(path: 'login');
+    final form = await _site.request(loginPage, cancel);
+    ensureSuccess(form);
+    final token = html
+        .parse(responseText(form))
+        .querySelector('form input[name=_token]')
+        ?.attributes['value'];
+    if (token == null) throw const SourceException(SourceStatus.parseError);
+
+    final response = await _site.request(
+      loginPage,
+      cancel,
+      form: {
+        '_token': token,
+        'username': username,
+        'password': password,
+        'remember': 'on',
+      },
+    );
+    if (response.headers.value('location')?.contains('two-factor') ?? false) {
+      await _site.clearSession();
+      throw const SourceException(SourceStatus.twoFactor);
+    }
+    await verify();
+  }
+
+  @override
+  Future<void> logout() => _site.clearSession();
+
+  @override
+  Future<void> verify() async {
+    ensureUtpSignedIn(
+      html.parse(await _site.page(Uri(path: 'torrents'), CancelSignal())),
+    );
+  }
+
+  @override
+  Future<TorrentData> loadTorrent(
+    Release release, {
+    required CancelSignal cancel,
+  }) => _site.torrent(
+    release.torrentUrl ?? Uri(path: 'torrents/download/${release.id}'),
+    cancel,
+  );
+}
+
+final _torrentHref = RegExp(
+  r'^(?:https://utp\.to)?/torrents/([1-9]\d{0,11})/?(?:[?#].*)?$',
+);
+
+void ensureUtpSignedIn(Document page) {
+  if (page.querySelector('input[type=password]') != null) {
+    throw const SourceException(SourceStatus.authRequired);
+  }
+}
+
+SourcePage parseUtpSearch(String body) {
+  final page = html.parse(body);
+  ensureUtpSignedIn(page);
+  final releases = [
+    for (final row in page.querySelectorAll('tr[data-torrent-id]'))
+      ?_parseRow(row),
+  ];
+  // Порожня видача має ту саму таблицю, але без рядків.
+  if (releases.isEmpty && page.querySelector('table.data-table') == null) {
+    throw const SourceException(SourceStatus.parseError);
+  }
+  final next = page.querySelector('.pagination a[rel=next]');
+  final button = page.querySelector('.pagination button[rel=next]');
+  return SourcePage(
+    releases,
+    nextCursor: next == null
+        ? (button == null ? null : '2')
+        : Uri.tryParse(next.attributes['href'] ?? '')?.queryParameters['page'],
+  );
+}
+
+Release? _parseRow(Element row) {
+  final link = row.querySelector('a.torrent-search--list__name[href]');
+  final id = _torrentHref.firstMatch(link?.attributes['href'] ?? '')?[1];
+  final title = link?.text.trim().replaceAll(RegExp(r'\s+'), ' ') ?? '';
+  if (id == null || title.isEmpty) return null;
+
+  String text(String name) =>
+      row.querySelector('.torrent-search--list__$name')?.text.trim() ?? '';
+  String? attribute(String selector, String name) =>
+      row.querySelector(selector)?.attributes[name];
+
+  final poster = imageUrl(
+    attribute('img.torrent-search--list__poster-img', 'src'),
+    base: utpBase,
+  );
+  final magnet = attribute('a[href^="magnet:"]', 'href');
+  final addedOn = attribute('time[datetime]', 'datetime');
+  return describeRelease(
+    id: id,
+    source: UtpSource.sourceId,
+    title: title,
+    sourceUrl: utpBase.resolve('torrents/$id'),
+    quality: parseQuality(text('resolution')),
+    sizeBytes: parseSize(text('size')),
+    seeders: int.tryParse(text('seeders')),
+    addedOn: addedOn == null ? null : DateTime.tryParse(addedOn),
+    torrentUrl: magnet == null ? null : Uri.tryParse(magnet),
+    // Заглушка UNIT3D та зображення, доступні лише із сесією, не підходять.
+    previewUrl:
+        poster?.host == 'via.placeholder.com' || poster?.host == utpBase.host
+        ? null
+        : poster,
+  );
+}
