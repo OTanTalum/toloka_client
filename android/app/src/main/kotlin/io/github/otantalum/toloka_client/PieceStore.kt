@@ -41,6 +41,8 @@ class PieceStore(
     sideIndexes: List<Int> = emptyList(),
     /** Скільки місця на диску не займати. */
     private val spareBytes: Long,
+    /** Готує порожній файл, у який libtorrent писатиме з кінця й середини. */
+    private val createFile: (File) -> Unit,
 ) {
     private class Segment(val from: Int, val to: Int, val wanted: BitSet, val directory: File) {
         /** Перевірені частини. */
@@ -313,6 +315,10 @@ class PieceStore(
 
         val directory = segmentDirectory().apply { mkdirs() }
         counter++
+        fileIn(directory).takeIf { !it.exists() }?.let {
+            it.parentFile!!.mkdirs()
+            createFile(it)
+        }
         resumed?.let { have ->
             val bits = bitfield(pieceCount)
             for (piece in have.stream()) bits.set_bit(piece)

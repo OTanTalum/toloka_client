@@ -30,6 +30,7 @@ class TorrentStreamer(
     private val directory: File,
     cache: File,
     private val spareBytes: Long = 300L * 1024 * 1024,
+    private val createFile: (File) -> Unit = {},
 ) {
     private val cache = VideoCache(cache)
     private var session: SessionManager? = null
@@ -103,7 +104,7 @@ class TorrentStreamer(
         val session = session ?: throw StreamException("closed")
         val params = params ?: throw StreamException("closed")
         check(store == null) { "Only one file can be streamed per open()" }
-        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes).also { store = it }
+        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes, createFile).also { store = it }
         return StreamServer(store).also { server = it }.url
     }
 
