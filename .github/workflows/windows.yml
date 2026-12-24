@@ -3,7 +3,7 @@ name: Windows
 on:
   pull_request:
   push:
-    branches: ["feature/search-and-p2p-player"]
+    branches: ["main"]
 
 permissions:
   contents: read
