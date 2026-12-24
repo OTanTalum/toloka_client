@@ -33,15 +33,20 @@ List<String> _split(String path) => [
 
 /// Серія, яка йде в торенті після [current]. null — це остання серія.
 TorrentVideo? nextEpisode(List<TorrentVideo> videos, TorrentVideo current) {
+  final episodes = mainVideos(videos)..sort(compareEpisodes);
+  final at = episodes.indexWhere((v) => v.index == current.index);
+  return at < 0 ? null : episodes.elementAtOrNull(at + 1);
+}
+
+/// Фільм або серії без семплів і доповнень.
+List<TorrentVideo> mainVideos(List<TorrentVideo> videos) {
   final sizes = [for (final v in videos) v.size]..sort();
   // Семпли й заставки значно менші за звичайну серію.
   final minSize = sizes[sizes.length ~/ 2] ~/ 4;
-  final episodes = [
+  return [
     for (final v in videos)
       if (v.size >= minSize && !_extras.hasMatch(v.path)) v,
-  ]..sort(compareEpisodes);
-  final at = episodes.indexWhere((v) => v.index == current.index);
-  return at < 0 ? null : episodes.elementAtOrNull(at + 1);
+  ];
 }
 
 /// «Сезон 1, серія 2», а якщо номерів у назві немає — сама назва файлу.

@@ -50,12 +50,20 @@ enum SubtitleHeight {
 
 /// Доріжка, яку користувач вибрав минулого разу.
 class SubtitleChoice {
-  const SubtitleChoice({this.language, this.title, this.forced = false});
+  const SubtitleChoice({
+    this.language,
+    this.title,
+    this.forced = false,
+    this.external = false,
+  });
 
   /// Код із [languageCode]; null — у файлі мову не вказано.
   final String? language;
   final String? title;
   final bool forced;
+
+  /// Окремий файл із роздачі, а не вбудована доріжка.
+  final bool external;
 }
 
 /// Налаштування субтитрів, спільні для всіх відео.
@@ -89,6 +97,7 @@ class SubtitleSettings {
           language: choice['language'] as String?,
           title: choice['title'] as String?,
           forced: choice['forced'] == true,
+          external: choice['external'] == true,
         ),
         _ => null,
       },
@@ -149,6 +158,7 @@ class SubtitleSettings {
         'language': choice.language,
         'title': choice.title,
         'forced': choice.forced,
+        'external': choice.external,
       },
   };
 }
@@ -199,11 +209,16 @@ const _languages = {
 String? languageCode(String? tag) {
   final base = tag?.toLowerCase().split(RegExp('[-_]')).first;
   if (base == null || base.isEmpty || base == 'und') return null;
-  if (_languages.containsKey(base)) return base;
+  return knownLanguage(base) ?? base;
+}
+
+/// Код мови для «uk» чи «ukr», null — такого коду немає в переліку.
+String? knownLanguage(String code) {
+  if (_languages.containsKey(code)) return code;
   for (final MapEntry(:key, value: (aliases, _)) in _languages.entries) {
-    if (aliases.contains(base)) return key;
+    if (aliases.contains(code)) return key;
   }
-  return base;
+  return null;
 }
 
 /// Назва мови українською, а для рідкісної — код із файлу.

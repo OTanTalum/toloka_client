@@ -12,6 +12,7 @@ import '../search/title_parser.dart';
 import '../sources/release_source.dart';
 import '../storage/library_store.dart';
 import '../torrent/episodes.dart';
+import '../torrent/subtitle_files.dart';
 import '../torrent/subtitle_tracks.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
@@ -58,6 +59,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   late TorrentData _data;
   List<TorrentVideo> _videos = const [];
   TorrentVideo? _file;
+
+  /// Файли субтитрів до цього відео, які ще качаються.
+  List<TorrentFile> _subtitleFiles = const [];
+  bool _addingSubtitles = false;
 
   /// Попередню серію закрито, а наступну ще не відкрито.
   bool _switching = false;
@@ -137,6 +142,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       unawaited(_library.saveEntry(entry));
     }
     _statsTimer?.cancel();
+    _subtitleFiles = const [];
     _switching = true;
     setState(() => _stats = null);
     await _player!.stop();
@@ -147,7 +153,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   });
 
   Future<void> _load(TorrentVideo file) async {
-    final url = await _torrent.stream(file.index);
+    final subtitleFiles = subtitlesFor(
+      file,
+      _videos,
+      await _torrent.subtitles(),
+    );
+    final url = await _torrent.stream(
+      file.index,
+      subtitles: [for (final s in subtitleFiles) s.index],
+    );
     final library = await ref.read(libraryProvider.future);
     final store = ref.read(libraryStoreProvider);
     final subtitleDelay = await store.subtitleDelay(widget.release, file.name);
@@ -156,6 +170,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final player = _player ?? await _createPlayer();
     await _subtitles?.restart(subtitleDelay);
     if (!mounted) return;
+    _subtitleFiles = subtitleFiles;
+    _subtitles?.loading = subtitleFiles.isNotEmpty;
     _switching = false;
     await player.open(
       Media(
@@ -261,7 +277,40 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final stats = await _torrent.stats();
     if (!mounted) return;
     setState(() => _stats = stats);
-    if (stats.error != null) _fail(_torrentError(stats.error!));
+    if (stats.error != null) return _fail(_torrentError(stats.error!));
+    await _addSubtitleFiles();
+  }
+
+  /// Плеєр приймає доріжки лише до вже відкритого відео.
+  Future<void> _addSubtitleFiles() async {
+    final video = _file;
+    final subtitles = _subtitles;
+    final waiting = _subtitleFiles;
+    if (_addingSubtitles || waiting.isEmpty) return;
+    if (video == null || subtitles == null) return;
+    if (_player!.state.duration == Duration.zero) return;
+    _addingSubtitles = true;
+    try {
+      final ready = <SubtitleFile>[];
+      final left = <TorrentFile>[];
+      for (final file in waiting) {
+        final bytes = await _torrent.subtitle(file.index);
+        if (bytes == null) {
+          left.add(file);
+        } else {
+          ready.add(readSubtitles(file, video, bytes));
+        }
+      }
+      // Тим часом могла ввімкнутися наступна серія.
+      if (!mounted || !identical(waiting, _subtitleFiles)) return;
+      _subtitleFiles = left;
+      await subtitles.addFiles(ready);
+      if (mounted) subtitles.loading = _subtitleFiles.isNotEmpty;
+    } on PlatformException catch (e) {
+      debugPrint('Subtitles: $e');
+    } finally {
+      _addingSubtitles = false;
+    }
   }
 
   Future<void> _guard(Future<void> Function() action) async {

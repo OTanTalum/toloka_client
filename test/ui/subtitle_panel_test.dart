@@ -102,6 +102,14 @@ void main() {
     expect(find.byType(SubtitleText), findsNothing);
   });
 
+  testWidgets('видно, що файли субтитрів ще качаються', (tester) async {
+    final subtitles = await open(tester, []);
+    expect(find.text('До цього відео немає субтитрів.'), findsOneWidget);
+    subtitles.loading = true;
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Завантажуємо файли'), findsOneWidget);
+  });
+
   testWidgets('довгий список згорнуто, українська перша', (tester) async {
     await open(tester, [
       for (var i = 1; i <= 20; i++)

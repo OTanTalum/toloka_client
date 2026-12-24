@@ -28,7 +28,9 @@ class MainActivity : FlutterActivity() {
                     val outcome = runCatching<Any?> {
                         when (call.method) {
                             "open" -> streamer.open(call.argument("torrent"), call.argument("magnet"))
-                            "stream" -> streamer.stream(call.argument<Int>("index")!!)
+                            "stream" -> streamer.stream(call.argument<Int>("index")!!, call.argument<List<Int>>("subtitles")!!)
+                            "subtitles" -> streamer.subtitles()
+                            "subtitle" -> streamer.subtitle(call.argument<Int>("index")!!)
                             "stats" -> streamer.stats()
                             "close" -> { streamer.close(); null }
                             else -> error("Unknown method ${call.method}")

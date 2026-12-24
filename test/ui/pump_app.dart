@@ -88,10 +88,15 @@ class FakePlayer implements TorrentPlayer {
     (index: 3, name: 'S01E01.mkv', path: 'S01E01.mkv', size: 1000000000),
   ];
   @override
-  Future<Uri> stream(int fileIndex) => throw PlatformException(
-    code: 'no_space',
-    details: {'needed': 65500000000, 'free': 4700000000},
-  );
+  Future<List<TorrentFile>> subtitles() async => const [];
+  @override
+  Future<Uint8List?> subtitle(int fileIndex) async => null;
+  @override
+  Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) =>
+      throw PlatformException(
+        code: 'no_space',
+        details: {'needed': 65500000000, 'free': 4700000000},
+      );
   @override
   Future<TorrentStats> stats() => throw UnimplementedError();
   @override

@@ -57,9 +57,17 @@ class TorrentStreamer(private val directory: File, cache: File) {
             // Інакше наступний трекер питають лише тоді, коли попередній не відповів за 10 с.
             session.applySettings(SettingsPack().setBoolean(bool_types.announce_to_all_tiers.swigValue(), true))
         }
-        val files = params.torrentInfo.files()
-        val videos = (0 until files.numFiles())
-            .filter { files.fileName(it).substringAfterLast('.').lowercase() in VIDEO_EXTENSIONS }
+        return filesWith(VIDEO_EXTENSIONS).ifEmpty { throw StreamException("no_video") }
+    }
+
+    /** Текстові субтитри, що лежать у торенті окремими файлами. */
+    fun subtitles(): List<Map<String, Any>> =
+        filesWith(SUBTITLE_EXTENSIONS).filter { it["size"] as Long <= MAX_SUBTITLE_BYTES }
+
+    private fun filesWith(extensions: Set<String>): List<Map<String, Any>> {
+        val files = (params ?: throw StreamException("closed")).torrentInfo.files()
+        return (0 until files.numFiles())
+            .filter { files.fileName(it).substringAfterLast('.').lowercase() in extensions }
             .map {
                 mapOf(
                     "index" to it,
@@ -68,17 +76,19 @@ class TorrentStreamer(private val directory: File, cache: File) {
                     "size" to files.fileSize(it),
                 )
             }
-        if (videos.isEmpty()) throw StreamException("no_video")
-        return videos
     }
 
-    fun stream(fileIndex: Int): String {
+    /** Разом із відео качаються й файли [subtitles]. */
+    fun stream(fileIndex: Int, subtitles: List<Int>): String {
         val session = session ?: throw StreamException("closed")
         val params = params ?: throw StreamException("closed")
         check(store == null) { "Only one file can be streamed per open()" }
-        val store = PieceStore(session, params, fileIndex, directory, cache).also { store = it }
+        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles).also { store = it }
         return StreamServer(store).also { server = it }.url
     }
+
+    /** null — файл ще качається. */
+    fun subtitle(index: Int): ByteArray? = (store ?: throw StreamException("closed")).sideFile(index)
 
     fun stats(): Map<String, Any?> = store?.stats() ?: throw StreamException("closed")
 
@@ -98,5 +108,7 @@ class TorrentStreamer(private val directory: File, cache: File) {
         const val METADATA_TIMEOUT_SECONDS = 45
         val VIDEO_EXTENSIONS =
             setOf("mkv", "mp4", "avi", "m4v", "mov", "ts", "m2ts", "webm", "wmv", "mpg", "mpeg", "vob")
+        val SUBTITLE_EXTENSIONS = setOf("srt", "ass", "ssa", "vtt")
+        const val MAX_SUBTITLE_BYTES = 10L * 1024 * 1024
     }
 }

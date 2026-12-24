@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'torrent_data.dart';
 
 /// [path] — шлях усередині торента: у папках сезонів назви файлів повторюються.
-typedef TorrentVideo = ({int index, String name, String path, int size});
+typedef TorrentFile = ({int index, String name, String path, int size});
+typedef TorrentVideo = TorrentFile;
 
 /// [progress] — частка файлу на диску, від 0 до 1. Якщо [chunked], файл
 /// не вміщується: качається частинами, а переглянуте видаляється.
@@ -24,13 +25,18 @@ class TorrentPlayer {
   static const _channel = MethodChannel('toloka_client/torrent');
 
   /// Повертає відеофайли торента, а попередній закриває. Для magnet спершу шукає метадані в мережі.
-  Future<List<TorrentVideo>> open(TorrentData data) async {
-    final files = await _channel.invokeListMethod<Map>('open', {
-      if (data is TorrentFileData)
-        'torrent': data.bytes
-      else
-        'magnet': '${data.magnet}',
-    });
+  Future<List<TorrentVideo>> open(TorrentData data) => _files('open', {
+    if (data is TorrentFileData)
+      'torrent': data.bytes
+    else
+      'magnet': '${data.magnet}',
+  });
+
+  /// Окремі файли текстових субтитрів відкритого торента.
+  Future<List<TorrentFile>> subtitles() => _files('subtitles');
+
+  Future<List<TorrentFile>> _files(String method, [Object? arguments]) async {
+    final files = await _channel.invokeListMethod<Map>(method, arguments);
     return [
       for (final f in files!)
         (
@@ -44,9 +50,18 @@ class TorrentPlayer {
 
   /// Локальна адреса, з якої плеєр читає файл під час завантаження.
   /// Після одного [open] можна ввімкнути лише один файл.
-  Future<Uri> stream(int fileIndex) async => Uri.parse(
-    (await _channel.invokeMethod<String>('stream', {'index': fileIndex}))!,
-  );
+  /// Разом із ним качаються файли [subtitles].
+  Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) async =>
+      Uri.parse(
+        (await _channel.invokeMethod<String>('stream', {
+          'index': fileIndex,
+          'subtitles': subtitles,
+        }))!,
+      );
+
+  /// Вміст файлу субтитрів, переданого в [stream]; null — ще качається.
+  Future<Uint8List?> subtitle(int fileIndex) =>
+      _channel.invokeMethod<Uint8List>('subtitle', {'index': fileIndex});
 
   Future<TorrentStats> stats() async {
     final s = (await _channel.invokeMapMethod<String, Object?>('stats'))!;

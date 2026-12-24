@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../storage/subtitle_settings.dart';
+import 'subtitle_files.dart';
 
-/// Вбудована у файл доріжка субтитрів.
+/// Доріжка субтитрів, вбудована у відео або додана окремим файлом.
 class SubtitleOption {
   const SubtitleOption({
     required this.id,
@@ -14,6 +15,7 @@ class SubtitleOption {
     this.language,
     this.codec,
     this.forcedFlag = false,
+    this.external = false,
   });
 
   static final _forcedTitle = RegExp(
@@ -32,6 +34,7 @@ class SubtitleOption {
   final String? language;
   final String? codec;
   final bool forcedFlag;
+  final bool external;
 
   /// Лише написи в кадрі та іншомовні репліки, а не весь діалог.
   bool get forced => forcedFlag || _forcedTitle.hasMatch(title ?? '');
@@ -43,6 +46,7 @@ class SubtitleOption {
     language: languageCode(language),
     title: title,
     forced: forced,
+    external: external,
   );
 
   String get label {
@@ -56,6 +60,7 @@ class SubtitleOption {
         title,
       if (forcedFlag && !_forcedTitle.hasMatch(title ?? '')) 'форсовані',
     ].join(' · ');
+    if (external) return name.isEmpty ? 'Файл субтитрів' : '$name · файл';
     return name.isEmpty ? 'Доріжка $id' : name;
   }
 }
@@ -70,11 +75,16 @@ class SubtitleOption {
   for (final track in (jsonDecode(trackList) as List).cast<Map>()) {
     if (track['type'] != 'sub') continue;
     final id = '${track['id']}';
+    final external = track['external'] == true;
+    final title = track['title'] as String?;
+    final language = track['lang'] as String?;
     options.add(
       SubtitleOption(
         id: id,
-        title: track['title'] as String?,
-        language: track['lang'] as String?,
+        // Так media_kit позначає файл без назви та мови.
+        title: external && title == 'external' ? null : title,
+        language: external && language == 'auto' ? null : language,
+        external: external,
         codec: track['codec'] as String?,
         forcedFlag: track['forced'] == true,
       ),
@@ -85,13 +95,15 @@ class SubtitleOption {
 }
 
 /// Доріжка, найближча до останнього вибору користувача: та сама мова, далі
-/// той самий вид (повні чи форсовані) і та сама назва. null — мови немає.
+/// той самий вид (повні чи форсовані), файл чи вбудована і та сама назва. null — мови немає.
 SubtitleOption? matchSubtitles(
   List<SubtitleOption> options,
   SubtitleChoice choice,
 ) {
   int score(SubtitleOption o) =>
-      (o.forced == choice.forced ? 2 : 0) + (o.title == choice.title ? 1 : 0);
+      (o.forced == choice.forced ? 4 : 0) +
+      (o.external == choice.external ? 2 : 0) +
+      (o.title == choice.title ? 1 : 0);
   SubtitleOption? best;
   for (final option in options) {
     if (languageCode(option.language) != choice.language) continue;
@@ -107,6 +119,9 @@ abstract interface class SubtitleEngine {
 
   /// null вимикає субтитри.
   Future<void> select(String? id);
+
+  /// Додає доріжку з файлу. Плеєр одразу її вмикає.
+  Future<void> add(SubtitleFile file);
 }
 
 class MpvSubtitleEngine implements SubtitleEngine {
@@ -126,6 +141,11 @@ class MpvSubtitleEngine implements SubtitleEngine {
   Future<void> select(String? id) => _player.setSubtitleTrack(
     id == null ? SubtitleTrack.no() : SubtitleTrack(id, null, null),
   );
+
+  @override
+  Future<void> add(SubtitleFile file) => _player.setSubtitleTrack(
+    SubtitleTrack.data(file.text, title: file.title, language: file.language),
+  );
 }
 
 /// Субтитри відкритого відео: доріжки, вибрана з них і затримка.
@@ -143,7 +163,15 @@ class PlayerSubtitles extends ChangeNotifier {
   List<SubtitleOption> _options = const [];
   String? _selected;
   Duration _delay = Duration.zero;
-  bool _restored = false;
+  SubtitleSettings _settings = const SubtitleSettings();
+
+  /// Доріжку вже вибрав користувач, сама вона більше не змінюється.
+  bool _chosen = false;
+
+  /// Доріжки, серед яких уже шукали минулий вибір.
+  Set<String> _matched = const {};
+  bool _loading = false;
+  bool _adding = false;
   bool _disposed = false;
 
   List<SubtitleOption> get options => _options;
@@ -151,36 +179,73 @@ class PlayerSubtitles extends ChangeNotifier {
       _options.where((o) => o.id == _selected).firstOrNull;
   Duration get delay => _delay;
 
+  /// Файли субтитрів із роздачі ще качаються.
+  bool get loading => _loading;
+  set loading(bool value) {
+    if (_loading == value) return;
+    _loading = value;
+    notifyListeners();
+  }
+
   /// Наступний файл у тому самому плеєрі: доріжки інші, а затримка своя.
   Future<void> restart(Duration delay) async {
     _options = const [];
     _selected = null;
-    _restored = false;
+    _chosen = false;
+    _matched = const {};
+    _loading = false;
     _delay = delay;
     notifyListeners();
     await _applyDelay();
   }
 
-  /// Викликається щоразу, коли змінився список доріжок у плеєрі. Уперше
-  /// вмикає те, що користувач вибрав минулого разу.
+  /// Викликається щоразу, коли змінився список доріжок у плеєрі. Доки
+  /// користувач нічого не вибрав, вмикає те саме, що минулого разу.
   Future<void> refresh(SubtitleSettings settings) async {
+    _settings = settings;
+    if (_adding) return;
     final tracks = parseSubtitleTracks(await _engine.get('track-list'));
-    if (_disposed) return;
+    if (_disposed || _adding) return;
     _options = tracks.options;
     _selected = tracks.selected;
     await _showImages();
     if (_disposed) return;
     notifyListeners();
-    if (_restored || _options.isEmpty) return;
-    _restored = true;
-    if (settings.off) return select(null);
+    if (_chosen || _options.isEmpty) return;
+    if (settings.off) {
+      if (_selected != null) await _switchTo(null);
+      return;
+    }
+    final ids = {for (final option in _options) option.id};
+    if (setEquals(ids, _matched)) return;
+    _matched = ids;
     final choice = settings.choice;
     final match = choice == null ? null : matchSubtitles(_options, choice);
-    if (match != null && match.id != _selected) await select(match);
+    if (match != null && match.id != _selected) await _switchTo(match);
   }
 
-  Future<void> select(SubtitleOption? option) async {
-    _restored = true;
+  /// Додає файли з роздачі, не змінюючи ввімкненої доріжки.
+  Future<void> addFiles(List<SubtitleFile> files) async {
+    if (files.isEmpty) return;
+    _adding = true;
+    try {
+      for (final file in files) {
+        await _engine.add(file);
+        if (_disposed) return;
+      }
+      await _engine.select(_selected);
+    } finally {
+      _adding = false;
+    }
+    if (!_disposed) await refresh(_settings);
+  }
+
+  Future<void> select(SubtitleOption? option) {
+    _chosen = true;
+    return _switchTo(option);
+  }
+
+  Future<void> _switchTo(SubtitleOption? option) async {
     _selected = option?.id;
     notifyListeners();
     await _engine.select(option?.id);

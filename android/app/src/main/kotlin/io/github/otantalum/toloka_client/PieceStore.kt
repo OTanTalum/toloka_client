@@ -38,6 +38,7 @@ class PieceStore(
     private val fileIndex: Int,
     private val root: File,
     private val cache: VideoCache,
+    sideIndexes: List<Int> = emptyList(),
 ) {
     private class Segment(val from: Int, val to: Int, val wanted: BitSet, val directory: File) {
         /** Перевірені частини. */
@@ -57,6 +58,7 @@ class PieceStore(
     class Available(val file: File, val end: Long)
 
     private val files = params.torrentInfo.files()
+    private val side = SideFiles(files, sideIndexes)
     private val pieceCount = params.torrentInfo.numPieces()
     val pieceLength = params.torrentInfo.pieceLength().toLong()
     val fileOffset = files.fileOffset(fileIndex)
@@ -83,7 +85,8 @@ class PieceStore(
     private var leadDeadline = 0L
     private var closed = false
     private var error: String? = null
-    private val cacheKey = "${params.torrentInfo.infoHash().toHex()}:$fileIndex"
+    // Частина на межі файлів придатна лише з тим самим набором файлів.
+    private val cacheKey = (listOf(params.torrentInfo.infoHash().toHex(), fileIndex) + sideIndexes).joinToString(":")
     private var resumed: BitSet? = null
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
@@ -227,6 +230,10 @@ class PieceStore(
         )
     }
 
+    /** Файл субтитрів цілком або null, якщо він ще качається. */
+    @Synchronized
+    fun sideFile(index: Int): ByteArray? = side.read(index)
+
     @Synchronized
     fun close() {
         if (closed) return
@@ -239,7 +246,7 @@ class PieceStore(
     /** Після зупинки сесії лишає файл у кеші, щоб не качати його знову. */
     fun keep() {
         val segment = stored.singleOrNull()?.takeIf { !chunked } ?: return
-        cache.put(cacheKey, segment.directory, segment.have)
+        cache.put(cacheKey, segment.directory, segment.have.apply { or(side.have) })
     }
 
     private fun segmentDirectory() = File(root, "chunk-$counter")
@@ -257,6 +264,7 @@ class PieceStore(
         if (segment != null) {
             // Сповіщення можуть загубитися, коли їх забагато.
             segment.have.or(piecesOf(handle!!.status(TorrentHandle.QUERY_PIECES)))
+            side.update(handle!!, segment.directory)
             if (!lead.isEmpty) {
                 lead.andNot(segment.have)
                 if (!lead.isEmpty && System.nanoTime() < leadDeadline) return true
@@ -286,6 +294,7 @@ class PieceStore(
             for (piece in maxOf(firstPiece, lastPiece - tail + 1)..lastPiece) if (directoryWith(piece) == null) wanted.set(piece)
         }
         freeze()
+        side.reset()
         if (!makeRoom(wanted.cardinality(), required)) return
 
         val directory = segmentDirectory().apply { mkdirs() }
@@ -299,7 +308,7 @@ class PieceStore(
         params.savePath = directory.path
         // Файли з пріоритетом 0 libtorrent пише у службовий .parts.
         params.filePriorities(
-            Array(files.numFiles()) { if (it == fileIndex) Priority.DEFAULT else Priority.IGNORE },
+            Array(files.numFiles()) { if (it == fileIndex || it in side) Priority.DEFAULT else Priority.IGNORE },
         )
         params.peers(peers)
         val code = ErrorCode(error_code())
@@ -346,14 +355,25 @@ class PieceStore(
         prioritize(handle!!, (segment.wanted.clone() as BitSet).apply { clear(0, piece) })
     }
 
-    private fun prioritize(target: TorrentHandle, pieces: BitSet) =
-        target.prioritizePieces(Array(pieceCount) { if (pieces[it]) Priority.DEFAULT else Priority.IGNORE })
+    private fun prioritize(target: TorrentHandle, pieces: BitSet) {
+        val extra = if (lead.isEmpty) side.wanted() else BitSet()
+        target.prioritizePieces(
+            Array(pieceCount) {
+                when {
+                    extra[it] -> Priority.TOP_PRIORITY
+                    pieces[it] -> Priority.DEFAULT
+                    else -> Priority.IGNORE
+                }
+            },
+        )
+    }
 
     /** Від'єднує поточний відрізок від libtorrent, лишаючи докачане на диску. */
     private fun freeze() {
         val segment = active ?: return
         val current = handle!!
         segment.have.or(piecesOf(current.status(TorrentHandle.QUERY_PIECES)))
+        side.update(current, segment.directory)
         // З відомими учасниками наступний відрізок стартує без нового пошуку.
         peers = current.peerInfo().mapNotNull { peer ->
             runCatching {
