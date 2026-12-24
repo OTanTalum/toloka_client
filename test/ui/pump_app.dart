@@ -79,6 +79,19 @@ class FakeScreenshots extends DemoSource implements ScreenshotSource {
   ];
 }
 
+/// Сайт віддає готовий magnet з особистим ключем в адресі трекера.
+class KeyedMagnets extends DemoSource {
+  const KeyedMagnets();
+
+  @override
+  Future<TorrentData> loadTorrent(
+    Release release, {
+    required CancelSignal cancel,
+  }) async => MagnetData(
+    Uri.parse('magnet:?xt=urn:btih:abc&tr=https://t.test/announce/0123abcd'),
+  );
+}
+
 class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 

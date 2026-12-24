@@ -67,8 +67,11 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Uint8List sampleTorrent({bool private = false}) => latin1.encode(
-  'd8:announce17:https://t.test/ke4:infod6:lengthi5e4:name5:a.mkv'
+Uint8List sampleTorrent({
+  bool private = false,
+  String announce = 'https://t.test/ke',
+}) => latin1.encode(
+  'd8:announce${announce.length}:${announce}4:infod6:lengthi5e4:name5:a.mkv'
   '12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaa'
   '${private ? '7:privatei1e' : ''}ee',
 );
