@@ -31,6 +31,12 @@ class TorrentStreamer(
     cache: File,
     private val spareBytes: Long = 300L * 1024 * 1024,
     private val createFile: (File) -> Unit = {},
+    /**
+     * Відкривати файл заново для кожного блоку, а не тримати його відображеним у пам'ять.
+     * На Windows не годиться: антивірус перевіряє файл після кожного закриття,
+     * і завантаження падає до 2 МБ/с.
+     */
+    private val reopenFile: Boolean = true,
 ) {
     private val cache = VideoCache(cache)
     private var session: SessionManager? = null
@@ -53,13 +59,15 @@ class TorrentStreamer(
             setBoolean(bool_types.close_redundant_connections.swigValue(), false)
             // Після перемотування спершу доходить усе, що вже замовлено: типово це 3 с.
             setInteger(int_types.request_queue_time.swigValue(), 1)
+            // PieceStore чекає на сповіщення про кожен блок, а зайві libtorrent відкидає.
+            setInteger(int_types.alert_queue_size.swigValue(), 20_000)
             // Учасник без uTP забирав би 3 с на марну спробу. Згодом PieceStore вмикає і uTP.
             // Для magnet метадані важливіші, тож там одразу пробуємо все.
             setBoolean(bool_types.enable_outgoing_utp.swigValue(), torrent == null)
         }
         val sessionParams = SessionParams(settings).apply {
-            // Перевірену частину одразу видно у файлі, без буфера запису libtorrent.
-            setPosixDiskIO()
+            // Записаний блок одразу видно у файлі, без буфера запису libtorrent.
+            if (reopenFile) setPosixDiskIO()
         }
         val session = SessionManager().also { session = it }
         session.start(sessionParams)
