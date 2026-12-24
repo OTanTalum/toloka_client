@@ -29,6 +29,12 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs.getByName("debug") {
+        // Стандартне місце ключа залежить від змінних середовища. release.yml
+        // задає його явно: інакше Gradle мовчки створив би новий ключ.
+        System.getenv("TOLOKA_KEYSTORE")?.let { storeFile = file(it) }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
