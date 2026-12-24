@@ -68,6 +68,49 @@ Seasons? parseSeasons(String title) {
   return (first: first, last: int.parse(match[2] ?? match[1]!));
 }
 
+final _nameEnd = [
+  _rx(r'[(\[](?:19|20)\d{2}(?:\s*[-–]\s*(?:19|20)?\d{2,4})?[)\]]'),
+  _anyYear,
+  _word(
+    r'(?:2160|1080|720|576|480)[pi]?|4k|uhd|(?:bd|web|dvd|hd)-?(?:rip|remux|dl)',
+  ),
+];
+final _brackets = _rx(r'[(\[][^)\]]*[)\]]');
+final _nameEdges = _rx(r'^[^\p{L}\p{N}]+|[^\p{L}\p{N}!?.]+$');
+
+/// Назви фільму без року, сезону та якості: «Дюна / Dune (2021) 1080p» —
+/// це [Дюна, Dune]. Якщо нічого не розпізнано, повертає весь заголовок.
+List<String> parseNames(String title) {
+  // «Dune.2021.1080p» записують крапками замість пробілів.
+  var head = title.contains(' ')
+      ? title
+      : title.replaceAll(RegExp('[._]'), ' ');
+  for (final pattern in _nameEnd) {
+    // Число на самому початку — це назва: «1917», «2012».
+    final end = pattern.allMatches(head).where((m) => m.start > 0).firstOrNull;
+    if (end != null) {
+      head = head.substring(0, end.start);
+      break;
+    }
+  }
+  final names = {
+    for (final part
+        in head.replaceAll(_brackets, ' ').split(RegExp(r'\s*[/|]\s*')))
+      _withoutSeasons(part)
+          .replaceAll(_nameEdges, '')
+          .replaceAll(RegExp(r'\s+'), ' '),
+  }..remove('');
+  return names.isEmpty ? [title] : names.toList();
+}
+
+String _withoutSeasons(String name) {
+  // _seasons розрахований на нижній регістр, довжина рядка не змінюється.
+  final match = _seasons.firstMatch(name.toLowerCase());
+  return match == null || match.start == 0
+      ? name
+      : name.substring(0, match.start);
+}
+
 /// Створює реліз, доповнюючи його полями, розпізнаними з назви.
 /// Рік і якість, які джерело передало явно, мають перевагу.
 Release describeRelease({
@@ -82,6 +125,7 @@ Release describeRelease({
   DateTime? addedOn,
   Uri? previewUrl,
   Uri? torrentUrl,
+  String? titleId,
 }) => Release(
   id: id,
   source: source,
@@ -96,4 +140,5 @@ Release describeRelease({
   addedOn: addedOn,
   previewUrl: previewUrl,
   torrentUrl: torrentUrl,
+  titleId: titleId,
 );

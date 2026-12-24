@@ -1,0 +1,429 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../search/title_group.dart';
+import '../storage/library_store.dart';
+import 'device.dart';
+import 'formatting.dart';
+import 'poster_image.dart';
+import 'theme.dart';
+
+/// Натискна область плитки. Під фокусом пульта чи клавіатури збільшується
+/// й отримує рамку.
+class FocusableTile extends StatefulWidget {
+  const FocusableTile({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.builder,
+    this.scale = 1.06,
+  });
+
+  /// Повний опис для зчитувача екрана.
+  final String label;
+  final VoidCallback onTap;
+  final Widget Function(BuildContext context, bool focused) builder;
+  final double scale;
+
+  @override
+  State<FocusableTile> createState() => _FocusableTileState();
+}
+
+class _FocusableTileState extends State<FocusableTile> {
+  bool _focused = false;
+
+  void _highlight(bool focused) {
+    setState(() => _focused = focused);
+    if (!focused) return;
+    // Плитка під фокусом стоїть посередині, тож видно і підпис, і сусідні.
+    Scrollable.ensureVisible(
+      context,
+      alignment: 0.5,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: widget.label,
+    excludeSemantics: true,
+    onTap: widget.onTap,
+    child: FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: _highlight,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) => widget.onTap(),
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _focused ? widget.scale : 1,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          child: widget.builder(context, _focused),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Зображення плитки зі скругленням і рамкою фокуса.
+class TileFrame extends StatelessWidget {
+  const TileFrame({super.key, required this.focused, required this.child});
+
+  final bool focused;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      borderRadius: tileRadius,
+      border: focused
+          ? Border.all(color: AppColors.accent, width: 3)
+          : Border.all(color: const Color(0x14FFFFFF)),
+    ),
+    child: ClipRRect(borderRadius: tileRadius, child: child),
+  );
+}
+
+class TileBadge extends StatelessWidget {
+  const TileBadge(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xCC0B0D12),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      child: Text(
+        text,
+        textScaler: TextScaler.noScaling,
+        style: const TextStyle(
+          color: AppColors.text,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Великий постер із назвою. Займає ширину, яку дав батьківський віджет.
+class PosterTile extends ConsumerWidget {
+  const PosterTile({
+    super.key,
+    required this.group,
+    required this.heroTag,
+    required this.onTap,
+  });
+
+  final TitleGroup group;
+  final Object heroTag;
+  final VoidCallback onTap;
+
+  static double height(
+    BuildContext context,
+    double width, {
+    required bool tv,
+  }) => width * 1.5 + TileMetrics.captionHeight(context, tv: tv);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tv = ref.watch(isTvProvider);
+    final style = Theme.of(context).textTheme.titleSmall;
+    return FocusableTile(
+      label: describeGroup(group),
+      onTap: onTap,
+      builder: (context, focused) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 2 / 3,
+            child: TileFrame(
+              focused: focused,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Hero(
+                    tag: heroTag,
+                    child: PosterImage(group: group),
+                  ),
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: Row(
+                      spacing: 4,
+                      children: [
+                        if (group.quality case final quality?)
+                          TileBadge(quality.label),
+                        if (group.ukrainian case final ukrainian?)
+                          TileBadge(ukrainian.badge),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            group.name,
+            maxLines: tv ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+          // Рік відрізняє ремейки з тією самою назвою.
+          Text(
+            tv && focused ? groupMeta(group) : _yearAndSeasons(group),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Плитка 16:9 «Продовжити перегляд» із прогресом.
+class WideTile extends StatelessWidget {
+  const WideTile({super.key, required this.entry, required this.onTap});
+
+  final WatchEntry entry;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final group = entry.group;
+    final text = Theme.of(context).textTheme;
+    final left = '${formatDuration(entry.duration - entry.position)} до кінця';
+    return FocusableTile(
+      label: 'Продовжити: ${group.name}, $left',
+      onTap: onTap,
+      builder: (context, focused) => AspectRatio(
+        aspectRatio: 16 / 9,
+        child: TileFrame(
+          focused: focused,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              PosterBackdrop(group: group),
+              Row(
+                children: [
+                  AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: PosterImage(group: group),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 4,
+                        children: [
+                          const Icon(
+                            Icons.play_circle_fill,
+                            color: AppColors.accent,
+                            size: 32,
+                          ),
+                          Flexible(
+                            child: Text(
+                              group.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.titleSmall,
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              left,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: LinearProgressIndicator(
+                  value: entry.progress,
+                  minHeight: 4,
+                  backgroundColor: const Color(0x55FFFFFF),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Горизонтальний ряд плиток із заголовком.
+class TileRail extends ConsumerWidget {
+  const TileRail({
+    super.key,
+    required this.title,
+    required this.itemCount,
+    required this.itemWidth,
+    required this.itemHeight,
+    required this.itemBuilder,
+  });
+
+  final String title;
+  final int itemCount;
+  final double itemWidth;
+  final double itemHeight;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final metrics = TileMetrics.of(context, tv: ref.watch(isTvProvider));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(metrics.edge, 24, metrics.edge, 12),
+          child: Semantics(
+            header: true,
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ),
+        ),
+        SizedBox(
+          height: itemHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            // Збільшена під фокусом плитка виходить за межі ряду.
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+            itemCount: itemCount,
+            separatorBuilder: (_, _) => const SizedBox(width: TileMetrics.gap),
+            itemBuilder: (context, index) =>
+                SizedBox(width: itemWidth, child: itemBuilder(context, index)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Контури плиток, поки дані вантажаться.
+class RailSkeleton extends ConsumerWidget {
+  const RailSkeleton({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tv = ref.watch(isTvProvider);
+    final width = TileMetrics.of(context, tv: tv).poster;
+    return ExcludeFocus(
+      child: TileRail(
+        title: title,
+        itemCount: 6,
+        itemWidth: width,
+        itemHeight: PosterTile.height(context, width, tv: tv),
+        itemBuilder: (_, _) => const Align(
+          alignment: Alignment.topCenter,
+          child: AspectRatio(
+            aspectRatio: 2 / 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: tileRadius,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Сітка великих постерів на всю ширину.
+class PosterSliverGrid extends ConsumerWidget {
+  const PosterSliverGrid({
+    super.key,
+    required this.groups,
+    required this.heroPrefix,
+    required this.onTap,
+  });
+
+  final List<TitleGroup> groups;
+  final String heroPrefix;
+  final void Function(TitleGroup group, Object heroTag) onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tv = ref.watch(isTvProvider);
+    final metrics = TileMetrics.of(context, tv: tv);
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: metrics.edge, vertical: 12),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          const gap = TileMetrics.gap;
+          final width = constraints.crossAxisExtent;
+          final columns = ((width + gap) / (metrics.poster + gap))
+              .floor()
+              .clamp(2, 8);
+          final tile = (width - gap * (columns - 1)) / columns;
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: 16,
+              mainAxisExtent: PosterTile.height(context, tile, tv: tv),
+            ),
+            itemCount: groups.length,
+            itemBuilder: (context, index) {
+              final group = groups[index];
+              final tag = '$heroPrefix/${group.key}';
+              return PosterTile(
+                group: group,
+                heroTag: tag,
+                onTap: () => onTap(group, tag),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+String _yearAndSeasons(TitleGroup group) => [
+  if (group.year case final year?) '$year',
+  if (group.seasons case final seasons?) formatSeasons(seasons),
+].join(' · ');
+
+String groupMeta(TitleGroup group) => [
+  if (_yearAndSeasons(group) case final text when text.isNotEmpty) text,
+  ?group.quality?.label,
+  ?group.ukrainian?.label,
+].join(' · ');
+
+String describeGroup(TitleGroup group) =>
+    [group.name, groupMeta(group)].where((s) => s.isNotEmpty).join(', ');

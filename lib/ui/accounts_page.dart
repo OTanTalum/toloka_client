@@ -4,10 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/models.dart';
 import '../sources/release_source.dart';
 import 'formatting.dart';
+import 'home_state.dart';
 import 'providers.dart';
 import 'search_state.dart';
 
-/// Вхід у всі джерела, яким потрібен акаунт.
+/// Налаштування: вхід у всі джерела, яким потрібен акаунт.
 class AccountsPage extends ConsumerWidget {
   const AccountsPage({super.key});
 
@@ -18,11 +19,18 @@ class AccountsPage extends ConsumerWidget {
         .whereType<AccountSource>()
         .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Акаунти')),
+      appBar: AppBar(title: const Text('Налаштування')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            Padding(
+              padding: const EdgeInsets.all(4),
+              child: Text(
+                'Акаунти',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
             const Padding(
               padding: EdgeInsets.all(4),
               child: Text(
@@ -112,7 +120,9 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     );
     if (!mounted) return;
     _password.clear();
-    if (_signedIn) ref.read(searchProvider.notifier).refresh();
+    if (!_signedIn) return;
+    ref.read(searchProvider.notifier).refresh();
+    await ref.read(homeProvider.notifier).refresh();
   }
 
   Future<void> _logout() async {
@@ -143,10 +153,7 @@ class _AccountCardState extends ConsumerState<AccountCard> {
               controller: _username,
               autocorrect: false,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Логін',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Логін'),
             ),
             TextField(
               controller: _password,
@@ -154,10 +161,7 @@ class _AccountCardState extends ConsumerState<AccountCard> {
               autocorrect: false,
               enableSuggestions: false,
               onSubmitted: (_) => _busy ? null : _login(),
-              decoration: const InputDecoration(
-                labelText: 'Пароль',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Пароль'),
             ),
             FilledButton(
               onPressed: _busy ? null : _login,

@@ -7,17 +7,31 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../search/models.dart';
+import '../search/title_group.dart';
 import '../sources/release_source.dart';
+import '../storage/library_store.dart';
 import '../torrent/torrent_player.dart';
+import 'device.dart';
 import 'formatting.dart';
+import 'library_state.dart';
 import 'player_controls.dart';
 import 'providers.dart';
+import 'tv_player_controls.dart';
 
 /// Перегляд торента під час завантаження.
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, required this.release});
+  const PlayerPage({
+    super.key,
+    required this.group,
+    required this.release,
+    this.fileName,
+  });
 
+  final TitleGroup group;
   final Release release;
+
+  /// Файл, з якого продовжити перегляд; null — вибирає користувач.
+  final String? fileName;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -27,7 +41,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   static const _bufferBytes = 96 * 1024 * 1024;
   static const _backBufferBytes = 48 * 1024 * 1024;
 
-  late final TorrentPlayer _torrent = ref.read(torrentPlayerProvider);
+  static const _savePeriod = 10;
+
+  /// Коротший перегляд — випадковий запуск, його не запам'ятовуємо.
+  static const _minWatched = Duration(seconds: 10);
+
+  late final TorrentPlayer _torrent;
+  late final LibraryNotifier _library;
+  TorrentVideo? _file;
+  int _polls = 0;
   Player? _player;
   VideoController? _video;
   Timer? _statsTimer;
@@ -41,12 +63,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    // dispose уже не може звертатися до ref.
+    _torrent = ref.read(torrentPlayerProvider);
+    _library = ref.read(libraryProvider.notifier);
     _start();
   }
 
   @override
   void dispose() {
     _statsTimer?.cancel();
+    // Стан не можна змінювати, поки дерево віджетів розбирається.
+    if (_entry() case final entry?) {
+      Future.microtask(() => _library.saveEntry(entry));
+    }
     _errors?.cancel();
     _player?.dispose();
     _torrent.close();
@@ -60,6 +89,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final videos = await _torrent.open(data);
     if (!mounted) return;
     if (videos.length == 1) return _play(videos.single);
+    if (videos.where((v) => v.name == widget.fileName).firstOrNull
+        case final file?) {
+      return _play(file);
+    }
     videos.sort((a, b) => a.name.compareTo(b.name));
     setState(() => _choices = videos);
   });
@@ -70,7 +103,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _message = 'Шукаємо учасників роздачі…';
     });
     final url = await _torrent.stream(file.index);
+    final library = await ref.read(libraryProvider.future);
     if (!mounted) return;
+    _file = file;
     final player = _player = Player(
       configuration: const PlayerConfiguration(bufferSize: _bufferBytes),
     );
@@ -92,13 +127,34 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       // Рідкісна роздача може довго віддавати потрібну частину.
       await native.setProperty('network-timeout', '600');
     }
-    await player.open(Media('$url'));
+    await player.open(
+      Media('$url', start: library.positionOf(widget.release, file.name)),
+    );
     if (!mounted) return;
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
     setState(() => _video = video);
   });
 
+  WatchEntry? _entry() {
+    final file = _file;
+    final state = _player?.state;
+    if (file == null || state == null || state.position < _minWatched) {
+      return null;
+    }
+    return WatchEntry(
+      group: widget.group,
+      release: widget.release,
+      fileName: file.name,
+      position: state.position,
+      duration: state.duration,
+      watchedAt: DateTime.now(),
+    );
+  }
+
   Future<void> _poll() async {
+    if (++_polls % _savePeriod == 0) {
+      if (_entry() case final entry?) unawaited(_library.saveEntry(entry));
+    }
     final stats = await _torrent.stats();
     if (!mounted) return;
     setState(() => _stats = stats);
@@ -145,9 +201,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Widget build(BuildContext context) {
     final video = _video;
     final stats = _stats;
+    if (video != null && ref.watch(isTvProvider)) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: TvPlayerControls(video: video, title: widget.group.name),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.release.title, overflow: TextOverflow.ellipsis),
+        title: Text(widget.group.name, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(
         child: Column(
@@ -155,7 +217,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
             Expanded(
               child: video == null
                   ? _waiting()
-                  : PlayerControls(video: video, title: widget.release.title),
+                  : PlayerControls(video: video, title: widget.group.name),
             ),
             if (video != null)
               Padding(
@@ -187,6 +249,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         children: [
           for (final file in choices)
             ListTile(
+              autofocus: file == choices.first,
               leading: const Icon(Icons.play_circle_outline),
               title: Text(file.name),
               subtitle: Text(formatSize(file.size)),

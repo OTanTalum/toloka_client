@@ -1,5 +1,6 @@
 package io.github.otantalum.toloka_client
 
+import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,6 +15,13 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         // Прибирає залишки, якщо систему змусили закрити застосунок під час перегляду.
         worker.execute { streamer.close() }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/device")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isTv" -> result.success(packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/torrent")
             .setMethodCallHandler { call, result ->
                 worker.execute {

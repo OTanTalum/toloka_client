@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+
+import 'home_page.dart';
+import 'theme.dart';
+
+/// Бічне меню телевізора. Розкривається, коли на нього переходить фокус.
+class TvShell extends StatefulWidget {
+  const TvShell({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+    required this.child,
+  });
+
+  final HomeTab selected;
+  final ValueChanged<int> onSelected;
+  final Widget child;
+
+  @override
+  State<TvShell> createState() => _TvShellState();
+}
+
+class _TvShellState extends State<TvShell> {
+  static const _collapsed = 72.0;
+  static const _expanded = 220.0;
+
+  bool _open = false;
+
+  void _select(HomeTab tab) {
+    widget.onSelected(tab.index);
+    // Після вибору розділу фокус переходить у нього, меню згортається.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => FocusManager.instance.primaryFocus?.focusInDirection(
+        TraversalDirection.right,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Positioned.fill(
+          left: _collapsed,
+          child: FocusTraversalGroup(child: widget.child),
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: (value) => setState(() => _open = value),
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              width: _open ? _expanded : _collapsed,
+              color: _open ? AppColors.surface : AppColors.background,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 8,
+                children: [for (final tab in HomeTab.values) _item(tab)],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _item(HomeTab tab) {
+    final selected = tab == widget.selected;
+    final color = selected ? AppColors.accent : AppColors.text;
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        borderRadius: tileRadius,
+        focusColor: AppColors.surfaceHigh,
+        onTap: () => _select(tab),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 48,
+                child: Icon(
+                  selected ? tab.selectedIcon : tab.icon,
+                  color: color,
+                  semanticLabel: _open ? null : tab.label,
+                ),
+              ),
+              if (_open)
+                Expanded(
+                  child: Text(
+                    tab.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -12,7 +12,8 @@ import 'source_http.dart';
 final utpBase = Uri.https('utp.to', '/');
 
 /// UTP.to (рушій UNIT3D) через сторінку списку торентів.
-class UtpSource implements AccountSource, TorrentSource {
+class UtpSource
+    implements AccountSource, LatestSource, ScreenshotSource, TorrentSource {
   const UtpSource(this._site);
 
   static const sourceId = 'utp';
@@ -32,25 +33,45 @@ class UtpSource implements AccountSource, TorrentSource {
     String? cursor,
     required CancelSignal cancel,
   }) async {
-    final page = await _site.page(
-      Uri(
-        path: 'torrents',
-        queryParameters: {
-          'name': query.title,
-          'view': 'list',
-          'perPage': '100',
-          'page': ?cursor,
-          // З фільтром дати найновіші релізи мають бути на першій сторінці.
-          if (query.addedFrom != null) ...{
-            'sortField': 'created_at',
-            'sortDirection': 'desc',
-          },
-        },
-      ),
-      cancel,
-    );
-    return compute(parseUtpSearch, page);
+    return _list({
+      'name': query.title,
+      'view': 'list',
+      'perPage': '100',
+      'page': ?cursor,
+      // З фільтром дати найновіші релізи мають бути на першій сторінці.
+      if (query.addedFrom != null) ..._newestFirst,
+    }, cancel);
   }
+
+  @override
+  Future<SourcePage> latest({required CancelSignal cancel}) =>
+      _list({'view': 'list', 'perPage': '100', ..._newestFirst}, cancel);
+
+  @override
+  Future<List<Screenshot>> findScreenshots(
+    Release release, {
+    required CancelSignal cancel,
+  }) async {
+    try {
+      return await compute(
+        parseUtpScreenshots,
+        await _site.page(Uri(path: 'torrents/${release.id}'), cancel),
+      );
+    } on SourceException {
+      return const [];
+    }
+  }
+
+  Future<SourcePage> _list(
+    Map<String, String> parameters,
+    CancelSignal cancel,
+  ) async => compute(
+    parseUtpSearch,
+    await _site.page(
+      Uri(path: 'torrents', queryParameters: parameters),
+      cancel,
+    ),
+  );
 
   @override
   Future<void> login(String username, String password) async {
@@ -102,6 +123,22 @@ class UtpSource implements AccountSource, TorrentSource {
   );
 }
 
+const _newestFirst = {'sortField': 'created_at', 'sortDirection': 'desc'};
+
+/// Категорія та номер фільму в TMDB; 0 — номер не вказано.
+final _similarHref = RegExp(
+  r'/torrents/similar/([1-9]\d*\.[1-9]\d*)(?:[/?#]|$)',
+);
+List<Screenshot> parseUtpScreenshots(String body) {
+  final page = html.parse(body);
+  ensureUtpSignedIn(page);
+  // Коментарі мають той самий клас, але без panel__body.
+  final description = page.querySelector('.panel__body.bbcode-rendered');
+  return description == null
+      ? const []
+      : descriptionImages(description, base: utpBase);
+}
+
 final _torrentHref = RegExp(
   r'^(?:https://utp\.to)?/torrents/([1-9]\d{0,11})/?(?:[?#].*)?$',
 );
@@ -148,6 +185,9 @@ Release? _parseRow(Element row) {
     attribute('img.torrent-search--list__poster-img', 'src'),
     base: utpBase,
   );
+  final titleId = _similarHref.firstMatch(
+    attribute('a[href*="/torrents/similar/"]', 'href') ?? '',
+  )?[1];
   final magnet = attribute('a[href^="magnet:"]', 'href');
   final addedOn = attribute('time[datetime]', 'datetime');
   return describeRelease(
@@ -159,6 +199,7 @@ Release? _parseRow(Element row) {
     sizeBytes: parseSize(text('size')),
     seeders: int.tryParse(text('seeders')),
     addedOn: addedOn == null ? null : DateTime.tryParse(addedOn),
+    titleId: titleId == null ? null : '${UtpSource.sourceId}:$titleId',
     torrentUrl: magnet == null ? null : Uri.tryParse(magnet),
     // Заглушка UNIT3D та зображення, доступні лише із сесією, не підходять.
     previewUrl:

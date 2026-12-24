@@ -18,6 +18,26 @@ String formatSize(int? bytes) {
       : '${(bytes / mb).round()} МБ';
 }
 
+/// «1 год 5 хв» або «12 хв».
+String formatDuration(Duration value) {
+  final minutes = value.inMinutes;
+  if (minutes < 60) return '$minutes хв';
+  return '${minutes ~/ 60} год ${minutes % 60} хв';
+}
+
+/// Позиція у відео: «1:05:09» або «5:09».
+String formatPosition(Duration value) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final tail = '${two(value.inMinutes % 60)}:${two(value.inSeconds % 60)}';
+  return value.inHours > 0
+      ? '${value.inHours}:$tail'
+      : '${value.inMinutes}:${two(value.inSeconds % 60)}';
+}
+
+String formatSeasons(Seasons seasons) => seasons.first == seasons.last
+    ? 'Сезон ${seasons.first}'
+    : 'Сезони ${seasons.first}–${seasons.last}';
+
 String statusText(SourceStatus status) => switch (status) {
   SourceStatus.pending => 'шукаємо…',
   SourceStatus.ok => 'готово',

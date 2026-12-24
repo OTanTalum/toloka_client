@@ -104,10 +104,33 @@ void main() {
         '<tr><td><span class="postbody"><img src="https://b.test/2.png"></span>'
         '</td></tr></table>';
     expect(
-      '${parseTolokaPreview(page)}',
+      '${parseTolokaPost(page).preview}',
       'https://thumb.hurtom.com/image/a.test/p.png',
     );
-    expect(parseTolokaPreview('<span class="postbody">текст</span>'), isNull);
+    expect(
+      parseTolokaPost('<span class="postbody">текст</span>').preview,
+      isNull,
+    );
+  });
+
+  test('скріншоти — зображення після постера без рейтингів і оформлення', () {
+    final post = parseTolokaPost(
+      '<table><tr><td><span class="postbody"><img src="https://a.test/p.jpg">'
+      '<img src="https://a.test/imdb/7.png"><img src="/images/x.png">'
+      '<a href="https://a.test/big/1.png"><img src="https://a.test/1.jpg"></a>'
+      '<a href="https://host.test/view/2"><img src="https://a.test/2.jpg"></a>'
+      '<img src="https://a.test/2.jpg"><img src="https://a.test/s.png" width="20">'
+      '</span></td></tr><tr><td><span class="postbody">'
+      '<img src="https://a.test/reply.jpg"></span></td></tr></table>',
+    );
+    expect('${post.preview}', 'https://a.test/p.jpg');
+    expect(
+      [for (final s in post.screenshots) ('${s.thumbnail}', '${s.full}')],
+      [
+        ('https://a.test/1.jpg', 'https://a.test/big/1.png'),
+        ('https://a.test/2.jpg', 'https://a.test/2.jpg'),
+      ],
+    );
   });
 
   test('вхід надсилає форму й лишає тільки cookies', () async {
@@ -187,6 +210,11 @@ void main() {
 
     expect(await preview('1'), isNotNull);
     expect(await preview('1'), isNotNull);
+    // Скріншоти беруться з тієї самої сторінки.
+    expect(
+      await toloka.findScreenshots(topic('1'), cancel: CancelSignal()),
+      isEmpty,
+    );
     expect(seen, hasLength(1));
 
     expect(

@@ -11,12 +11,15 @@ enum Quality {
 
 /// Українська доріжка чи субтитри. Порядок — від найменш до найбільш бажаного.
 enum Ukrainian {
-  subtitles('Субтитри UKR'),
-  audio('Аудіо UKR'),
-  dub('Дубляж UKR');
+  subtitles('Субтитри UKR', 'SUB UKR'),
+  audio('Аудіо UKR', 'UKR'),
+  dub('Дубляж UKR', 'DUB UKR');
 
-  const Ukrainian(this.label);
+  const Ukrainian(this.label, this.badge);
   final String label;
+
+  /// Коротка позначка для плитки.
+  final String badge;
 }
 
 /// Сезони включно з межами: один сезон або діапазон на зразок «Сезони 1–3».
@@ -40,6 +43,7 @@ class Release {
     this.seeders,
     this.previewUrl,
     this.torrentUrl,
+    this.titleId,
     DateTime? addedOn,
   }) : addedOn = addedOn == null ? null : calendarDate(addedOn);
 
@@ -65,6 +69,9 @@ class Release {
   /// Magnet або адреса .torrent. Може містити особистий ключ користувача,
   /// тому не показується на екрані.
   final Uri? torrentUrl;
+
+  /// Номер фільму на сайті джерела, спільний для всіх його роздач.
+  final String? titleId;
 
   /// Календарна дата публікації роздачі.
   final DateTime? addedOn;

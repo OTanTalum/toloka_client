@@ -25,6 +25,23 @@ abstract interface class PreviewSource implements ReleaseSource {
   Future<Uri?> findPreview(Release release, {required CancelSignal cancel});
 }
 
+/// Знімок екрана з опису роздачі. [full] — більша копія, якщо вона є.
+typedef Screenshot = ({Uri thumbnail, Uri full});
+
+/// Джерело, в описах якого є скріншоти.
+abstract interface class ScreenshotSource implements ReleaseSource {
+  /// Порожній список — скріншотів немає або їх не вдалося отримати.
+  Future<List<Screenshot>> findScreenshots(
+    Release release, {
+    required CancelSignal cancel,
+  });
+}
+
+/// Джерело, яке віддає найновіші роздачі без назви у запиті.
+abstract interface class LatestSource implements ReleaseSource {
+  Future<SourcePage> latest({required CancelSignal cancel});
+}
+
 /// Джерело, якому потрібен вхід користувача.
 abstract interface class AccountSource implements ReleaseSource {
   /// Пароль лише надсилається сайту. Невдачу передає [SourceException].
