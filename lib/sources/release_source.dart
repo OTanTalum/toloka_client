@@ -25,6 +25,11 @@ abstract interface class PreviewSource implements ReleaseSource {
   Future<Uri?> findPreview(Release release, {required CancelSignal cancel});
 }
 
+/// Джерело, яке віддає найновіші роздачі без назви у запиті.
+abstract interface class LatestSource implements ReleaseSource {
+  Future<SourcePage> latest({required CancelSignal cancel});
+}
+
 /// Джерело, якому потрібен вхід користувача.
 abstract interface class AccountSource implements ReleaseSource {
   /// Пароль лише надсилається сайту. Невдачу передає [SourceException].

@@ -1,34 +1,42 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'ui/device.dart';
 import 'ui/home_page.dart';
+import 'ui/theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  runApp(const ProviderScope(child: ReleaseSearchApp()));
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Manrope',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
+  final tv = await detectTv();
+  runApp(
+    ProviderScope(
+      overrides: [isTvProvider.overrideWithValue(tv)],
+      child: const ReleaseSearchApp(),
+    ),
+  );
 }
 
-class ReleaseSearchApp extends StatelessWidget {
+class ReleaseSearchApp extends ConsumerWidget {
   const ReleaseSearchApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
     title: 'Пошук релізів',
+    debugShowCheckedModeBanner: false,
     locale: const Locale('uk'),
     supportedLocales: const [Locale('uk')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
+    theme: appTheme(tv: ref.watch(isTvProvider)),
     home: const HomePage(),
-  );
-
-  ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.indigo,
-      brightness: brightness,
-    ),
   );
 }

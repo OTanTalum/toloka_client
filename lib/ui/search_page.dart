@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../search/models.dart';
-import '../sources/release_source.dart';
-import '../torrent/torrent_data.dart';
+import '../search/title_group.dart';
+import 'device.dart';
+import 'filter_sheet.dart';
 import 'formatting.dart';
-import 'home_page.dart';
-import 'player_page.dart';
+import 'library_state.dart';
 import 'providers.dart';
-import 'release_card.dart';
+import 'release_actions.dart';
 import 'search_state.dart';
-
-const _gap = 12.0;
-const _minCardWidth = 320.0;
+import 'source_notice.dart';
+import 'theme.dart';
+import 'tiles.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
@@ -31,108 +31,35 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
-  void _submit() {
-    FocusScope.of(context).unfocus();
-    ref.read(searchProvider.notifier).submit(_text.text);
-  }
-
-  Future<void> _pickDate(DateTime? current) async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current ?? now,
-      firstDate: DateTime(2000),
-      lastDate: now,
-      helpText: 'Додано не раніше',
-    );
-    if (picked != null && mounted) {
-      ref.read(searchProvider.notifier).setAddedFrom(picked);
+  void _submit([String? query]) {
+    if (query != null) _text.text = query;
+    // На телевізорі фокус має перейти до результатів, а не зникнути.
+    if (ref.read(isTvProvider)) {
+      FocusScope.of(context).nextFocus();
+    } else {
+      FocusScope.of(context).unfocus();
     }
-  }
-
-  void _connect() => ref.read(homeTabProvider.notifier).open(HomeTab.accounts);
-
-  Future<void> _showMagnet(Release release) async {
-    final TorrentData torrent;
-    try {
-      torrent = await ref.read(torrentLoaderProvider)(release);
-    } on SourceException catch (e) {
-      _notify('Не вдалося отримати торент: ${statusText(e.status)}');
-      return;
-    }
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (torrent.isPrivate)
-                const ListTile(
-                  leading: Icon(Icons.lock_outline),
-                  title: Text('Не передавайте це посилання іншим'),
-                  subtitle: Text('Воно може містити ваш ключ трекера.'),
-                ),
-              ListTile(
-                leading: const Icon(Icons.download),
-                title: const Text('Відкрити в торент-клієнті'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _launch(torrent.magnet, 'Не знайдено торент-клієнта');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.copy),
-                title: const Text('Копіювати magnet'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Clipboard.setData(ClipboardData(text: '${torrent.magnet}'));
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _watch(Release release) => Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute(builder: (_) => PlayerPage(release: release)));
-
-  void _notify(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _launch(Uri uri, String failure) async {
-    var opened = false;
-    try {
-      opened = await ref.read(linkOpenerProvider)(uri);
-    } catch (_) {
-      // Платформа кидає виняток, коли відкрити нічим; показуємо те саме.
-    }
-    if (!opened) _notify(failure);
+    final title = _text.text.trim();
+    ref.read(searchProvider.notifier).submit(title);
+    if (title.isNotEmpty) ref.read(libraryProvider.notifier).saveQuery(title);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchProvider);
+    final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
     return Scaffold(
-      appBar: AppBar(title: const Text('Пошук релізів')),
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.all(_gap),
-                sliver: SliverToBoxAdapter(child: _controls(state)),
-              ),
-              ..._results(state, constraints.maxWidth),
-            ],
-          ),
+        bottom: false,
+        child: CustomScrollView(
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(edge, 16, edge, 0),
+              sliver: SliverToBoxAdapter(child: _controls(state)),
+            ),
+            ..._results(state, edge),
+          ],
         ),
       ),
     );
@@ -140,135 +67,167 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   Widget _controls(SearchState state) {
     final notifier = ref.read(searchProvider.notifier);
+    final names = {
+      for (final s in ref.watch(sourcesProvider)) s.id: s.displayName,
+    };
+    void move(TraversalDirection direction) =>
+        FocusManager.instance.primaryFocus?.focusInDirection(direction);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextField(
-          controller: _text,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _submit(),
-          decoration: InputDecoration(
-            labelText: 'Назва фільму або серіалу',
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              tooltip: 'Шукати',
-              icon: const Icon(Icons.search),
-              onPressed: _submit,
+        CallbackShortcuts(
+          // Інакше поле вводу не відпускає фокус пульта.
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                move(TraversalDirection.down),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                move(TraversalDirection.up),
+          },
+          child: TextField(
+            controller: _text,
+            textInputAction: TextInputAction.search,
+            // Стандартна дія повертає фокус у меню телевізора.
+            onEditingComplete: () {},
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              hintText: 'Фільм або серіал',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'Шукати',
+                icon: const Icon(Icons.arrow_forward),
+                onPressed: _submit,
+              ),
             ),
           ),
         ),
-        const SizedBox(height: _gap),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
+          runSpacing: 4,
           children: [
-            for (final quality in Quality.values.reversed)
-              FilterChip(
-                label: Text(quality.label),
-                selected: state.qualities.contains(quality),
-                onSelected: (_) => notifier.toggleQuality(quality),
-              ),
-            InputChip(
-              avatar: const Icon(Icons.calendar_today, size: 18),
-              label: Text(
-                state.addedFrom == null
-                    ? 'Дата додавання'
-                    : 'Від ${formatDate(state.addedFrom)}',
-              ),
-              onPressed: () => _pickDate(state.addedFrom),
-              onDeleted: state.addedFrom == null
-                  ? null
-                  : () => notifier.setAddedFrom(null),
-              deleteButtonTooltipMessage: 'Скинути дату',
+            ActionChip(
+              avatar: const Icon(Icons.tune, size: 18),
+              label: const Text('Фільтри'),
+              onPressed: () => showFilters(context),
             ),
+            for (final quality in state.filters.qualities)
+              _active(quality.label, () => notifier.toggleQuality(quality)),
+            if (state.filters.ukrainianAudio)
+              _active(
+                'Українська',
+                () => notifier.setUkrainianAudio(value: false),
+              ),
+            if (state.filters.addedFrom case final date?)
+              _active(
+                'Від ${formatDate(date)}',
+                () => notifier.setAddedFrom(null),
+              ),
+            for (final id in state.filters.sources)
+              _active(names[id] ?? id, () => notifier.toggleSource(id)),
           ],
         ),
       ],
     );
   }
 
-  List<Widget> _results(SearchState state, double width) {
-    final result = state.result;
-    if (result == null) {
-      return [_message('Введіть назву, щоб знайти релізи')];
-    }
-    final names = {for (final s in result.sources) s.sourceId: s.sourceName};
-    final releases = result.releases;
-    final columns = ((width - _gap) / (_minCardWidth + _gap)).floor().clamp(
-      1,
-      4,
-    );
+  Widget _active(String label, VoidCallback onRemove) => InputChip(
+    label: Text(label),
+    selected: true,
+    showCheckmark: false,
+    labelStyle: const TextStyle(
+      color: AppColors.background,
+      fontWeight: FontWeight.w700,
+    ),
+    deleteIconColor: AppColors.background,
+    deleteButtonTooltipMessage: 'Прибрати фільтр',
+    onPressed: onRemove,
+    onDeleted: onRemove,
+  );
 
+  List<Widget> _results(SearchState state, double edge) {
+    final result = state.result;
+    if (result == null) return [_recent(edge)];
+    final groups = groupReleases(result.releases);
     return [
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: _gap),
-        sliver: SliverToBoxAdapter(child: _statuses(result)),
-      ),
-      if (releases.isEmpty)
+      for (final report in result.sources)
+        if (report.status.isError)
+          SliverToBoxAdapter(child: SourceNotice(report: report)),
+      if (groups.isEmpty)
         _message(result.isComplete ? 'Нічого не знайдено' : 'Шукаємо…')
-      else
+      else ...[
         SliverPadding(
-          padding: const EdgeInsets.all(_gap),
-          // Рядки замість GridView: висота картки залежить від тексту
-          // та системного розміру шрифту.
-          sliver: SliverList.separated(
-            itemCount: (releases.length / columns).ceil(),
-            separatorBuilder: (_, _) => const SizedBox(height: _gap),
-            itemBuilder: (context, row) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: _gap,
-              children: [
-                for (var column = 0; column < columns; column++)
-                  Expanded(
-                    child: _card(releases, row * columns + column, names),
-                  ),
-              ],
+          padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
+          sliver: SliverToBoxAdapter(
+            child: Text(
+              [
+                'Знайдено: ${groups.length}',
+                if (!result.isComplete)
+                  'шукаємо далі…'
+                else if (result.isPartial)
+                  'показано не всі результати',
+              ].join(' · '),
+              style: const TextStyle(color: AppColors.textSecondary),
             ),
           ),
         ),
+        PosterSliverGrid(
+          groups: groups,
+          heroPrefix: 'search',
+          onTap: (group, tag) => ref.openTitle(
+            group,
+            heroTag: tag,
+            // Фільтри й повільні джерела могли сховати частину роздач.
+            complete: result.isComplete && state.filters.isEmpty,
+          ),
+        ),
+      ],
     ];
   }
 
-  Widget _card(List<Release> releases, int index, Map<String, String> names) {
-    if (index >= releases.length) return const SizedBox.shrink();
-    final release = releases[index];
-    final hasTorrents = ref
-        .read(sourcesProvider)
-        .any((s) => s is TorrentSource && s.id == release.source);
-    return ReleaseCard(
-      key: ValueKey((release.source, release.id)),
-      release: release,
-      sourceName: names[release.source] ?? release.source,
-      onOpen: () => _launch(
-        release.sourceUrl,
-        'Не вдалося відкрити ${release.sourceUrl}',
+  Widget _recent(double edge) {
+    final queries = ref.watch(libraryProvider).value?.queries ?? const [];
+    if (queries.isEmpty) return _message('Введіть назву фільму або серіалу');
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(edge, 24, edge, 24),
+      sliver: SliverList.list(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Останні запити',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              TextButton(
+                onPressed: ref.read(libraryProvider.notifier).clearQueries,
+                child: const Text('Очистити'),
+              ),
+            ],
+          ),
+          for (final query in queries)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history),
+              title: Text(query),
+              onTap: () => _submit(query),
+            ),
+        ],
       ),
-      onWatch: hasTorrents ? () => _watch(release) : null,
-      onMagnet: hasTorrents ? () => _showMagnet(release) : null,
     );
   }
-
-  Widget _statuses(SearchResult result) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('Знайдено: ${result.releases.length}'),
-      for (final s in result.sources)
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('${s.sourceName}: ${statusText(s.status)}'),
-            if (s.status == SourceStatus.authRequired)
-              TextButton(onPressed: _connect, child: const Text('Підключити')),
-          ],
-        ),
-      if (result.isPartial)
-        const Text('Показано не всі результати: видача часткова'),
-    ],
-  );
 
   Widget _message(String text) => SliverFillRemaining(
     hasScrollBody: false,
     child: Center(
-      child: Padding(padding: const EdgeInsets.all(24), child: Text(text)),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+      ),
     ),
   );
 }

@@ -59,6 +59,7 @@ void main() {
     expect('${first.sourceUrl}', 'https://utp.to/torrents/42');
     expect('${first.previewUrl}', 'https://image.tmdb.org/t/p/w92/a.jpg');
     expect(first.torrentUrl, isNull);
+    expect(first.titleId, 'utp:1.2');
     expect(second.previewUrl, isNull);
     expect(second.torrentUrl!.scheme, 'magnet');
   });
@@ -163,5 +164,15 @@ void main() {
       failsWith(SourceStatus.authRequired),
     );
     expect(requests, isEmpty);
+  });
+
+  test('новинки запитуються без назви, від найновіших', () async {
+    final (dio, seen) = fakeDio((_) => reply(list(row('42'))));
+    final page = await source(dio).latest(cancel: CancelSignal());
+    expect(page.releases.single.id, '42');
+    final query = seen.single.uri.queryParameters;
+    expect(query.containsKey('name'), isFalse);
+    expect(query['sortField'], 'created_at');
+    expect(query['sortDirection'], 'desc');
   });
 }

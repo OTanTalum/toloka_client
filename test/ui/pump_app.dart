@@ -1,0 +1,125 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/main.dart';
+import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/sources/demo_source.dart';
+import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/storage/database.dart';
+import 'package:toloka_client/torrent/torrent_data.dart';
+import 'package:toloka_client/torrent/torrent_player.dart';
+import 'package:toloka_client/ui/device.dart';
+import 'package:toloka_client/ui/providers.dart';
+
+/// Приймає лише пароль «ok»; без входу пошук недоступний.
+class FakeAccount extends DemoSource implements AccountSource {
+  bool signedIn = false;
+
+  @override
+  String get displayName => 'Тест';
+  @override
+  Future<void> verify() async {
+    if (!signedIn) throw const SourceException(SourceStatus.authRequired);
+  }
+
+  @override
+  Future<void> login(String username, String password) async {
+    signedIn = password == 'ok';
+    await verify();
+  }
+
+  @override
+  Future<void> logout() async => signedIn = false;
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    await verify();
+    return super.search(query, cancel: cancel);
+  }
+
+  @override
+  Future<SourcePage> latest({required CancelSignal cancel}) async {
+    await verify();
+    return super.latest(cancel: cancel);
+  }
+}
+
+class FakePlayer implements TorrentPlayer {
+  const FakePlayer();
+
+  @override
+  Future<List<TorrentVideo>> open(TorrentData data) async => [
+    (index: 7, name: 'S01E02.mkv', size: 2000000000),
+    (index: 3, name: 'S01E01.mkv', size: 1000000000),
+  ];
+  @override
+  Future<Uri> stream(int fileIndex) => throw PlatformException(
+    code: 'no_space',
+    details: {'needed': 65500000000, 'free': 4700000000},
+  );
+  @override
+  Future<TorrentStats> stats() => throw UnimplementedError();
+  @override
+  Future<void> close() async {}
+}
+
+AppDatabase memoryDatabase() {
+  // Кожен тест має власну базу в пам'яті.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  return AppDatabase(NativeDatabase.memory());
+}
+
+Future<void> pumpApp(
+  WidgetTester tester, {
+  Size size = const Size(1280, 2400),
+  double textScale = 1,
+  bool tv = false,
+  bool metered = false,
+  LinkOpener? opener,
+  List<ReleaseSource> sources = const [DemoSource()],
+  AppDatabase? database,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  final db = database ?? memoryDatabase();
+  if (database == null) addTearDown(db.close);
+  await tester.pumpWidget(
+    ProviderScope(
+      key: UniqueKey(),
+      overrides: [
+        sourcesProvider.overrideWithValue(sources),
+        databaseProvider.overrideWithValue(db),
+        isTvProvider.overrideWithValue(tv),
+        meteredProvider.overrideWithValue(AsyncData(metered)),
+        torrentPlayerProvider.overrideWithValue(const FakePlayer()),
+        if (opener != null) linkOpenerProvider.overrideWithValue(opener),
+      ],
+      child: const ReleaseSearchApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> openTab(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
+Future<void> search(WidgetTester tester, String title) async {
+  if (find.byType(TextField).evaluate().isEmpty) {
+    await openTab(tester, 'Пошук');
+  }
+  await tester.enterText(find.byType(TextField), title);
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await tester.pumpAndSettle();
+}

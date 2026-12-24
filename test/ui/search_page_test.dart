@@ -1,169 +1,115 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/main.dart';
-import 'package:toloka_client/search/models.dart';
-import 'package:toloka_client/sources/demo_source.dart';
-import 'package:toloka_client/sources/release_source.dart';
-import 'package:toloka_client/torrent/torrent_data.dart';
-import 'package:toloka_client/torrent/torrent_player.dart';
-import 'package:toloka_client/ui/providers.dart';
-import 'package:toloka_client/ui/release_card.dart';
 import 'package:toloka_client/ui/search_state.dart';
+import 'package:toloka_client/ui/tiles.dart';
+import 'package:toloka_client/ui/title_page.dart';
 
-/// Приймає лише пароль «ok»; без входу пошук недоступний.
-class FakeAccount extends DemoSource implements AccountSource {
-  bool signedIn = false;
+import 'pump_app.dart';
 
-  @override
-  String get displayName => 'Тест';
-  @override
-  Future<void> verify() async {
-    if (!signedIn) throw const SourceException(SourceStatus.authRequired);
-  }
-
-  @override
-  Future<void> login(String username, String password) async {
-    signedIn = password == 'ok';
-    await verify();
-  }
-
-  @override
-  Future<void> logout() async => signedIn = false;
-
-  @override
-  Future<SourcePage> search(
-    SearchQuery query, {
-    String? cursor,
-    required CancelSignal cancel,
-  }) async {
-    await verify();
-    return super.search(query, cancel: cancel);
-  }
+Future<void> openTile(WidgetTester tester, [int index = 0]) async {
+  await tester.tap(find.byType(PosterTile).at(index));
+  await tester.pumpAndSettle();
 }
 
-class FakePlayer implements TorrentPlayer {
-  const FakePlayer();
-
-  @override
-  Future<List<TorrentVideo>> open(TorrentData data) async => [
-    (index: 7, name: 'S01E02.mkv', size: 2000000000),
-    (index: 3, name: 'S01E01.mkv', size: 1000000000),
-  ];
-  @override
-  Future<Uri> stream(int fileIndex) => throw PlatformException(
-    code: 'no_space',
-    details: {'needed': 65500000000, 'free': 4700000000},
-  );
-  @override
-  Future<TorrentStats> stats() => throw UnimplementedError();
-  @override
-  Future<void> close() async {}
-}
-
-Future<void> pumpApp(
-  WidgetTester tester, {
-  Size size = const Size(1280, 2400),
-  double textScale = 1,
-  LinkOpener? opener,
-  List<ReleaseSource> sources = const [DemoSource()],
-}) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  tester.platformDispatcher.textScaleFactorTestValue = textScale;
-  addTearDown(tester.view.reset);
-  addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        sourcesProvider.overrideWithValue(sources),
-        torrentPlayerProvider.overrideWithValue(const FakePlayer()),
-        if (opener != null) linkOpenerProvider.overrideWithValue(opener),
-      ],
-      child: const ReleaseSearchApp(),
-    ),
-  );
-}
-
-Future<void> search(WidgetTester tester, String title) async {
-  await tester.enterText(find.byType(TextField), title);
-  await tester.testTextInput.receiveAction(TextInputAction.search);
+Future<void> openMenu(WidgetTester tester, String action) async {
+  await tester.tap(find.byTooltip('Інші дії').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('показує варіанти фільму й фільтрує за якістю', (tester) async {
+  testWidgets('один фільм — одна плитка, роздачі всередині', (tester) async {
     await pumpApp(tester);
-    expect(find.text('Введіть назву, щоб знайти релізи'), findsOneWidget);
-
+    await openTab(tester, 'Пошук');
+    expect(find.text('Введіть назву фільму або серіалу'), findsOneWidget);
     await search(tester, 'дюна 2021');
-    expect(find.byType(ReleaseCard), findsNWidgets(4));
-    expect(find.text('Додано: —'), findsOneWidget);
+    expect(find.byType(PosterTile), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilterChip, '4K'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ReleaseCard), findsOneWidget);
-    expect(find.text('Розмір: 58,4 ГБ'), findsOneWidget);
+    await openTile(tester);
+    expect(find.byType(ReleaseRow), findsNWidgets(4));
+    expect(find.textContaining('58,4 ГБ'), findsOneWidget);
   });
 
-  testWidgets('фільтр дати ховає невідому дату, скидання повертає', (
-    tester,
-  ) async {
+  testWidgets('фільтр якості з панелі та чип для скидання', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    expect(find.byType(PosterTile), findsNWidgets(3));
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'SD'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterTile), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Прибрати фільтр'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterTile), findsNWidgets(3));
+  });
+
+  testWidgets('фільтр дати ховає невідому дату', (tester) async {
     await pumpApp(tester);
     await search(tester, 'дюна 2021');
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(TextField)),
-    );
-    container
+    ProviderScope.containerOf(tester.element(find.byType(TextField)))
         .read(searchProvider.notifier)
         .setAddedFrom(DateTime(2026, 12, 10));
     await tester.pumpAndSettle();
     expect(find.text('Від 10.12.2026'), findsOneWidget);
-    expect(find.text('Додано: 10.12.2026'), findsOneWidget);
-    expect(find.byType(ReleaseCard), findsNWidgets(2));
-
-    await tester.tap(find.byTooltip('Скинути дату'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ReleaseCard), findsNWidgets(4));
+    expect(
+      ProviderScope.containerOf(tester.element(find.byType(TextField)))
+          .read(searchProvider)
+          .result!
+          .releases,
+      hasLength(2),
+    );
   });
 
   testWidgets('календар відкривається українською', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('Дата додавання'));
+    await openTab(tester, 'Пошук');
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будь-яка дата'));
     await tester.pumpAndSettle();
     expect(find.text('Додано не раніше'), findsOneWidget);
     expect(find.text('Скасувати'), findsOneWidget);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Від '), findsOneWidget);
+    expect(find.textContaining('Від '), findsWidgets);
   });
 
-  testWidgets('повідомляє про порожню видачу', (tester) async {
+  testWidgets('порожня видача та останні запити', (tester) async {
     await pumpApp(tester);
     await search(tester, 'немає такого');
     expect(find.text('Нічого не знайдено'), findsOneWidget);
+    await search(tester, '');
+    expect(find.text('Останні запити'), findsOneWidget);
+    await search(tester, 'sintel');
+    expect(find.byType(PosterTile), findsOneWidget);
   });
 
-  testWidgets('планшет має кілька колонок, телефон одну', (tester) async {
-    Future<Set<double>> columns(Size size) async {
+  testWidgets('колонок більше на ширшому екрані', (tester) async {
+    Future<int> columns(Size size) async {
       await pumpApp(tester, size: size);
       await search(tester, 'дюна');
       return {
-        for (final e in find.byType(ReleaseCard).evaluate())
+        for (final e in find.byType(PosterTile).evaluate())
           tester.getTopLeft(find.byWidget(e.widget)).dx,
-      };
+      }.length;
     }
 
-    expect(await columns(const Size(1280, 800)), hasLength(3));
-    expect(await columns(const Size(360, 740)), hasLength(1));
+    expect(await columns(const Size(1280, 800)), 3);
+    expect(await columns(const Size(360, 740)), 2);
   });
 
-  testWidgets('вузький екран зі збільшеним шрифтом без переповнення', (
+  testWidgets('збільшений шрифт на вузькому екрані без переповнення', (
     tester,
   ) async {
     await pumpApp(tester, size: const Size(320, 640), textScale: 2);
     await search(tester, 'дюна');
+    await openTile(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -177,8 +123,8 @@ void main() {
       },
     );
     await search(tester, 'чорнобиль');
-    await tester.tap(find.text('Відкрити сторінку'));
-    await tester.pump();
+    await openTile(tester);
+    await openMenu(tester, 'Відкрити сторінку');
     expect(opened.single.path, '/releases/chernobyl-s1');
     expect(find.textContaining('Не вдалося відкрити'), findsOneWidget);
   });
@@ -193,8 +139,8 @@ void main() {
       },
     );
     await search(tester, 'sintel');
-    await tester.tap(find.text('Magnet'));
-    await tester.pumpAndSettle();
+    await openTile(tester);
+    await openMenu(tester, 'Magnet');
     await tester.tap(find.text('Відкрити в торент-клієнті'));
     await tester.pumpAndSettle();
     expect(opened.single.scheme, 'magnet');
@@ -203,8 +149,8 @@ void main() {
   testWidgets('без торента показує причину', (tester) async {
     await pumpApp(tester);
     await search(tester, 'чорнобиль');
-    await tester.tap(find.text('Magnet'));
-    await tester.pumpAndSettle();
+    await openTile(tester);
+    await openMenu(tester, 'Magnet');
     expect(find.textContaining('Не вдалося отримати торент'), findsOneWidget);
   });
 
@@ -213,6 +159,7 @@ void main() {
   ) async {
     await pumpApp(tester);
     await search(tester, 'sintel');
+    await openTile(tester);
     await tester.tap(find.text('Дивитися'));
     await tester.pumpAndSettle();
     final first = tester.getTopLeft(find.text('S01E01.mkv')).dy;
@@ -226,10 +173,11 @@ void main() {
     );
   });
 
-  testWidgets('вхід на вкладці «Акаунти» оновлює пошук', (tester) async {
+  testWidgets('вхід у налаштуваннях оновлює пошук і головну', (tester) async {
     await pumpApp(tester, sources: [FakeAccount()]);
+    expect(find.text('Тест: потрібен вхід'), findsOneWidget);
     await search(tester, 'sintel');
-    expect(find.byType(ReleaseCard), findsNothing);
+    expect(find.byType(PosterTile), findsNothing);
     await tester.tap(find.text('Підключити'));
     await tester.pumpAndSettle();
     expect(find.text('Тест: потрібен вхід'), findsOneWidget);
@@ -250,17 +198,9 @@ void main() {
     expect(find.text('Тест: вхід виконано'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Пароль'), findsNothing);
 
-    await tester.tap(find.text('Пошук'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ReleaseCard), findsOneWidget);
-  });
-
-  testWidgets('меню знизу на телефоні й збоку на планшеті', (tester) async {
-    await pumpApp(tester, size: const Size(360, 740));
-    expect(find.byType(NavigationBar), findsOneWidget);
-    await pumpApp(tester, size: const Size(1280, 800));
-    await tester.pump();
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+    await openTab(tester, 'Пошук');
+    expect(find.byType(PosterTile), findsOneWidget);
+    await openTab(tester, 'Головна');
+    expect(find.text('Новинки'), findsOneWidget);
   });
 }

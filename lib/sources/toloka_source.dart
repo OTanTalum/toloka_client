@@ -14,7 +14,8 @@ import 'source_http.dart';
 final tolokaBase = Uri.https('toloka.to', '/');
 
 /// Толока через сторінку tracker.php із сесією користувача.
-class TolokaSource implements AccountSource, PreviewSource, TorrentSource {
+class TolokaSource
+    implements AccountSource, LatestSource, PreviewSource, TorrentSource {
   TolokaSource(
     this._site, {
     this.previewGap = const Duration(milliseconds: 700),
@@ -54,6 +55,13 @@ class TolokaSource implements AccountSource, PreviewSource, TorrentSource {
     );
     return compute(parseTolokaSearch, page);
   }
+
+  /// Трекер без назви у запиті показує останні роздачі.
+  @override
+  Future<SourcePage> latest({required CancelSignal cancel}) async => compute(
+    parseTolokaSearch,
+    await _site.page(Uri(path: 'tracker.php'), cancel),
+  );
 
   @override
   Future<void> login(String username, String password) async {

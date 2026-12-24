@@ -5,7 +5,7 @@ import '../torrent/torrent_data.dart';
 import 'release_source.dart';
 
 /// Локальні вигадані роздачі для розробки екрана без мережі.
-class DemoSource implements TorrentSource {
+class DemoSource implements LatestSource, TorrentSource {
   const DemoSource();
 
   static const sourceId = 'demo';
@@ -28,11 +28,19 @@ class DemoSource implements TorrentSource {
   ]);
 
   @override
+  Future<SourcePage> latest({required CancelSignal cancel}) async =>
+      SourcePage(demoReleases);
+
+  @override
   Future<TorrentData> loadTorrent(
     Release release, {
     required CancelSignal cancel,
   }) async {
-    final url = release.torrentUrl;
+    // Збережені релізи не мають посилання на торент.
+    final url = demoReleases
+        .where((r) => r.id == release.id)
+        .firstOrNull
+        ?.torrentUrl;
     if (url == null) throw const SourceException(SourceStatus.parseError);
     return MagnetData(url);
   }
@@ -108,7 +116,7 @@ final List<Release> demoReleases = [
   ),
   _demo(
     'blade-runner',
-    'Той, що біжить по лезу 2049 / Blade Runner 2049 (2017) 2160p Ukr/Eng',
+    'Той, що біжить по лезу 2049 / Blade Runner 2049 (2017) 2160p Ukr Dub/Eng',
     gb: 66,
     seeders: 23,
     addedOn: DateTime.utc(2025, 8, 14),
