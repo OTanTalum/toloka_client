@@ -12,6 +12,16 @@ import java.io.File
 
 class StreamException(val code: String, val details: Any? = null) : Exception(code)
 
+/** [busy] — ще є що качати; [complete] — увесь файл на диску; [fraction] — від 0 до 1. */
+class DownloadProgress(
+    val busy: Boolean = false,
+    val complete: Boolean = false,
+    val chunked: Boolean = false,
+    val fraction: Double = 0.0,
+    val downloadRate: Int = 0,
+    val error: String? = null,
+)
+
 /**
  * Відкриває торент і віддає вибраний файл плеєру під час завантаження.
  * Публічні методи викликаються з одного потоку.
@@ -22,9 +32,15 @@ class TorrentStreamer(private val directory: File, cache: File) {
     private var params: AddTorrentParams? = null
     private var store: PieceStore? = null
     private var server: StreamServer? = null
+    private val checkpoint = File(directory, "checkpoint")
+
+    /** Чи було що качати під час останньої перевірки. Можна читати з будь-якого потоку. */
+    @Volatile var busy = false
+        private set
 
     fun open(torrent: ByteArray?, magnet: String?): List<Map<String, Any>> {
         close()
+        busy = true
         directory.mkdirs()
         val settings = SettingsPack.defaultSettings().apply {
             // Коли вибрані частини докачано, libtorrent вважає торент готовим і відключає всіх
@@ -90,7 +106,45 @@ class TorrentStreamer(private val directory: File, cache: File) {
     /** null — файл ще качається. */
     fun subtitle(index: Int): ByteArray? = (store ?: throw StreamException("closed")).sideFile(index)
 
-    fun stats(): Map<String, Any?> = store?.stats() ?: throw StreamException("closed")
+    fun stats(): Map<String, Any?> {
+        val store = store ?: throw StreamException("closed")
+        busy = store.busy()
+        return store.stats()
+    }
+
+    /** null — файл ще не вибрано. */
+    fun progress(): DownloadProgress? {
+        if (store == null) return null
+        val stats = stats()
+        return DownloadProgress(
+            busy = busy,
+            complete = stats["progress"] == 1.0,
+            chunked = stats["chunked"] as Boolean,
+            fraction = stats["progress"] as Double,
+            downloadRate = stats["downloadRate"] as Int,
+            error = stats["error"] as String?,
+        )
+    }
+
+    /** Зупиняє обмін, лишаючи файл доступним плеєру. */
+    fun pause() {
+        session?.pause()
+    }
+
+    fun resume() {
+        session?.resume()
+    }
+
+    /** Запам'ятовує докачане на випадок, якщо система завершить застосунок у фоні. */
+    fun saveCheckpoint() {
+        store?.checkpoint(checkpoint)
+    }
+
+    /** Після такого завершення переносить докачане в кеш і прибирає решту. */
+    fun recover() {
+        cache.recover(checkpoint)
+        close()
+    }
 
     fun close() {
         server?.close()
@@ -98,6 +152,7 @@ class TorrentStreamer(private val directory: File, cache: File) {
         val finished = store?.apply { close() }
         store = null
         params = null
+        busy = false
         session?.stop()
         session = null
         finished?.keep()

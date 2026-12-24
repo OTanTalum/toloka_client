@@ -96,7 +96,10 @@ class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 
   @override
-  Future<List<TorrentVideo>> open(TorrentData data) async => [
+  Future<List<TorrentVideo>> open(
+    TorrentData data, {
+    required String title,
+  }) async => [
     (index: 7, name: 'S01E02.mkv', path: 'S01E02.mkv', size: 2000000000),
     (index: 3, name: 'S01E01.mkv', path: 'S01E01.mkv', size: 1000000000),
   ];

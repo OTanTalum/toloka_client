@@ -1,5 +1,7 @@
 package io.github.otantalum.toloka_client
 
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.util.BitSet
 
@@ -33,5 +35,27 @@ class VideoCache(private val directory: File) {
         pieces.writeBytes(have.toByteArray())
         // Ключ останнім: без нього неповний запис не використається.
         key.writeText(newKey)
+    }
+
+    /** Записує у [file], що з [source] уже перевірено; самі дані лишаються на місці. */
+    fun checkpoint(file: File, newKey: String, source: File, have: BitSet) {
+        val draft = File("${file.path}.new")
+        DataOutputStream(draft.outputStream()).use {
+            it.writeUTF(newKey)
+            it.writeUTF(source.path)
+            it.write(have.toByteArray())
+        }
+        // Перейменування не лишає напівзаписаного файлу.
+        draft.renameTo(file)
+    }
+
+    /** Забирає дані, описані в [file], якщо застосунок завершили до [put]. */
+    fun recover(file: File) {
+        if (!file.exists()) return
+        runCatching {
+            DataInputStream(file.inputStream()).use {
+                put(it.readUTF(), File(it.readUTF()), BitSet.valueOf(it.readBytes()))
+            }
+        }
     }
 }
