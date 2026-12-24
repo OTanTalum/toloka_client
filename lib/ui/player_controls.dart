@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:screen_brightness/screen_brightness.dart';
+import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:volume_controller/volume_controller.dart';
 
 import '../storage/subtitle_settings.dart';
@@ -59,7 +59,7 @@ class _PlayerControlsState extends State<PlayerControls> {
 
   @override
   void dispose() {
-    ScreenBrightness.instance.resetApplicationScreenBrightness();
+    ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     super.dispose();
   }
 
@@ -75,7 +75,7 @@ class _PlayerControlsState extends State<PlayerControls> {
     try {
       VolumeController.instance.showSystemUI = false;
       _volume = await VolumeController.instance.getVolume();
-      _brightness = await ScreenBrightness.instance.application;
+      _brightness = await ScreenBrightnessPlatform.instance.application;
     } on PlatformException catch (e) {
       debugPrint('Player levels: $e');
     }
@@ -110,7 +110,7 @@ class _PlayerControlsState extends State<PlayerControls> {
     },
     onBrightnessChanged: (value) {
       _brightness = value;
-      ScreenBrightness.instance.setApplicationScreenBrightness(value);
+      ScreenBrightnessPlatform.instance.setApplicationScreenBrightness(value);
     },
     seekBarPositionColor: AppColors.accent,
     seekBarThumbColor: AppColors.accent,
