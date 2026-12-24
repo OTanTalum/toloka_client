@@ -40,27 +40,51 @@ class HomePage extends ConsumerStatefulWidget {
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends ConsumerState<HomePage> {
+class _HomePageState extends ConsumerState<HomePage>
+    with SingleTickerProviderStateMixin {
   /// Відкриті розділи лишаються в пам'яті разом із прокручуванням.
   final _visited = <HomeTab>{};
+  late final _switch = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+
+  @override
+  void dispose() {
+    _switch.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tab = ref.watch(homeTabProvider);
     final tv = ref.watch(isTvProvider);
     _visited.add(tab);
+    ref.listen(homeTabProvider, (_, _) {
+      if (!MediaQuery.disableAnimationsOf(context)) _switch.forward(from: 0);
+    });
     void open(int index) =>
         ref.read(homeTabProvider.notifier).open(HomeTab.values[index]);
     final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
-    final body = IndexedStack(
-      index: tab.index,
-      children: [
-        for (final t in HomeTab.values)
-          ExcludeFocus(
-            excluding: t != tab,
-            child: _visited.contains(t) ? _page(t) : const SizedBox.shrink(),
-          ),
-      ],
+    final body = FadeTransition(
+      opacity: _switch.drive(CurveTween(curve: Curves.easeOut)),
+      child: IndexedStack(
+        index: tab.index,
+        children: [
+          for (final t in HomeTab.values)
+            ExcludeFocus(
+              excluding: t != tab,
+              // У схованих розділах анімації стоять.
+              child: TickerMode(
+                enabled: t == tab,
+                child: _visited.contains(t)
+                    ? _page(t)
+                    : const SizedBox.shrink(),
+              ),
+            ),
+        ],
+      ),
     );
     return PopScope(
       canPop: tab == HomeTab.home,
@@ -76,6 +100,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                     SafeArea(
                       right: false,
                       child: NavigationRail(
+                        // Телефон боком нижчий за меню з великим шрифтом.
+                        scrollable: true,
                         selectedIndex: tab.index,
                         onDestinationSelected: open,
                         labelType: NavigationRailLabelType.all,
@@ -94,17 +120,21 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
               bottomNavigationBar: wide
                   ? null
-                  : NavigationBar(
-                      selectedIndex: tab.index,
-                      onDestinationSelected: open,
-                      destinations: [
-                        for (final t in HomeTab.values)
-                          NavigationDestination(
-                            icon: Icon(t.icon),
-                            selectedIcon: Icon(t.selectedIcon),
-                            label: t.label,
-                          ),
-                      ],
+                  : MediaQuery.withClampedTextScaling(
+                      // «Налаштування» має вміститися в чверть екрана.
+                      maxScaleFactor: MediaQuery.sizeOf(context).width / 360,
+                      child: NavigationBar(
+                        selectedIndex: tab.index,
+                        onDestinationSelected: open,
+                        destinations: [
+                          for (final t in HomeTab.values)
+                            NavigationDestination(
+                              icon: Icon(t.icon),
+                              selectedIcon: Icon(t.selectedIcon),
+                              label: t.label,
+                            ),
+                        ],
+                      ),
                     ),
             ),
     );

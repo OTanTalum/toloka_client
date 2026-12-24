@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import 'home_page.dart';
 import 'home_state.dart';
 import 'kind_chips.dart';
 import 'library_state.dart';
+import 'motion.dart';
 import 'poster_image.dart';
 import 'release_actions.dart';
 import 'source_notice.dart';
@@ -81,7 +84,7 @@ class _StartPageState extends ConsumerState<StartPage> {
                                 : const _HomeKinds(),
                           ),
                         )
-                      : const HomeBanner(),
+                      : HomeBanner(scroll: _scroll),
                 ),
                 if (unfinished.isNotEmpty)
                   SliverToBoxAdapter(child: _ContinueRail(entries: unfinished)),
@@ -133,7 +136,12 @@ class _StartPageState extends ConsumerState<StartPage> {
     return SliverToBoxAdapter(
       child: items.isEmpty
           ? const SizedBox.shrink()
-          : _PosterRail(title: title, groups: items),
+          : _PosterRail(
+              // Після перемикання типу ряд з'являється наново.
+              key: ValueKey(ref.watch(homeKindProvider)),
+              title: title,
+              groups: items,
+            ),
     );
   }
 }
@@ -177,7 +185,7 @@ class _HomeKinds extends ConsumerWidget {
 }
 
 class _PosterRail extends ConsumerWidget {
-  const _PosterRail({required this.title, required this.groups});
+  const _PosterRail({super.key, required this.title, required this.groups});
 
   final String title;
   final List<TitleGroup> groups;
@@ -227,7 +235,9 @@ class _ContinueRail extends ConsumerWidget {
 
 /// Великий горизонтальний блок на всю ширину екрана.
 class HomeBanner extends ConsumerWidget {
-  const HomeBanner({super.key});
+  const HomeBanner({super.key, required this.scroll});
+
+  final ScrollController scroll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -237,8 +247,9 @@ class HomeBanner extends ConsumerWidget {
     final tablet = size.width >= TileMetrics.tabletWidth;
     final top = MediaQuery.paddingOf(context).top;
     // Нижче має визирати перший ряд плиток.
+    // Телефон боком нижчий за звичайний банер, а кнопки мають бути видимі.
     final height = tablet
-        ? (size.height * 0.66).clamp(340.0, 640.0)
+        ? (size.height * 0.66).clamp(min<double>(340, size.height * 0.8), 640.0)
         : (size.width * 1.1).clamp(340.0, 520.0) + top;
     final kind = ref.watch(homeKindProvider);
     final found = ref.watch(bannerProvider).value;
@@ -250,14 +261,33 @@ class HomeBanner extends ConsumerWidget {
     return Stack(
       children: [
         Positioned.fill(
-          child: switch (group) {
-            null => const ColoredBox(color: AppColors.surface),
-            _ when wide != null => RemoteImage(
-              url: wide,
-              cacheWidth: wideImageWidth,
+          // Інакше на дробовій межі з-під затемнення видно смужку зображення.
+          bottom: 1,
+          child: ClipRect(
+            child: Parallax(
+              scroll: scroll,
+              factor: 0.35,
+              child: CrossFade(
+                milliseconds: 500,
+                child: switch (group) {
+                  null => const ColoredBox(color: AppColors.surface),
+                  final group when wide != null => SlowZoom(
+                    key: ValueKey(wide),
+                    enabled: !tv,
+                    child: RemoteImage(
+                      url: wide,
+                      cacheWidth: wideImageWidth,
+                      placeholder: TitleColor(name: group.name),
+                    ),
+                  ),
+                  final group => PosterBackdrop(
+                    key: ValueKey(group.key),
+                    group: group,
+                  ),
+                },
+              ),
             ),
-            final group => PosterBackdrop(group: group),
-          },
+          ),
         ),
         const Positioned.fill(child: _BannerShade()),
         ConstrainedBox(
@@ -367,7 +397,7 @@ class _BannerInfo extends ConsumerWidget {
       height: tablet ? (tv ? 220 : 300) : 200,
       child: GestureDetector(
         onTap: open,
-        child: Hero(
+        child: ImageHero(
           tag: tag,
           child: ClipRRect(
             borderRadius: tileRadius,

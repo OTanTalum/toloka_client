@@ -7,6 +7,7 @@ import 'cast_block.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
+import 'motion.dart';
 import 'overview_block.dart';
 import 'poster_image.dart';
 import 'providers.dart';
@@ -37,6 +38,13 @@ class TitlePage extends ConsumerStatefulWidget {
 class _TitlePageState extends ConsumerState<TitlePage> {
   /// null — людина ще не вибирала сезону.
   int? _season;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +77,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
             ...current.releases.where((r) => r.seasons == null),
           ];
 
-    final poster = Hero(
+    final poster = ImageHero(
       tag: heroTag,
       child: ClipRRect(
         borderRadius: tileRadius,
@@ -150,11 +158,16 @@ class _TitlePageState extends ConsumerState<TitlePage> {
             right: 0,
             top: 0,
             height: metrics.heroHeight,
-            child: PosterBackdrop(group: group, wide: true),
+            child: _FadingBackdrop(
+              scroll: _scroll,
+              height: metrics.heroHeight,
+              child: PosterBackdrop(group: group, wide: true),
+            ),
           ),
           SafeArea(
             bottom: false,
             child: ListView(
+              controller: _scroll,
               // Висоту панелі вже враховує SafeArea.
               padding: const EdgeInsets.only(top: 8, bottom: 32),
               children: [
@@ -191,9 +204,18 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                 CastBlock(group: group),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: releases,
+                  child: Cascade(
+                    // Роздачі іншого сезону випливають наново.
+                    // На телевізорі вони мають утримати фокус.
+                    key: tv ? null : ValueKey(season),
+                    enabled: !tv,
+                    builder: (_, item) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (index, row) in releases.indexed)
+                          KeyedSubtree(key: row.key, child: item(index, row)),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -203,6 +225,39 @@ class _TitlePageState extends ConsumerState<TitlePage> {
       ),
     );
   }
+}
+
+/// Тло під час прокручування від'їжджає повільніше за вміст і гасне.
+class _FadingBackdrop extends StatelessWidget {
+  const _FadingBackdrop({
+    required this.scroll,
+    required this.height,
+    required this.child,
+  });
+
+  final ScrollController scroll;
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Parallax(scroll: scroll, factor: -0.3, child: child),
+        AnimatedBuilder(
+          animation: scroll,
+          builder: (_, _) => ColoredBox(
+            color: AppColors.background.withValues(
+              alpha: scroll.hasClients
+                  ? (scroll.offset / height).clamp(0, 1)
+                  : 0,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Info extends ConsumerWidget {
@@ -269,7 +324,16 @@ class _Info extends ConsumerWidget {
               ),
               onPressed: () =>
                   ref.read(libraryProvider.notifier).toggleFavorite(group),
-              icon: Icon(favorite ? Icons.bookmark : Icons.bookmark_border),
+              icon: AnimatedSwitcher(
+                duration: motion(context, 250),
+                switchInCurve: Curves.easeOutBack,
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: Icon(
+                  favorite ? Icons.bookmark : Icons.bookmark_border,
+                  key: ValueKey(favorite),
+                ),
+              ),
               label: Text(favorite ? 'В обраному' : 'В обране'),
             ),
           ],

@@ -6,6 +6,7 @@ import '../search/title_group.dart';
 import '../storage/library_store.dart';
 import 'device.dart';
 import 'formatting.dart';
+import 'motion.dart';
 import 'poster_image.dart';
 import 'theme.dart';
 
@@ -36,6 +37,11 @@ class FocusableTile extends StatefulWidget {
 
 class _FocusableTileState extends State<FocusableTile> {
   bool _focused = false;
+  bool _pressed = false;
+
+  void _press(bool pressed) {
+    if (widget.onTap != null) setState(() => _pressed = pressed);
+  }
 
   void _highlight(bool focused) {
     setState(() => _focused = focused);
@@ -44,9 +50,8 @@ class _FocusableTileState extends State<FocusableTile> {
     Scrollable.ensureVisible(
       context,
       alignment: 0.5,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
+      duration: motion(context, 220),
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -70,11 +75,17 @@ class _FocusableTileState extends State<FocusableTile> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
+        onTapDown: (_) => _press(true),
+        onTapUp: (_) => _press(false),
+        onTapCancel: () => _press(false),
         child: AnimatedScale(
-          scale: _focused ? widget.scale : 1,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 150),
+          scale: _pressed
+              ? 0.95
+              : _focused
+              ? widget.scale
+              : 1,
+          duration: motion(context, 180),
+          curve: Curves.easeOutCubic,
           child: widget.builder(context, _focused),
         ),
       ),
@@ -164,7 +175,7 @@ class PosterTile extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Hero(
+                  ImageHero(
                     tag: heroTag,
                     child: PosterImage(group: group),
                   ),
@@ -219,6 +230,8 @@ class WideTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final group = entry.group;
     final text = Theme.of(context).textTheme;
+    // Великий системний шрифт лишає місце лише для одного рядка назви.
+    final lines = MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 1 : 2;
     final left = '${formatDuration(entry.duration - entry.position)} до кінця';
     return FocusableTile(
       label: 'Продовжити: ${group.name}, $left',
@@ -253,7 +266,7 @@ class WideTile extends StatelessWidget {
                           Flexible(
                             child: Text(
                               group.name,
-                              maxLines: 2,
+                              maxLines: lines,
                               overflow: TextOverflow.ellipsis,
                               style: text.titleSmall,
                             ),
@@ -327,7 +340,8 @@ class TileRail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final metrics = TileMetrics.of(context, tv: ref.watch(isTvProvider));
+    final tv = ref.watch(isTvProvider);
+    final metrics = TileMetrics.of(context, tv: tv);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -342,16 +356,20 @@ class TileRail extends ConsumerWidget {
           height: itemHeight,
           child: ClipRect(
             clipper: const _RailClipper(),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-              itemCount: itemCount,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(width: TileMetrics.gap),
-              itemBuilder: (context, index) => SizedBox(
-                width: itemWidth,
-                child: itemBuilder(context, index),
+            child: Cascade(
+              // Слабкій приставці вистачає роботи із зображеннями.
+              enabled: !tv,
+              builder: (_, item) => ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                itemCount: itemCount,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: TileMetrics.gap),
+                itemBuilder: (context, index) => SizedBox(
+                  width: itemWidth,
+                  child: item(index, itemBuilder(context, index)),
+                ),
               ),
             ),
           ),
@@ -381,11 +399,9 @@ class RailSkeleton extends ConsumerWidget {
           alignment: Alignment.topCenter,
           child: AspectRatio(
             aspectRatio: 2 / 3,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: tileRadius,
-              ),
+            child: Shimmer(
+              color: AppColors.surface,
+              highlight: AppColors.surfaceHigh,
             ),
           ),
         ),
@@ -444,18 +460,22 @@ class PosterGrid extends ConsumerWidget {
           const gap = TileMetrics.gap;
           final width = constraints.crossAxisExtent;
           final columns = ((width + gap) / (metrics.poster + gap))
-              .floor()
+              .round()
               .clamp(2, 8);
           final tile = (width - gap * (columns - 1)) / columns;
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              crossAxisSpacing: gap,
-              mainAxisSpacing: 16,
-              mainAxisExtent: PosterTile.height(context, tile, tv: tv),
+          return Cascade(
+            enabled: !tv,
+            builder: (_, item) => SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: gap,
+                mainAxisSpacing: 16,
+                mainAxisExtent: PosterTile.height(context, tile, tv: tv),
+              ),
+              itemCount: itemCount,
+              itemBuilder: (context, index) =>
+                  item(index, itemBuilder(context, index)),
             ),
-            itemCount: itemCount,
-            itemBuilder: itemBuilder,
           );
         },
       ),

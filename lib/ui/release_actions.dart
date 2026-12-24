@@ -10,6 +10,7 @@ import '../storage/library_store.dart';
 import '../torrent/torrent_data.dart';
 import 'device.dart';
 import 'formatting.dart';
+import 'motion.dart';
 import 'player_page.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -38,17 +39,9 @@ extension ReleaseActions on WidgetRef {
     required Object heroTag,
     bool complete = false,
   }) => Navigator.of(context).push<void>(
-    PageRouteBuilder(
-      transitionDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 250),
-      reverseTransitionDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      pageBuilder: (_, _, _) =>
-          TitlePage(group: group, heroTag: heroTag, complete: complete),
-      transitionsBuilder: (_, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
+    fadeRoute(
+      context,
+      TitlePage(group: group, heroTag: heroTag, complete: complete),
     ),
   );
 
@@ -64,7 +57,7 @@ extension ReleaseActions on WidgetRef {
   );
 
   Future<void> _play(PlayerPage page) =>
-      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+      Navigator.of(context).push<void>(fadeRoute(context, page));
 
   Future<void> openSourcePage(Release release) => openPage(release.sourceUrl);
 

@@ -6,6 +6,7 @@ import '../search/models.dart';
 import '../sources/tmdb.dart';
 import 'cast_block.dart';
 import 'device.dart';
+import 'motion.dart';
 import 'poster_image.dart';
 import 'providers.dart';
 import 'release_actions.dart';
@@ -14,9 +15,10 @@ import 'tiles.dart';
 
 /// Сторінка актора: усі його фільми й серіали. Кольорові є на трекерах.
 class PersonPage extends ConsumerWidget {
-  const PersonPage({super.key, required this.actor});
+  const PersonPage({super.key, required this.actor, required this.heroTag});
 
   final TmdbActor actor;
+  final Object heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,9 +44,12 @@ class PersonPage extends ConsumerWidget {
                     width: 112,
                     child: AspectRatio(
                       aspectRatio: 2 / 3,
-                      child: ClipRRect(
-                        borderRadius: tileRadius,
-                        child: PersonPhoto(url: actor.photo),
+                      child: ImageHero(
+                        tag: heroTag,
+                        child: ClipRRect(
+                          borderRadius: tileRadius,
+                          child: PersonPhoto(url: actor.photo),
+                        ),
                       ),
                     ),
                   ),
@@ -173,7 +178,7 @@ class _RoleTile extends ConsumerWidget {
                 fit: StackFit.expand,
                 children: [
                   if (group != null)
-                    Hero(tag: tag, child: image)
+                    ImageHero(tag: tag, child: image)
                   else if (missing)
                     Opacity(
                       opacity: 0.45,
