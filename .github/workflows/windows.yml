@@ -52,11 +52,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/shots"; export SHOTS="$(cygpath -m "$RUNNER_TEMP/shots")"
-          python .github/engine_smoke.py "$(cygpath -m "$PWD")/build/windows/x64/runner/Release/engine" "$(cygpath -m "$RUNNER_TEMP")/eng" 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel' 2>&1 | tee "$SHOTS/engine.txt" || true
-          pip install -q pyautogui pillow
+          export PYTHONIOENCODING=utf-8 PYTHONUTF8=1 T="$(cygpath -m "$RUNNER_TEMP")"
+          pip install -q pyautogui pillow libtorrent imageio-ffmpeg
+          python .github/seed_smoke.py 20000 "$T" > "$SHOTS/seed.txt" 2>&1 &
+          sleep 45
+          for i in 1 2; do timeout 100 python .github/engine_smoke.py "$(cygpath -m "$PWD")/build/windows/x64/runner/Release/engine" "$T/Тека рушія" "$T/demo.torrent" 2>&1 | tee -a "$SHOTS/engine.txt" || true; done
           powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
           cp -r build/windows/x64/runner/Release "$RUNNER_TEMP/real"
+          python - <<'P'
+          import os
+          f='lib/sources/demo_source.dart';s=open(f).read()
+          s="import 'dart:io';\n"+s.replace("return MagnetData(url);","return TorrentFileData.parse(File('"+os.environ['T']+"/demo.torrent').readAsBytesSync());")
+          open(f,'w').write(s)
+          P
+          "/c/Program Files (x86)/NSIS/makensis.exe" -V2 "-DAPP=$T/real" "-DOUT=$T/setup.exe" windows/installer.nsi | tee "$SHOTS/nsis.txt" || true
           flutter build windows --release --dart-define=DEMO=true
-          PYTHONIOENCODING=utf-8 python .github/app_smoke.py "$(cygpath -m "$RUNNER_TEMP")/real/toloka_client.exe" "$(cygpath -m "$PWD")/build/windows/x64/runner/Release/toloka_client.exe" 2>&1 | tee "$SHOTS/app.txt" || true
+          PYTHONIOENCODING=utf-8 python .github/app_smoke.py "$(cygpath -m "$RUNNER_TEMP")/real/toloka_client.exe" "$(cygpath -m "$PWD")/build/windows/x64/runner/Release/toloka_client.exe" "$T/setup.exe" 2>&1 | tee "$SHOTS/app.txt" || true
           (cd "$SHOTS" && 7z a -bso0 "$RUNNER_TEMP/shots.zip" .)
           gh release upload windows-latest "$RUNNER_TEMP/shots.zip" --clobber
