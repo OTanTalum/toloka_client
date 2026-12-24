@@ -7,6 +7,7 @@ import '../search/title_group.dart';
 import 'device.dart';
 import 'filter_sheet.dart';
 import 'formatting.dart';
+import 'home_page.dart';
 import 'kind_chips.dart';
 import 'library_state.dart';
 import 'providers.dart';
@@ -26,11 +27,13 @@ class SearchPage extends ConsumerStatefulWidget {
 class _SearchPageState extends ConsumerState<SearchPage> {
   final _text = TextEditingController();
   final _filtersFocus = FocusNode();
+  final _textFocus = FocusNode();
 
   @override
   void dispose() {
     _text.dispose();
     _filtersFocus.dispose();
+    _textFocus.dispose();
     super.dispose();
   }
 
@@ -50,6 +53,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchProvider);
+    ref.listen(homeTabProvider, (_, tab) {
+      if (tab != HomeTab.search || !ref.read(isDesktopProvider)) return;
+      // Схований розділ отримує фокус лише в наступному кадрі.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _textFocus.requestFocus();
+      });
+    });
     final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
     return Scaffold(
       body: SafeArea(
@@ -88,6 +98,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           },
           child: TextField(
             controller: _text,
+            focusNode: _textFocus,
+            // З клавіатурою можна одразу писати.
+            autofocus: ref.watch(isDesktopProvider),
             textInputAction: TextInputAction.search,
             // Стандартна дія повертає фокус у меню телевізора.
             onEditingComplete: () {},

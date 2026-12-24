@@ -122,11 +122,11 @@ class _PlayerControlsState extends State<PlayerControls> {
         ? const EdgeInsets.fromLTRB(16, 0, 8, 8)
         : const EdgeInsets.only(left: 16, right: 8),
     topButtonBar: [
-      _Shown(_controlsShown),
+      ControlsShown(_controlsShown),
       if (compact) const BackButton(color: Colors.white),
       if (fullscreen || compact)
         Expanded(
-          child: _Heading(title: widget.title, status: widget.status),
+          child: PlayerHeading(title: widget.title, status: widget.status),
         )
       else
         const Spacer(),
@@ -200,16 +200,16 @@ class _PlayerControlsState extends State<PlayerControls> {
 }
 
 /// media_kit не повідомляє, чи видно керування, але прибирає його з дерева.
-class _Shown extends StatefulWidget {
-  const _Shown(this.shown);
+class ControlsShown extends StatefulWidget {
+  const ControlsShown(this.shown, {super.key});
 
   final ValueNotifier<int> shown;
 
   @override
-  State<_Shown> createState() => _ShownState();
+  State<ControlsShown> createState() => _ShownState();
 }
 
-class _ShownState extends State<_Shown> {
+class _ShownState extends State<ControlsShown> {
   @override
   void initState() {
     super.initState();
@@ -233,8 +233,8 @@ class _ShownState extends State<_Shown> {
 }
 
 /// Назва й стан завантаження одним блоком над відео.
-class _Heading extends StatelessWidget {
-  const _Heading({required this.title, required this.status});
+class PlayerHeading extends StatelessWidget {
+  const PlayerHeading({super.key, required this.title, required this.status});
 
   final String title;
   final ValueListenable<String> status;
@@ -279,9 +279,13 @@ class PlayerFrame extends StatelessWidget {
     required this.title,
     required this.status,
     required this.child,
+    this.desktop = false,
   });
 
   final String title;
+
+  /// На комп'ютері відео займає все вікно.
+  final bool desktop;
 
   /// null — відео ще не видно.
   final ValueListenable<String>? status;
@@ -293,7 +297,7 @@ class PlayerFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = this.status;
-    final compact = status != null && isCompact(context);
+    final compact = status != null && (desktop || isCompact(context));
     return Scaffold(
       backgroundColor: compact ? Colors.black : null,
       appBar: compact
@@ -319,17 +323,57 @@ class PlayerFrame extends StatelessWidget {
   }
 }
 
+/// На відміну від PopupMenuButton, вибір діє, навіть якщо керування плеєра
+/// тим часом сховалося разом із кнопкою.
+class _PlayerMenu<T> extends StatelessWidget {
+  const _PlayerMenu({
+    required this.tooltip,
+    required this.icon,
+    required this.items,
+    required this.onSelected,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final List<PopupMenuEntry<T>> Function() items;
+  final ValueChanged<T> onSelected;
+
+  Future<void> _open(BuildContext context) async {
+    final entries = items();
+    if (entries.isEmpty) return;
+    final button = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final selected = await showMenu<T>(
+      context: context,
+      position: RelativeRect.fromRect(
+        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size,
+        Offset.zero & overlay.size,
+      ),
+      items: entries,
+    );
+    if (selected != null) onSelected(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    icon: Icon(icon, color: Colors.white),
+    onPressed: () => _open(context),
+  );
+}
+
 class SpeedMenu extends StatelessWidget {
   const SpeedMenu({super.key, required this.player});
 
   final Player player;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<double>(
+  Widget build(BuildContext context) => _PlayerMenu<double>(
     tooltip: 'Швидкість',
-    icon: const Icon(Icons.speed, color: Colors.white),
+    icon: Icons.speed,
     onSelected: player.setRate,
-    itemBuilder: (_) => [
+    items: () => [
       for (final rate in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
         CheckedPopupMenuItem(
           value: rate,
@@ -349,11 +393,11 @@ class AudioMenu extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<Tracks>(
     stream: player.stream.tracks,
     initialData: player.state.tracks,
-    builder: (context, snapshot) => PopupMenuButton<AudioTrack>(
+    builder: (context, snapshot) => _PlayerMenu<AudioTrack>(
       tooltip: 'Звук',
-      icon: const Icon(Icons.audiotrack_outlined, color: Colors.white),
+      icon: Icons.audiotrack_outlined,
       onSelected: player.setAudioTrack,
-      itemBuilder: (_) => [
+      items: () => [
         for (final t in snapshot.data!.audio.where(
           (t) => int.tryParse(t.id) != null,
         ))

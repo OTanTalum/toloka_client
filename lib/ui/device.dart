@@ -1,9 +1,16 @@
+import 'dart:io';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Телевізор із пультом. Значення задає main до першого кадру.
 final isTvProvider = Provider<bool>((ref) => false);
+
+/// Комп'ютер із мишею та клавіатурою. Значення задає main.
+final isDesktopProvider = Provider<bool>((ref) => false);
+
+bool get runsOnDesktop => Platform.isWindows || Platform.isLinux;
 
 Future<bool> detectTv() async {
   const channel = MethodChannel('toloka_client/device');

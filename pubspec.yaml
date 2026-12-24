@@ -1,5 +1,5 @@
 name: toloka_client
-description: "Пошук релізів на Android."
+description: "Пошук релізів на Android і Windows."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -44,7 +44,9 @@ dependencies:
   html: ^0.15.8
   media_kit: ^1.2.6
   media_kit_libs_android_video: ^1.3.8
+  media_kit_libs_windows_video: ^1.0.11
   media_kit_video: ^2.0.1
+  path_provider: ^2.1.7
   qr_flutter: ^4.1.0
   screen_brightness: ^2.1.12
   url_launcher: ^6.3.3

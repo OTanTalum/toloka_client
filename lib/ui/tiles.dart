@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
 import '../storage/library_store.dart';
+import 'desktop.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'motion.dart';
@@ -38,6 +39,7 @@ class FocusableTile extends StatefulWidget {
 class _FocusableTileState extends State<FocusableTile> {
   bool _focused = false;
   bool _pressed = false;
+  bool _hovered = false;
 
   void _press(bool pressed) {
     if (widget.onTap != null) setState(() => _pressed = pressed);
@@ -67,6 +69,7 @@ class _FocusableTileState extends State<FocusableTile> {
           ? MouseCursor.defer
           : SystemMouseCursors.click,
       onShowFocusHighlight: _highlight,
+      onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) => widget.onTap?.call(),
@@ -83,6 +86,8 @@ class _FocusableTileState extends State<FocusableTile> {
               ? 0.95
               : _focused
               ? widget.scale
+              : _hovered && widget.onTap != null
+              ? 1.03
               : 1,
           duration: motion(context, 180),
           curve: Curves.easeOutCubic,
@@ -359,16 +364,20 @@ class TileRail extends ConsumerWidget {
             child: Cascade(
               // Слабкій приставці вистачає роботи із зображеннями.
               enabled: !tv,
-              builder: (_, item) => ListView.separated(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-                itemCount: itemCount,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: TileMetrics.gap),
-                itemBuilder: (context, index) => SizedBox(
-                  width: itemWidth,
-                  child: item(index, itemBuilder(context, index)),
+              builder: (_, item) => RailArrows(
+                enabled: ref.watch(isDesktopProvider),
+                builder: (controller) => ListView.separated(
+                  controller: controller,
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                  itemCount: itemCount,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: TileMetrics.gap),
+                  itemBuilder: (context, index) => SizedBox(
+                    width: itemWidth,
+                    child: item(index, itemBuilder(context, index)),
+                  ),
                 ),
               ),
             ),

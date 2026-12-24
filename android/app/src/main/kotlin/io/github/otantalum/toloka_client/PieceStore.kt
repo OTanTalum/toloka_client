@@ -39,6 +39,8 @@ class PieceStore(
     private val root: File,
     private val cache: VideoCache,
     sideIndexes: List<Int> = emptyList(),
+    /** Скільки місця на диску не займати. */
+    private val spareBytes: Long,
 ) {
     private class Segment(val from: Int, val to: Int, val wanted: BitSet, val directory: File) {
         /** Перевірені частини. */
@@ -108,15 +110,15 @@ class PieceStore(
         val directory = segmentDirectory()
         resumed = cache.take(cacheKey, directory)
         val cached = (resumed?.cardinality() ?: 0) * pieceLength
-        chunked = root.usableSpace - SPARE_BYTES + cached < fileSize
+        chunked = root.usableSpace - spareBytes + cached < fileSize
         if (chunked && resumed != null) {
             directory.deleteRecursively()
             resumed = null
         }
-        val free = (root.usableSpace - SPARE_BYTES).coerceAtLeast(0)
+        val free = (root.usableSpace - spareBytes).coerceAtLeast(0)
         capacityPieces = (free / pieceLength).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (chunked && (free < MIN_CHUNKED_BYTES || capacityPieces < MIN_CHUNKED_PIECES)) {
-            val needed = maxOf(MIN_CHUNKED_BYTES, MIN_CHUNKED_PIECES * pieceLength) + SPARE_BYTES
+            val needed = maxOf(MIN_CHUNKED_BYTES, MIN_CHUNKED_PIECES * pieceLength) + spareBytes
             throw StreamException("no_space", mapOf("needed" to needed, "free" to root.usableSpace))
         }
         // Чверть місця на відрізок: переглянутий, поточний і два наперед.
@@ -421,7 +423,6 @@ class PieceStore(
     private companion object {
         const val BLOCK_BYTES = 16 * 1024L
         const val MB = 1024L * 1024
-        const val SPARE_BYTES = 300 * MB
         const val STOP_FREE_BYTES = 100 * MB
         const val MIN_CHUNKED_BYTES = 200 * MB
         const val MIN_CHUNKED_PIECES = 8

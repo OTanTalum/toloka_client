@@ -16,6 +16,7 @@ import '../torrent/subtitle_files.dart';
 import '../torrent/subtitle_tracks.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
+import 'desktop_player_controls.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
@@ -113,12 +114,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     super.dispose();
   }
 
-  bool get _inBackground => switch (WidgetsBinding.instance.lifecycleState) {
-    AppLifecycleState.hidden ||
-    AppLifecycleState.paused ||
-    AppLifecycleState.detached => true,
-    _ => false,
-  };
+  late final bool _desktop = ref.read(isDesktopProvider);
+
+  /// На комп'ютері згорнуте вікно грає далі.
+  bool get _inBackground =>
+      !_desktop &&
+      switch (WidgetsBinding.instance.lifecycleState) {
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached => true,
+        _ => false,
+      };
 
   Future<void> _start() => _guard(() async {
     final data = await ref.read(torrentLoaderProvider)(widget.release);
@@ -388,8 +394,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     return PlayerFrame(
       title: widget.group.name,
       status: video == null ? null : _status,
+      desktop: _desktop,
       child: video == null || subtitles == null
           ? _waiting()
+          : _desktop
+          ? DesktopPlayerControls(
+              video: video,
+              subtitles: subtitles,
+              next: _next,
+              title: widget.group.name,
+              status: _status,
+            )
           : PlayerControls(
               video: video,
               subtitles: subtitles,

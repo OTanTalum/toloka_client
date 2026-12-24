@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'accounts_page.dart';
 import 'device.dart';
+import 'home_state.dart';
 import 'library_page.dart';
 import 'search_page.dart';
 import 'start_page.dart';
@@ -105,6 +106,16 @@ class _HomePageState extends ConsumerState<HomePage>
                         selectedIndex: tab.index,
                         onDestinationSelected: open,
                         labelType: NavigationRailLabelType.all,
+                        // Мишею не потягнеш сторінку вниз, щоб оновити.
+                        trailing: ref.watch(isDesktopProvider)
+                            ? IconButton(
+                                tooltip: 'Оновити новинки (F5)',
+                                icon: const Icon(Icons.refresh),
+                                onPressed: ref
+                                    .read(homeProvider.notifier)
+                                    .refresh,
+                              )
+                            : null,
                         destinations: [
                           for (final t in HomeTab.values)
                             NavigationRailDestination(
