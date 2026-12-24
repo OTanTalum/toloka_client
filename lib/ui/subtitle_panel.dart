@@ -71,6 +71,7 @@ class SubtitlePanel extends ConsumerStatefulWidget {
 class _SubtitlePanelState extends ConsumerState<SubtitlePanel> {
   /// У релізах зі стримінгів буває понад 30 мов.
   static const _collapsed = 6;
+  static const _loadingText = 'Завантажуємо файли субтитрів із роздачі…';
 
   bool _allTracks = false;
 
@@ -107,6 +108,11 @@ class _SubtitlePanelState extends ConsumerState<SubtitlePanel> {
                       if (subtitles != null) ...[
                         _heading(context, 'Доріжка'),
                         _tracks(subtitles),
+                        if (subtitles.loading && subtitles.options.isNotEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(_loadingText),
+                          ),
                         if (subtitles.selected != null) ...[
                           _heading(context, 'Затримка'),
                           _DelayRow(subtitles: subtitles),
@@ -218,7 +224,9 @@ class _SubtitlePanelState extends ConsumerState<SubtitlePanel> {
 
   Widget _tracks(PlayerSubtitles subtitles) {
     if (subtitles.options.isEmpty) {
-      return const Text('У цьому файлі немає вбудованих субтитрів.');
+      return Text(
+        subtitles.loading ? _loadingText : 'До цього відео немає субтитрів.',
+      );
     }
     bool ukrainian(SubtitleOption o) => languageCode(o.language) == 'uk';
     final sorted = [
