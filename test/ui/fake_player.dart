@@ -45,6 +45,12 @@ class _Platform extends PlatformPlayer {
   }
 
   @override
+  Future<void> setVolume(double volume) async {
+    state = state.copyWith(volume: volume);
+    volumeController.add(volume);
+  }
+
+  @override
   Future<void> setRate(double rate) async => state = state.copyWith(rate: rate);
 }
 

@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../torrent/subtitle_tracks.dart';
+import 'motion.dart';
 import 'next_episode.dart';
 import 'player_controls.dart';
 import 'subtitle_overlay.dart';
@@ -172,11 +173,44 @@ class _DesktopPlayerControlsState extends State<DesktopPlayerControls> {
               lift: shown > 0 ? _controlsHeight : 0,
             ),
           ),
+          // Власне затемнення media_kit заслабке для світлих кадрів.
+          IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: _controlsShown,
+              builder: (context, shown, child) => AnimatedOpacity(
+                opacity: shown > 0 ? 1 : 0,
+                duration: motion(context, 150),
+                child: child,
+              ),
+              child: const _Shade(),
+            ),
+          ),
           MaterialDesktopVideoControls(state),
           NextEpisodeOverlay(
             next: widget.next,
             margin: const EdgeInsets.fromLTRB(16, 16, 16, _controlsHeight),
           ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Shade extends StatelessWidget {
+  const _Shade();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0, 0.18, 0.78, 1],
+        colors: [
+          Color(0xAA000000),
+          Color(0x00000000),
+          Color(0x00000000),
+          Color(0xCC000000),
         ],
       ),
     ),
