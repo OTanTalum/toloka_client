@@ -21,6 +21,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      CERTIFICATE: 36a6eab17484554c181ec42e643774eed9f31e4fd1b903139e7fa048f6b2970e
     steps:
       - uses: actions/checkout@v5
       - name: Check the version
@@ -44,10 +45,8 @@ jobs:
             echo "::error::Add the ANDROID_KEYSTORE secret, see README.md"
             exit 1
           fi
-          mkdir -p ~/.android
-          base64 -d <<< "$KEYSTORE" > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android |
-            grep -q "36:A6:EA:B1:74:84:55:4C:18:1E:C4:2E:64:37:74:EE:D9:F3:1E:4F:D1:B9:03:13:9E:7F:A0:48:F6:B2:97:0E"
+          base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/toloka.keystore"
+          echo "TOLOKA_KEYSTORE=$RUNNER_TEMP/toloka.keystore" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         if: steps.version.outputs.new
         with:
@@ -59,6 +58,17 @@ jobs:
           git clone --depth 1 -b 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           "$RUNNER_TEMP/flutter/bin/flutter" build apk --release --split-per-abi \
             --target-platform android-arm,android-arm64
+          mkdir dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/toloka-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/toloka-arm32.apk
+      - name: Check the signature
+        if: steps.version.outputs.new
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in dist/*.apk; do
+            "$apksigner" verify --print-certs "$apk" | tee /dev/stderr |
+              grep -q "SHA-256 digest: $CERTIFICATE"
+          done
       - uses: actions/download-artifact@v4
         if: steps.version.outputs.new
         with:
@@ -69,12 +79,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y nsis
-          mkdir dist
           makensis -DAPP="$PWD/build/app-windows" -DOUT="$PWD/dist/toloka-setup.exe" windows/installer.nsi
       - name: Publish
         if: steps.version.outputs.new
         run: |
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/toloka-arm64.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/toloka-arm32.apk
           gh release create "${{ steps.version.outputs.tag }}" dist/* \
             --target "$GITHUB_SHA" --generate-notes
