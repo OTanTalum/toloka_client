@@ -183,9 +183,19 @@ void main() {
     await search(tester, 'sintel');
     await openTile(tester);
     await openMenu(tester, 'Magnet');
+    // Відкриті трекери ключа не мають.
+    expect(find.text('Не передавайте це посилання іншим'), findsNothing);
     await tester.tap(find.text('Відкрити в торент-клієнті'));
     await tester.pumpAndSettle();
     expect(opened.single.scheme, 'magnet');
+  });
+
+  testWidgets('magnet із ключем трекера має попередження', (tester) async {
+    await pumpApp(tester, sources: const [KeyedMagnets()]);
+    await search(tester, 'sintel');
+    await openTile(tester);
+    await openMenu(tester, 'Magnet');
+    expect(find.text('Не передавайте це посилання іншим'), findsOneWidget);
   });
 
   testWidgets('без торента показує причину', (tester) async {

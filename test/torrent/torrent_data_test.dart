@@ -19,8 +19,39 @@ void main() {
     );
     expect(data.magnet.queryParameters['dn'], 'a.mkv');
     expect(data.magnet.queryParameters['tr'], 'https://t.test/ke');
-    expect(data.isPrivate, isTrue);
-    expect(TorrentFileData.parse(sampleTorrent()).isPrivate, isFalse);
+  });
+
+  test('розпізнає magnet, що може містити ключ трекера', () {
+    bool keyed(String parameters) =>
+        MagnetData(Uri.parse('magnet:?xt=urn:btih:abc$parameters')).mayHoldKey;
+    String tr(String address) => '&tr=${Uri.encodeComponent(address)}';
+
+    expect(keyed(''), isFalse);
+    expect(keyed(tr('udp://tracker.test:1337')), isFalse);
+    expect(keyed(tr('udp://tracker.test:1337/announce')), isFalse);
+    expect(keyed(tr('http://tracker.test/announce.php')), isFalse);
+
+    expect(keyed(tr('https://t.test/announce/0123456789abcdef')), isTrue);
+    expect(keyed(tr('https://t.test/0123456789abcdef/announce')), isTrue);
+    expect(keyed(tr('http://t.test/announce?uk=abc')), isTrue);
+    expect(keyed('&tr=http://t.test/announce?uk=abc'), isTrue);
+    expect(
+      keyed(tr('udp://open.test/announce') + tr('http://t.test/ann?uk=abc')),
+      isTrue,
+    );
+    expect(keyed('&tr.1=http://t.test/key/announce'), isTrue);
+    expect(keyed('&xs=https://t.test/download/1.key'), isTrue);
+    expect(keyed('&tr=%FF'), isTrue);
+  });
+
+  test('торент-файл: приватний або з ключем в адресі трекера', () {
+    bool keyed(String announce, {bool private = false}) =>
+        TorrentFileData.parse(
+          sampleTorrent(announce: announce, private: private),
+        ).mayHoldKey;
+    expect(keyed('udp://t.test/announce'), isFalse);
+    expect(keyed('udp://t.test/announce', private: true), isTrue);
+    expect(keyed('http://t.test/announce?uk=abc'), isTrue);
   });
 
   test('відкидає сторінку входу й пошкоджені файли', () {

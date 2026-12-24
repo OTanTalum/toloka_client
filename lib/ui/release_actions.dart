@@ -114,7 +114,7 @@ extension ReleaseActions on WidgetRef {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (torrent.isPrivate)
+              if (torrent.mayHoldKey)
                 const ListTile(
                   leading: Icon(Icons.lock_outline, color: AppColors.accent),
                   title: Text('Не передавайте це посилання іншим'),

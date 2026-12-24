@@ -7,8 +7,35 @@ import 'package:crypto/crypto.dart';
 sealed class TorrentData {
   Uri get magnet;
 
-  /// Приватний торент: адреса трекера може містити особистий ключ.
-  bool get isPrivate;
+  /// Торент приватний або в адресах його [magnet] може бути особистий ключ.
+  bool get mayHoldKey;
+}
+
+/// Адреса без жодного місця для ключа, як у відкритих трекерів.
+final _publicPath = RegExp(r'^/?(?:announce(?:\.php)?/?)?$');
+
+/// Формат ключа в кожного трекера свій, тому підозрілою вважається будь-яка
+/// адреса, у якій є щось, крім сервера та звичного /announce.
+bool _hasKeyedAddress(Uri magnet) {
+  final Map<String, List<String>> parameters;
+  try {
+    parameters = magnet.queryParametersAll;
+  } on Object {
+    // Пошкоджене кодування: краще зайве попередження, ніж жодного.
+    return true;
+  }
+  return parameters.entries
+      // Трекери та адреси самого файлу .torrent, також із номером: «tr.1».
+      .where((p) => const {'tr', 'xs', 'as'}.contains(p.key.split('.').first))
+      .expand((p) => p.value)
+      .where((address) => address.isNotEmpty && !address.startsWith('urn:'))
+      .any((address) {
+        final uri = Uri.tryParse(address);
+        return uri == null ||
+            uri.hasQuery ||
+            uri.userInfo.isNotEmpty ||
+            !_publicPath.hasMatch(uri.path);
+      });
 }
 
 class MagnetData implements TorrentData {
@@ -17,11 +44,12 @@ class MagnetData implements TorrentData {
   @override
   final Uri magnet;
   @override
-  bool get isPrivate => false;
+  bool get mayHoldKey => _hasKeyedAddress(magnet);
 }
 
 class TorrentFileData implements TorrentData {
-  TorrentFileData._(this.bytes, this.magnet, this.isPrivate);
+  TorrentFileData._(this.bytes, this.magnet, {required bool isPrivate})
+    : mayHoldKey = isPrivate || _hasKeyedAddress(magnet);
 
   /// Кидає [FormatException], якщо це не торент-файл.
   factory TorrentFileData.parse(Uint8List bytes) {
@@ -53,7 +81,7 @@ class TorrentFileData implements TorrentData {
           for (final url in trackers) 'tr=${Uri.encodeComponent(url)}',
         ].join('&'),
       ),
-      info['private'] == 1,
+      isPrivate: info['private'] == 1,
     );
   }
 
@@ -61,7 +89,7 @@ class TorrentFileData implements TorrentData {
   @override
   final Uri magnet;
   @override
-  final bool isPrivate;
+  final bool mayHoldKey;
 }
 
 String? _text(Object? value) =>
