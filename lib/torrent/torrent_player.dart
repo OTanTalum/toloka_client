@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 
 import 'torrent_data.dart';
 
-typedef TorrentVideo = ({int index, String name, int size});
+/// [path] — шлях усередині торента: у папках сезонів назви файлів повторюються.
+typedef TorrentVideo = ({int index, String name, String path, int size});
 
 /// [progress] — частка файлу на диску, від 0 до 1. Якщо [chunked], файл
 /// не вміщується: качається частинами, а переглянуте видаляється.
@@ -22,7 +23,7 @@ class TorrentPlayer {
 
   static const _channel = MethodChannel('toloka_client/torrent');
 
-  /// Повертає відеофайли торента. Для magnet спершу шукає метадані в мережі.
+  /// Повертає відеофайли торента, а попередній закриває. Для magnet спершу шукає метадані в мережі.
   Future<List<TorrentVideo>> open(TorrentData data) async {
     final files = await _channel.invokeListMethod<Map>('open', {
       if (data is TorrentFileData)
@@ -35,12 +36,14 @@ class TorrentPlayer {
         (
           index: f['index'] as int,
           name: f['name'] as String,
+          path: f['path'] as String,
           size: f['size'] as int,
         ),
     ];
   }
 
   /// Локальна адреса, з якої плеєр читає файл під час завантаження.
+  /// Після одного [open] можна ввімкнути лише один файл.
   Future<Uri> stream(int fileIndex) async => Uri.parse(
     (await _channel.invokeMethod<String>('stream', {'index': fileIndex}))!,
   );

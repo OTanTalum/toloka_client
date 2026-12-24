@@ -9,6 +9,7 @@ import 'package:volume_controller/volume_controller.dart';
 
 import '../storage/subtitle_settings.dart';
 import '../torrent/subtitle_tracks.dart';
+import 'next_episode.dart';
 import 'subtitle_overlay.dart';
 import 'subtitle_panel.dart';
 
@@ -20,11 +21,13 @@ class PlayerControls extends StatefulWidget {
     super.key,
     required this.video,
     required this.subtitles,
+    required this.next,
     required this.title,
   });
 
   final VideoController video;
   final PlayerSubtitles subtitles;
+  final NextEpisode next;
   final String title;
 
   @override
@@ -162,6 +165,7 @@ class _PlayerControlsState extends State<PlayerControls> {
           children: [
             SubtitleOverlay(player: _player, subtitles: widget.subtitles),
             MaterialVideoControls(state),
+            NextEpisodeOverlay(next: widget.next),
           ],
         ),
       ),

@@ -151,6 +151,16 @@ class PlayerSubtitles extends ChangeNotifier {
       _options.where((o) => o.id == _selected).firstOrNull;
   Duration get delay => _delay;
 
+  /// Наступний файл у тому самому плеєрі: доріжки інші, а затримка своя.
+  Future<void> restart(Duration delay) async {
+    _options = const [];
+    _selected = null;
+    _restored = false;
+    _delay = delay;
+    notifyListeners();
+    await _applyDelay();
+  }
+
   /// Викликається щоразу, коли змінився список доріжок у плеєрі. Уперше
   /// вмикає те, що користувач вибрав минулого разу.
   Future<void> refresh(SubtitleSettings settings) async {
@@ -187,8 +197,11 @@ class PlayerSubtitles extends ChangeNotifier {
         : (value < -maxDelay ? -maxDelay : value);
     notifyListeners();
     onDelayChanged?.call(_delay);
-    await _engine.set('sub-delay', '${_delay.inMilliseconds / 1000}');
+    await _applyDelay();
   }
+
+  Future<void> _applyDelay() =>
+      _engine.set('sub-delay', '${_delay.inMilliseconds / 1000}');
 
   /// Розмір і висота для субтитрів-зображень; на текст не впливає.
   Future<void> applyStyle(SubtitleSettings settings) async {
