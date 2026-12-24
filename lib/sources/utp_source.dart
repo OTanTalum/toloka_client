@@ -12,7 +12,8 @@ import 'source_http.dart';
 final utpBase = Uri.https('utp.to', '/');
 
 /// UTP.to (рушій UNIT3D) через сторінку списку торентів.
-class UtpSource implements AccountSource, LatestSource, TorrentSource {
+class UtpSource
+    implements AccountSource, LatestSource, ScreenshotSource, TorrentSource {
   const UtpSource(this._site);
 
   static const sourceId = 'utp';
@@ -45,6 +46,21 @@ class UtpSource implements AccountSource, LatestSource, TorrentSource {
   @override
   Future<SourcePage> latest({required CancelSignal cancel}) =>
       _list({'view': 'list', 'perPage': '100', ..._newestFirst}, cancel);
+
+  @override
+  Future<List<Screenshot>> findScreenshots(
+    Release release, {
+    required CancelSignal cancel,
+  }) async {
+    try {
+      return await compute(
+        parseUtpScreenshots,
+        await _site.page(Uri(path: 'torrents/${release.id}'), cancel),
+      );
+    } on SourceException {
+      return const [];
+    }
+  }
 
   Future<SourcePage> _list(
     Map<String, String> parameters,
@@ -113,6 +129,16 @@ const _newestFirst = {'sortField': 'created_at', 'sortDirection': 'desc'};
 final _similarHref = RegExp(
   r'/torrents/similar/([1-9]\d*\.[1-9]\d*)(?:[/?#]|$)',
 );
+List<Screenshot> parseUtpScreenshots(String body) {
+  final page = html.parse(body);
+  ensureUtpSignedIn(page);
+  // Коментарі мають той самий клас, але без panel__body.
+  final description = page.querySelector('.panel__body.bbcode-rendered');
+  return description == null
+      ? const []
+      : descriptionImages(description, base: utpBase);
+}
+
 final _torrentHref = RegExp(
   r'^(?:https://utp\.to)?/torrents/([1-9]\d{0,11})/?(?:[?#].*)?$',
 );

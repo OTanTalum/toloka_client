@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:html/dom.dart' show Element;
 
 import '../search/models.dart';
 import '../torrent/torrent_data.dart';
@@ -80,6 +81,49 @@ Uri? imageUrl(String? raw, {Uri? base}) {
   var uri = base == null ? parsed : base.resolveUri(parsed);
   if (uri.isScheme('http')) uri = uri.replace(scheme: 'https');
   return uri.isScheme('https') && uri.host.isNotEmpty ? uri : null;
+}
+
+final _imageFile = RegExp(r'\.(?:jpe?g|png|webp|avif)$', caseSensitive: false);
+final _siteDesign = RegExp('^/(?:templates|images)/');
+final _notScreenshot = RegExp(
+  r'imdb|rating|kinopoisk|banner|button|logo|flag|smil|icon|avatar|\.(?:gif|svg)$',
+  caseSensitive: false,
+);
+
+/// Зображення опису без рейтингів, кнопок та іншого оформлення.
+/// Мініатюру зазвичай загорнуто в посилання на повний файл.
+/// Файли самого сайту без [ownFiles] пропускаються: їм потрібна сесія.
+List<Screenshot> descriptionImages(
+  Element description, {
+  required Uri base,
+  bool ownFiles = false,
+}) {
+  const smallest = 150;
+  const limit = 24;
+  final images = <Uri, Screenshot>{};
+  for (final image in description.querySelectorAll('img[src]')) {
+    final uri = imageUrl(image.attributes['src'], base: base);
+    final width = int.tryParse(
+      (image.attributes['width'] ?? '').replaceAll('px', ''),
+    );
+    if (uri == null ||
+        (uri.host == base.host &&
+            (!ownFiles || _siteDesign.hasMatch(uri.path))) ||
+        _notScreenshot.hasMatch('${uri.host}${uri.path}') ||
+        (width != null && width < smallest)) {
+      continue;
+    }
+    final parent = image.parent;
+    final link = parent?.localName == 'a'
+        ? imageUrl(parent!.attributes['href'], base: base)
+        : null;
+    images[uri] = (
+      thumbnail: uri,
+      full: link != null && _imageFile.hasMatch(link.path) ? link : uri,
+    );
+    if (images.length == limit) break;
+  }
+  return images.values.toList();
 }
 
 /// Розмір на зразок «1.46 GB» або «1,5 GiB» у байтах.

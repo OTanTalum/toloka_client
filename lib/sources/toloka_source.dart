@@ -15,7 +15,12 @@ final tolokaBase = Uri.https('toloka.to', '/');
 
 /// Толока через сторінку tracker.php із сесією користувача.
 class TolokaSource
-    implements AccountSource, LatestSource, PreviewSource, TorrentSource {
+    implements
+        AccountSource,
+        LatestSource,
+        PreviewSource,
+        ScreenshotSource,
+        TorrentSource {
   TolokaSource(
     this._site, {
     this.previewGap = const Duration(milliseconds: 700),
@@ -29,7 +34,7 @@ class TolokaSource
   /// Пауза між запитами постів, щоб не навантажувати сайт.
   final Duration previewGap;
 
-  final _previews = <String, Uri?>{};
+  final _previews = <String, TolokaPost>{};
   Future<void> _previewQueue = Future.value();
   DateTime? _previewsPausedUntil;
 
@@ -107,20 +112,32 @@ class TolokaSource
   }
 
   @override
-  Future<Uri?> findPreview(Release release, {required CancelSignal cancel}) {
-    final result = _previewQueue.then((_) => _loadPreview(release.id, cancel));
+  Future<Uri?> findPreview(
+    Release release, {
+    required CancelSignal cancel,
+  }) async => (await _post(release.id, cancel))?.preview;
+
+  /// Ті самі дані, що й для прев’ю, тому сторінка теми не вантажиться двічі.
+  @override
+  Future<List<Screenshot>> findScreenshots(
+    Release release, {
+    required CancelSignal cancel,
+  }) async => (await _post(release.id, cancel))?.screenshots ?? const [];
+
+  Future<TolokaPost?> _post(String topicId, CancelSignal cancel) {
+    final result = _previewQueue.then((_) => _loadPost(topicId, cancel));
     _previewQueue = result.then((_) {}, onError: (_) {});
     return result;
   }
 
-  Future<Uri?> _loadPreview(String topicId, CancelSignal cancel) async {
+  Future<TolokaPost?> _loadPost(String topicId, CancelSignal cancel) async {
     // Картка могла зникнути з екрана, поки чекала черги.
     if (cancel.isCancelled) return null;
     if (_previews.containsKey(topicId)) return _previews[topicId];
     if (_previewsPausedUntil?.isAfter(DateTime.now()) ?? false) return null;
     try {
       final page = await _site.page(Uri(path: 't$topicId'), cancel);
-      return _previews[topicId] = await compute(parseTolokaPreview, page);
+      return _previews[topicId] = await compute(parseTolokaPost, page);
     } on SourceException catch (e) {
       if (e.status == SourceStatus.rateLimited ||
           e.status == SourceStatus.blocked) {
@@ -274,19 +291,33 @@ String? _nextStart(Document page) {
   return offsets.isEmpty ? null : '${offsets.first}';
 }
 
-/// Перше зображення першого посту, крім смайлів і елементів оформлення.
-Uri? parseTolokaPreview(String body) {
+/// Зображення першого посту: постер і скріншоти після нього.
+typedef TolokaPost = ({Uri? preview, List<Screenshot> screenshots});
+
+TolokaPost parseTolokaPost(String body) {
   final post = html.parse(body).querySelector('.postbody');
-  if (post == null) return null;
+  if (post == null) return (preview: null, screenshots: const []);
   // Повідомлення може складатися з кількох .postbody в одній клітинці.
   final container = _closest(post, 'td') ?? post;
-  for (final image in container.querySelectorAll('img[src]')) {
-    final uri = imageUrl(image.attributes['src'], base: tolokaBase);
-    if (uri == null) continue;
-    final isDecoration =
-        uri.host == tolokaBase.host &&
-        RegExp('^/(?:templates|images)/').hasMatch(uri.path);
-    if (!isDecoration) return uri;
-  }
-  return null;
+  final preview = container
+      .querySelectorAll('img[src]')
+      .map((i) => imageUrl(i.attributes['src'], base: tolokaBase))
+      .nonNulls
+      .where(
+        (uri) =>
+            uri.host != tolokaBase.host ||
+            !RegExp('^/(?:templates|images)/').hasMatch(uri.path),
+      )
+      .firstOrNull;
+  return (
+    preview: preview,
+    screenshots: [
+      for (final image in descriptionImages(
+        container,
+        base: tolokaBase,
+        ownFiles: true,
+      ))
+        if (image.thumbnail != preview) image,
+    ],
+  );
 }

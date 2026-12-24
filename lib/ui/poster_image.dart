@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +14,38 @@ Uri largePoster(Uri url) => url.host == 'image.tmdb.org'
     ? url.replace(path: url.path.replaceFirst(_tmdbSize, '/t/p/w500/'))
     : url;
 
+/// Зображення на всю площу; [placeholder] видно до завантаження і в разі збою.
+class RemoteImage extends ConsumerWidget {
+  const RemoteImage({
+    super.key,
+    required this.url,
+    this.cacheWidth,
+    this.fit = BoxFit.cover,
+    this.placeholder = const SizedBox.shrink(),
+  });
+
+  final Uri url;
+  final int? cacheWidth;
+  final BoxFit fit;
+  final Widget placeholder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Image(
+    image: ResizeImage.resizeIfNeeded(
+      cacheWidth,
+      null,
+      ref.watch(imageLoaderProvider)(url),
+    ),
+    fit: fit,
+    width: double.infinity,
+    height: double.infinity,
+    gaplessPlayback: true,
+    excludeFromSemantics: true,
+    frameBuilder: (_, child, frame, _) => frame == null ? placeholder : child,
+    errorBuilder: (_, _, _) => placeholder,
+  );
+}
+
 /// Постер на всю доступну площу. Без зображення показує назву.
 class PosterImage extends ConsumerWidget {
   const PosterImage({super.key, required this.group});
@@ -27,18 +58,13 @@ class PosterImage extends ConsumerWidget {
     final placeholder = _TitlePlaceholder(name: group.name);
     if (url == null) return placeholder;
     return LayoutBuilder(
-      builder: (context, constraints) => CachedNetworkImage(
-        imageUrl: '${largePoster(url)}',
-        fit: BoxFit.cover,
-        width: constraints.maxWidth,
-        height: constraints.maxHeight,
-        memCacheWidth: constraints.hasBoundedWidth
+      builder: (context, constraints) => RemoteImage(
+        url: largePoster(url),
+        cacheWidth: constraints.hasBoundedWidth
             ? (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
                   .round()
             : null,
-        fadeInDuration: const Duration(milliseconds: 150),
-        placeholder: (_, _) => placeholder,
-        errorWidget: (_, _, _) => placeholder,
+        placeholder: placeholder,
       ),
     );
   }
@@ -111,13 +137,8 @@ class PosterBackdrop extends ConsumerWidget {
                 sigmaY: 24,
                 tileMode: TileMode.clamp,
               ),
-              child: CachedNetworkImage(
-                imageUrl: '${largePoster(url)}',
-                fit: BoxFit.cover,
-                // Під розмиттям вистачає маленької копії.
-                memCacheWidth: 120,
-                errorWidget: (_, _, _) => const SizedBox.shrink(),
-              ),
+              // Під розмиттям вистачає маленької копії.
+              child: RemoteImage(url: largePoster(url), cacheWidth: 120),
             ),
           const DecoratedBox(
             decoration: BoxDecoration(

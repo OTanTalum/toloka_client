@@ -89,12 +89,13 @@ class _PosterRail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final width = TileMetrics.of(context, tv: ref.watch(isTvProvider)).poster;
+    final tv = ref.watch(isTvProvider);
+    final width = TileMetrics.of(context, tv: tv).poster;
     return TileRail(
       title: title,
       itemCount: groups.length,
       itemWidth: width,
-      itemHeight: PosterTile.height(context, width),
+      itemHeight: PosterTile.height(context, width, tv: tv),
       itemBuilder: (context, index) {
         final group = groups[index];
         final tag = '$title/${group.key}';

@@ -1,4 +1,6 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show ImageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -90,6 +92,36 @@ final previewProvider = FutureProvider.autoDispose.family<Uri?, Release>((
   if (found != null) await store.savePoster(release, found);
   return found;
 }, retry: (_, _) => null);
+
+/// Скріншоти першої з кількох роздач, у якій вони є.
+final screenshotsProvider = FutureProvider.autoDispose
+    .family<List<Screenshot>, TitleGroup>((ref, group) async {
+      const attempts = 3;
+      final sources = {
+        for (final s
+            in ref.watch(sourcesProvider).whereType<ScreenshotSource>())
+          s.id: s,
+      };
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final releases = group.releases.where(
+        (r) => sources.containsKey(r.source),
+      );
+      for (final release in releases.take(attempts)) {
+        final found = await sources[release.source]!.findScreenshots(
+          release,
+          cancel: cancel,
+        );
+        if (found.isNotEmpty || cancel.isCancelled) return found;
+      }
+      return const [];
+    }, retry: (_, _) => null);
+
+/// Зображення з мережі з кешем на диску.
+final imageLoaderProvider = Provider<ImageProvider Function(Uri url)>(
+  (ref) =>
+      (url) => CachedNetworkImageProvider('$url'),
+);
 
 typedef TorrentLoader = Future<TorrentData> Function(Release release);
 

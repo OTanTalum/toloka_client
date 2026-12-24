@@ -175,12 +175,13 @@ class TileMetrics {
           );
   }
 
-  /// Висота двох рядків підпису з урахуванням системного розміру шрифту.
-  static double captionHeight(BuildContext context) {
+  /// Назва (два рядки, на телевізорі один) і рік з урахуванням системного
+  /// розміру шрифту.
+  static double captionHeight(BuildContext context, {required bool tv}) {
     final style = Theme.of(context).textTheme.titleSmall!;
     return MediaQuery.textScalerOf(context).scale(style.fontSize!) *
             style.height! *
-            2 +
+            (tv ? 2 : 3) +
         10;
   }
 }

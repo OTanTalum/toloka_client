@@ -175,4 +175,29 @@ void main() {
     expect(query['sortField'], 'created_at');
     expect(query['sortDirection'], 'desc');
   });
+
+  test('скріншоти беруться з опису, а не з коментарів', () async {
+    const comment =
+        '<div class="comment__content bbcode-rendered">'
+        '<img src="https://a.test/c.jpg"></div>';
+    const description =
+        '<div class="panel__body bbcode-rendered"><details>'
+        '<a href="https://a.test/full.png"><img src="https://a.test/1.jpg"></a>'
+        '</details><img src="https://utp.to/img/own.png"></div>';
+    expect(
+      [
+        for (final s in parseUtpScreenshots('$description$comment'))
+          ('${s.thumbnail}', '${s.full}'),
+      ],
+      [('https://a.test/1.jpg', 'https://a.test/full.png')],
+    );
+    expect(parseUtpScreenshots(comment), isEmpty);
+    // Збій сторінки не має ламати екран фільму.
+    final (dio, _) = fakeDio((_) => reply('', status: 500));
+    final [release] = parseUtpSearch(list(row('42'))).releases;
+    expect(
+      await source(dio).findScreenshots(release, cancel: CancelSignal()),
+      isEmpty,
+    );
+  });
 }

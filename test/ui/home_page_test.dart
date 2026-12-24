@@ -63,6 +63,42 @@ void main() {
     expect(find.byType(ReleaseRow), findsNWidgets(4));
   });
 
+  testWidgets('плитки з однаковою назвою відрізняє рік', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна dune');
+    expect(find.text('2021'), findsOneWidget);
+    expect(find.text('1984'), findsOneWidget);
+  });
+
+  testWidgets('скріншоти відкриваються на весь екран і гортаються', (
+    tester,
+  ) async {
+    await pumpApp(tester, sources: [const FakeScreenshots()]);
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Скріншоти'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Скріншот 2 з 3'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 з 3'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('3 з 3'), findsOneWidget);
+    await tester.fling(find.byType(PageView), const Offset(500, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('2 з 3'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TitlePage), findsOneWidget);
+  });
+
+  testWidgets('без скріншотів блок не з’являється', (tester) async {
+    await pumpApp(tester, sources: [const FakeScreenshots()]);
+    await search(tester, 'sintel');
+    await tester.tap(find.byType(PosterTile));
+    await tester.pumpAndSettle();
+    expect(find.text('Скріншоти'), findsNothing);
+  });
+
   testWidgets('обране з’являється в «Моє» і прибирається', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byType(PosterTile).first);

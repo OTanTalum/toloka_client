@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -51,6 +53,31 @@ class FakeAccount extends DemoSource implements AccountSource {
   }
 }
 
+/// Прозорий піксель замість зображень із мережі.
+final testImage = MemoryImage(
+  base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  ),
+);
+
+/// Демонстраційні роздачі зі скріншотами в описі.
+class FakeScreenshots extends DemoSource implements ScreenshotSource {
+  const FakeScreenshots();
+
+  @override
+  Future<List<Screenshot>> findScreenshots(
+    Release release, {
+    required CancelSignal cancel,
+  }) async => [
+    if (release.id == 'dune-1080')
+      for (final name in ['1', '2', '3'])
+        (
+          thumbnail: Uri.https('a.test', '/$name.jpg'),
+          full: Uri.https('a.test', '/$name-full.png'),
+        ),
+  ];
+}
+
 class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 
@@ -85,6 +112,7 @@ Future<void> pumpApp(
   LinkOpener? opener,
   List<ReleaseSource> sources = const [DemoSource()],
   AppDatabase? database,
+  ImageProvider Function(Uri url)? images,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -102,6 +130,7 @@ Future<void> pumpApp(
         isTvProvider.overrideWithValue(tv),
         meteredProvider.overrideWithValue(AsyncData(metered)),
         torrentPlayerProvider.overrideWithValue(const FakePlayer()),
+        imageLoaderProvider.overrideWithValue(images ?? (_) => testImage),
         if (opener != null) linkOpenerProvider.overrideWithValue(opener),
       ],
       child: const ReleaseSearchApp(),

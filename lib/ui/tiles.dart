@@ -133,8 +133,11 @@ class PosterTile extends ConsumerWidget {
   final Object heroTag;
   final VoidCallback onTap;
 
-  static double height(BuildContext context, double width) =>
-      width * 1.5 + TileMetrics.captionHeight(context);
+  static double height(
+    BuildContext context,
+    double width, {
+    required bool tv,
+  }) => width * 1.5 + TileMetrics.captionHeight(context, tv: tv);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -177,18 +180,20 @@ class PosterTile extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             group.name,
-            // На телевізорі другий рядок займають подробиці під фокусом.
             maxLines: tv ? 1 : 2,
             overflow: TextOverflow.ellipsis,
             style: style,
           ),
-          if (tv && focused)
-            Text(
-              groupMeta(group),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style?.copyWith(color: AppColors.textSecondary),
+          // Рік відрізняє ремейки з тією самою назвою.
+          Text(
+            tv && focused ? groupMeta(group) : _yearAndSeasons(group),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w400,
             ),
+          ),
         ],
       ),
     );
@@ -333,13 +338,14 @@ class RailSkeleton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final width = TileMetrics.of(context, tv: ref.watch(isTvProvider)).poster;
+    final tv = ref.watch(isTvProvider);
+    final width = TileMetrics.of(context, tv: tv).poster;
     return ExcludeFocus(
       child: TileRail(
         title: title,
         itemCount: 6,
         itemWidth: width,
-        itemHeight: PosterTile.height(context, width),
+        itemHeight: PosterTile.height(context, width, tv: tv),
         itemBuilder: (_, _) => const Align(
           alignment: Alignment.topCenter,
           child: AspectRatio(
@@ -372,7 +378,8 @@ class PosterSliverGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final metrics = TileMetrics.of(context, tv: ref.watch(isTvProvider));
+    final tv = ref.watch(isTvProvider);
+    final metrics = TileMetrics.of(context, tv: tv);
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: metrics.edge, vertical: 12),
       sliver: SliverLayoutBuilder(
@@ -388,7 +395,7 @@ class PosterSliverGrid extends ConsumerWidget {
               crossAxisCount: columns,
               crossAxisSpacing: gap,
               mainAxisSpacing: 16,
-              mainAxisExtent: PosterTile.height(context, tile),
+              mainAxisExtent: PosterTile.height(context, tile, tv: tv),
             ),
             itemCount: groups.length,
             itemBuilder: (context, index) {
@@ -407,9 +414,13 @@ class PosterSliverGrid extends ConsumerWidget {
   }
 }
 
-String groupMeta(TitleGroup group) => [
+String _yearAndSeasons(TitleGroup group) => [
   if (group.year case final year?) '$year',
   if (group.seasons case final seasons?) formatSeasons(seasons),
+].join(' · ');
+
+String groupMeta(TitleGroup group) => [
+  if (_yearAndSeasons(group) case final text when text.isNotEmpty) text,
   ?group.quality?.label,
   ?group.ukrainian?.label,
 ].join(' · ');

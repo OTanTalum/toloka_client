@@ -9,6 +9,7 @@ import 'library_state.dart';
 import 'poster_image.dart';
 import 'providers.dart';
 import 'release_actions.dart';
+import 'screenshots.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
@@ -46,6 +47,7 @@ class TitlePage extends ConsumerWidget {
       ),
     );
     final releases = [
+      ScreenshotsBlock(group: group),
       Padding(
         padding: const EdgeInsets.only(top: 24, bottom: 12),
         child: Semantics(
