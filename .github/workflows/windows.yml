@@ -2,8 +2,8 @@ name: Windows
 
 on:
   pull_request:
-  push:
-    branches: ["main"]
+  # З main збирає release.yml.
+  workflow_call:
 
 permissions:
   contents: read

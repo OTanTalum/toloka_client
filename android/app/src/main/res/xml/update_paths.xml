@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Тека з lib/update/updater.dart. -->
+    <cache-path name="update" path="toloka_update/"/>
+</paths>

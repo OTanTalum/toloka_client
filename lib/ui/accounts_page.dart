@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
 import '../sources/release_source.dart';
+import '../update/updater.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'home_state.dart';
@@ -85,6 +86,24 @@ class AccountsPage extends ConsumerWidget {
               ),
             ),
             const _ClearCacheCard(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+              child: Text(
+                'Каталог TMDB',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            const _TmdbKeyCard(),
+            if (ref.watch(updaterProvider) case final updater?) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                child: Text(
+                  'Оновлення',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              _UpdateCard(updater: updater),
+            ],
             if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
           ],
         ),
@@ -134,6 +153,7 @@ class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
       ref.read(torrentPlayerProvider).clearCache,
       ref.read(imageCacheCleanerProvider),
       ref.read(libraryStoreProvider).clearCache,
+      ?ref.read(updaterProvider)?.clear,
     ]) {
       try {
         await clear();
@@ -162,6 +182,196 @@ class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
       onTap: _clear,
     ),
   );
+}
+
+class _TmdbKeyCard extends ConsumerStatefulWidget {
+  const _TmdbKeyCard();
+
+  @override
+  ConsumerState<_TmdbKeyCard> createState() => _TmdbKeyCardState();
+}
+
+class _TmdbKeyCardState extends ConsumerState<_TmdbKeyCard> {
+  final _key = TextEditingController();
+  bool _busy = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(String key) async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    String? message;
+    try {
+      await ref.read(tmdbKeyProvider.notifier).save(key);
+    } on SourceException catch (e) {
+      message = e.status == SourceStatus.blocked
+          ? 'ключ не прийнято'
+          : statusText(e.status);
+    } catch (_) {
+      message = statusText(SourceStatus.failed);
+    }
+    if (!mounted) return;
+    if (message == null) _key.clear();
+    setState(() {
+      _busy = false;
+      _message = message;
+    });
+  }
+
+  void _submit() {
+    final key = _key.text.trim();
+    if (key.isEmpty) {
+      setState(() => _message = 'введіть ключ');
+    } else {
+      _save(key);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = ref.watch(tmdbKeyProvider).isNotEmpty;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text(
+              'Ключ: ${_message ?? (saved ? 'збережено' : 'не задано')}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const Text(
+              'Дає описи, жанри, акторів і більше постерів. '
+              'Ключ зберігається лише на цьому пристрої.',
+            ),
+            if (_busy) const LinearProgressIndicator(),
+            if (saved)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _save(''),
+                child: const Text('Видалити ключ'),
+              )
+            else ...[
+              TextField(
+                controller: _key,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                onSubmitted: (_) => _busy ? null : _submit(),
+                decoration: const InputDecoration(labelText: 'Ключ API'),
+              ),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: const Text('Зберегти ключ'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpdateCard extends ConsumerStatefulWidget {
+  const _UpdateCard({required this.updater});
+
+  final Updater updater;
+
+  @override
+  ConsumerState<_UpdateCard> createState() => _UpdateCardState();
+}
+
+class _UpdateCardState extends ConsumerState<_UpdateCard> {
+  bool _busy = false;
+  double? _progress;
+  String? _message;
+
+  /// Поки файл качався, користувач міг увімкнути фільм або згорнути застосунок.
+  bool get _onScreen =>
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      !const {
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      }.contains(WidgetsBinding.instance.lifecycleState);
+
+  Future<void> _update() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = 'Перевіряємо…';
+    });
+    String message;
+    try {
+      message = await _run();
+    } on SourceException catch (e) {
+      message = 'Не вдалося оновити: ${statusText(e.status)}';
+    } catch (e) {
+      debugPrint('Update: $e');
+      message = 'Не вдалося оновити';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _progress = null;
+      _message = message;
+    });
+  }
+
+  Future<String> _run() async {
+    final updater = widget.updater;
+    final current = await ref.read(appVersionProvider.future);
+    final update = await updater.check(current);
+    if (update == null) return 'Версія $current найновіша';
+    if (mounted) {
+      setState(() => _message = 'Завантажуємо версію ${update.version}…');
+    }
+    final file = await updater.download(
+      update,
+      onProgress: (progress) {
+        // Кожен відсоток, а не кожен отриманий шматок.
+        final rounded = (progress * 100).floor() / 100;
+        if (mounted && rounded != _progress) {
+          setState(() => _progress = rounded);
+        }
+      },
+    );
+    if (!mounted || !_onScreen) {
+      return 'Версію ${update.version} завантажено. Натисніть, щоб установити';
+    }
+    await updater.install(file);
+    return 'Підтвердьте встановлення версії ${update.version}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final version = ref.watch(appVersionProvider).value;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.system_update_alt),
+            title: const Text('Оновити застосунок'),
+            subtitle: Text(
+              _message ?? (version == null ? '' : 'Версія $version'),
+            ),
+            // Вимкнений рядок загубив би фокус пульта.
+            onTap: _update,
+          ),
+          if (_busy) LinearProgressIndicator(value: _progress),
+        ],
+      ),
+    );
+  }
 }
 
 /// Без логотипа й цього повідомлення TMDB не дозволяє користуватися

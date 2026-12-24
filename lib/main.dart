@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'storage/credentials.dart';
 import 'torrent/desktop_engine.dart';
 import 'torrent/torrent_player.dart';
 import 'ui/desktop.dart';
@@ -24,18 +25,20 @@ Future<void> main() async {
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   final tv = await detectTv();
+  final tmdbKey = await loadTmdbKey(
+    const SecureTokenStore('tmdb_key'),
+    bundled: _bundledTmdbKey(),
+  );
   runApp(
     ProviderScope(
       overrides: [
         isTvProvider.overrideWithValue(tv),
+        savedTmdbKeyProvider.overrideWithValue(tmdbKey),
         if (runsOnDesktop) ...[
           isDesktopProvider.overrideWithValue(true),
           torrentPlayerProvider.overrideWithValue(
             TorrentPlayer(DesktopEngine().call),
           ),
-          // Збірка публічна, тому ключ у ній не зашито: його кладуть поруч.
-          if (tmdbKeyFile case final file when file.existsSync())
-            tmdbKeyProvider.overrideWithValue(file.readAsStringSync().trim()),
         ],
       ],
       child: const ReleaseSearchApp(),
@@ -43,7 +46,15 @@ Future<void> main() async {
   );
 }
 
-final tmdbKeyFile = File('${applicationDirectory.path}/tmdb.key');
+/// Публічні збірки ключа не мають: його вводять у налаштуваннях. На комп'ютері
+/// ключ можна також покласти поруч із застосунком.
+String _bundledTmdbKey() {
+  if (runsOnDesktop) {
+    final file = File('${applicationDirectory.path}/tmdb.key');
+    if (file.existsSync()) return file.readAsStringSync().trim();
+  }
+  return const String.fromEnvironment('TMDB_API_KEY');
+}
 
 class ReleaseSearchApp extends ConsumerStatefulWidget {
   const ReleaseSearchApp({super.key});

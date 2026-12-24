@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/main.dart';
 import 'package:toloka_client/search/models.dart';
@@ -141,6 +142,7 @@ Future<void> pumpApp(
   ImageProvider Function(Uri url)? images,
   TorrentPlayer player = const FakePlayer(),
   Future<void> Function()? clearImages,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -163,6 +165,7 @@ Future<void> pumpApp(
         imageCacheCleanerProvider.overrideWithValue(clearImages ?? () async {}),
         imageLoaderProvider.overrideWithValue(images ?? (_) => testImage),
         if (opener != null) linkOpenerProvider.overrideWithValue(opener),
+        ...overrides,
       ],
       child: const ReleaseSearchApp(),
     ),

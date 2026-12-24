@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show ImageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../search/models.dart';
@@ -22,6 +23,7 @@ import '../storage/database.dart';
 import '../storage/library_store.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
+import '../update/updater.dart';
 import 'wide_image.dart';
 
 /// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
@@ -77,16 +79,48 @@ final titleReleasesProvider = StreamProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// Ключ каталогу TMDB, спільний для всієї збірки. Без нього зображення
-/// беруться лише зі сторінок роздач.
-final tmdbKeyProvider = Provider(
-  (ref) => const String.fromEnvironment('TMDB_API_KEY'),
+final tmdbKeyStoreProvider = Provider<TokenStore>(
+  (ref) => const SecureTokenStore('tmdb_key'),
 );
+
+/// Збережений на пристрої ключ. Значення задає main.
+final savedTmdbKeyProvider = Provider<String>((ref) => '');
+
+/// Ключ каталогу TMDB. Без нього зображення беруться лише зі сторінок роздач.
+final tmdbKeyProvider = NotifierProvider<TmdbKeyNotifier, String>(
+  TmdbKeyNotifier.new,
+);
+
+class TmdbKeyNotifier extends Notifier<String> {
+  @override
+  String build() => ref.watch(savedTmdbKeyProvider);
+
+  /// Порожній ключ вимикає каталог. Збій перевірки передає [SourceException],
+  /// тоді лишається попередній ключ.
+  Future<void> save(String key) async {
+    if (key.isNotEmpty) await Tmdb(ref.read(dioProvider), key).verify();
+    await ref.read(tmdbKeyStoreProvider).write(key);
+    state = key;
+  }
+}
 
 final tmdbProvider = Provider<Tmdb?>((ref) {
   final key = ref.watch(tmdbKeyProvider);
   return key.isEmpty ? null : Tmdb(ref.watch(dioProvider), key);
 });
+
+/// null — для цього пристрою оновлень у релізах немає.
+final updaterProvider = Provider<Updater?>(
+  (ref) => switch (updateAsset) {
+    final asset? => Updater(ref.watch(dioProvider), asset),
+    null => null,
+  },
+);
+
+final appVersionProvider = FutureProvider(
+  (ref) async => (await PackageInfo.fromPlatform()).version,
+  retry: (_, _) => null,
+);
 
 final artworkFinderProvider = Provider(
   (ref) => ArtworkFinder(ref.watch(libraryStoreProvider), {
