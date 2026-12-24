@@ -234,6 +234,18 @@ class PieceStore(
     @Synchronized
     fun sideFile(index: Int): ByteArray? = side.read(index)
 
+    /** Чи лишилося що качати. Між відрізками на мить буває false. */
+    @Synchronized
+    fun busy(): Boolean = active?.let { it.nextMissing(it.from) >= 0 } ?: false
+
+    @Synchronized
+    fun checkpoint(target: File) {
+        if (closed || chunked) return
+        val segment = active ?: return
+        val have = (segment.have.clone() as BitSet).apply { or(side.have) }
+        cache.checkpoint(target, cacheKey, segment.directory, have)
+    }
+
     @Synchronized
     fun close() {
         if (closed) return

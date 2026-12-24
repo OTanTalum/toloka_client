@@ -111,12 +111,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     super.dispose();
   }
 
+  bool get _inBackground => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => true,
+    _ => false,
+  };
+
   Future<void> _start() => _guard(() async {
     final data = await ref.read(torrentLoaderProvider)(widget.release);
     if (!mounted) return;
     _data = data;
     setState(() => _message = 'Читаємо список файлів…');
-    final videos = _videos = await _torrent.open(data);
+    final videos = _videos = await _torrent.open(
+      data,
+      title: widget.group.name,
+    );
     if (!mounted) return;
     if (videos.length == 1) return _play(videos.single);
     if (videos.where((v) => v.name == widget.fileName).firstOrNull
@@ -147,7 +157,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     setState(() => _stats = null);
     await _player!.stop();
     if (!mounted) return;
-    await _torrent.open(_data);
+    await _torrent.open(_data, title: widget.group.name);
     if (!mounted) return;
     await _load(file);
   });
@@ -178,6 +188,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         '$url',
         start: library.positionOf(widget.release, file.name) ?? Duration.zero,
       ),
+      // Застосунок могли згорнути, поки торент відкривався.
+      play: !_inBackground,
     );
     if (!mounted) return;
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
@@ -271,6 +283,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   Future<void> _poll() async {
+    // Відео на паузі, а завантаженням у фоні опікується DownloadService.
+    if (_inBackground) return;
     if (++_polls % _savePeriod == 0) {
       if (_entry() case final entry?) unawaited(_library.saveEntry(entry));
     }

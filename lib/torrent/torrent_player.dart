@@ -25,12 +25,15 @@ class TorrentPlayer {
   static const _channel = MethodChannel('toloka_client/torrent');
 
   /// Повертає відеофайли торента, а попередній закриває. Для magnet спершу шукає метадані в мережі.
-  Future<List<TorrentVideo>> open(TorrentData data) => _files('open', {
-    if (data is TorrentFileData)
-      'torrent': data.bytes
-    else
-      'magnet': '${data.magnet}',
-  });
+  /// [title] видно у сповіщенні, коли завантаження триває у фоні.
+  Future<List<TorrentVideo>> open(TorrentData data, {required String title}) =>
+      _files('open', {
+        'title': title,
+        if (data is TorrentFileData)
+          'torrent': data.bytes
+        else
+          'magnet': '${data.magnet}',
+      });
 
   /// Окремі файли текстових субтитрів відкритого торента.
   Future<List<TorrentFile>> subtitles() => _files('subtitles');
