@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../search/models.dart';
 import '../search/title_group.dart';
 import '../storage/library_store.dart';
 import 'device.dart';
@@ -416,7 +417,10 @@ class PosterSliverGrid extends ConsumerWidget {
 
 String _yearAndSeasons(TitleGroup group) => [
   if (group.year case final year?) '$year',
-  if (group.seasons case final seasons?) formatSeasons(seasons),
+  if (group.seasons case final seasons?)
+    formatSeasons(seasons)
+  else if (group.kind == TitleKind.series)
+    group.kind.label,
 ].join(' · ');
 
 String groupMeta(TitleGroup group) => [

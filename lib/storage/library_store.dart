@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../search/models.dart';
 import '../search/title_group.dart';
+import '../sources/release_source.dart';
 import 'database.dart';
 import 'release_json.dart';
 
@@ -39,6 +40,10 @@ class LibraryStore {
 
   static const _historyLimit = 100;
   static const _queryLimit = 10;
+
+  /// Дані TMDB не можна зберігати довше пів року.
+  static const _artworkAge = Duration(days: 90);
+  static const _retryArtworkAge = Duration(days: 3);
 
   final AppDatabase _db;
 
@@ -126,24 +131,37 @@ class LibraryStore {
         ),
       );
 
-  Future<Uri?> poster(Release release) async {
-    final row =
-        await (_db.select(_db.posters)..where(
-              (t) =>
-                  t.source.equals(release.source) &
-                  t.releaseId.equals(release.id),
-            ))
-            .getSingleOrNull();
-    return row == null ? null : Uri.tryParse(row.url);
+  /// null — ще не шукали або час пошукати знову.
+  Future<Artwork?> artwork(TitleGroup group, {required bool tmdb}) async {
+    final rows =
+        await (_db.select(_db.artworks)
+              ..where((t) => t.key.isIn(group.keys))
+              ..orderBy([(t) => OrderingTerm.desc(t.checkedAt)])
+              ..limit(1))
+            .get();
+    final row = rows.firstOrNull;
+    if (row == null) return null;
+    final complete = row.poster != null && row.wide != null;
+    if (!complete && tmdb && !row.tmdb) return null;
+    final age = DateTime.now().difference(row.checkedAt);
+    if (age > (complete ? _artworkAge : _retryArtworkAge)) return null;
+    Uri? uri(String? value) => value == null ? null : Uri.tryParse(value);
+    return (poster: uri(row.poster), wide: uri(row.wide));
   }
 
-  Future<void> savePoster(Release release, Uri url) => _db
-      .into(_db.posters)
+  Future<void> saveArtwork(
+    TitleGroup group,
+    Artwork artwork, {
+    required bool tmdb,
+  }) => _db
+      .into(_db.artworks)
       .insertOnConflictUpdate(
-        PostersCompanion.insert(
-          source: release.source,
-          releaseId: release.id,
-          url: '$url',
+        ArtworksCompanion.insert(
+          key: group.key,
+          poster: Value(artwork.poster?.toString()),
+          wide: Value(artwork.wide?.toString()),
+          tmdb: tmdb,
+          checkedAt: DateTime.now(),
         ),
       );
 

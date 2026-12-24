@@ -49,4 +49,31 @@ void main() {
     expect(parseSeasons('А / Season 2'), (first: 2, last: 2));
     expect(parseSeasons('Фонтан (2006)'), isNull);
   });
+
+  test('серіал упізнається за словами й номерами серій', () {
+    for (final title in [
+      'Тіні (міні-серіал) / Shadows (2025) 1080p',
+      'Shadows S01E03 1080p',
+      'Shadows S02 2160p',
+      'Тіні [8 з 10] (2025)',
+      'Тіні. Серії 1-4 (2025)',
+      'Тіні (Сезон 1) (2025)',
+    ]) {
+      final release = describeRelease(
+        id: '1',
+        source: 'x',
+        title: title,
+        sourceUrl: Uri.https('a.test'),
+      );
+      expect(release.kind, TitleKind.series, reason: title);
+    }
+    for (final title in [
+      'Дюна / Dune (2021) 1080p',
+      'E.T. (1982) BDRip',
+      'Один з нас (2020) 1080p',
+      'World Series (2020)',
+    ]) {
+      expect(parseKind(title), isNull, reason: title);
+    }
+  });
 }

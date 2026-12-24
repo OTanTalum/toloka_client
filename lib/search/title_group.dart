@@ -23,6 +23,11 @@ class TitleGroup {
   int? get year => _first((r) => r.year);
   Seasons? get seasons => _first((r) => r.seasons);
 
+  /// Досить однієї роздачі з ознакою серіалу: решта могла її не вказати.
+  TitleKind get kind => releases.any((r) => r.kind == TitleKind.series)
+      ? TitleKind.series
+      : TitleKind.film;
+
   Quality? get quality => _best((r) => r.quality);
   Ukrainian? get ukrainian => _best((r) => r.ukrainian);
 

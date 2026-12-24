@@ -88,7 +88,7 @@ class TitlePage extends ConsumerWidget {
             right: 0,
             top: 0,
             height: metrics.heroHeight,
-            child: PosterBackdrop(group: group),
+            child: PosterBackdrop(group: group, wide: true),
           ),
           SafeArea(
             bottom: false,

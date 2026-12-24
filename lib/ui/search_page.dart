@@ -7,6 +7,7 @@ import '../search/title_group.dart';
 import 'device.dart';
 import 'filter_sheet.dart';
 import 'formatting.dart';
+import 'kind_chips.dart';
 import 'library_state.dart';
 import 'providers.dart';
 import 'release_actions.dart';
@@ -103,6 +104,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
         ),
         const SizedBox(height: 12),
+        KindChips(selected: state.kind, onSelected: notifier.setKind),
+        const SizedBox(height: 4),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -159,7 +162,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   List<Widget> _results(SearchState state, double edge) {
     final result = state.result;
     if (result == null) return [_recent(edge)];
-    final groups = groupReleases(result.releases);
+    final groups = [
+      for (final group in groupReleases(result.releases))
+        if (state.kind == null || group.kind == state.kind) group,
+    ];
     return [
       for (final report in result.sources)
         if (report.status.isError)

@@ -1200,232 +1200,322 @@ class CachedListsCompanion extends UpdateCompanion<CachedList> {
   }
 }
 
-class $PostersTable extends Posters with TableInfo<$PostersTable, Poster> {
+class $ArtworksTable extends Artworks
+    with TableInfo<$ArtworksTable, ArtworkRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
-  $PostersTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  $ArtworksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
   @override
-  late final GeneratedColumn<String> source = GeneratedColumn<String>(
-    'source',
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
     aliasedName,
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _releaseIdMeta = const VerificationMeta(
-    'releaseId',
-  );
+  static const VerificationMeta _posterMeta = const VerificationMeta('poster');
   @override
-  late final GeneratedColumn<String> releaseId = GeneratedColumn<String>(
-    'release_id',
+  late final GeneratedColumn<String> poster = GeneratedColumn<String>(
+    'poster',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _wideMeta = const VerificationMeta('wide');
+  @override
+  late final GeneratedColumn<String> wide = GeneratedColumn<String>(
+    'wide',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _tmdbMeta = const VerificationMeta('tmdb');
+  @override
+  late final GeneratedColumn<bool> tmdb = GeneratedColumn<bool>(
+    'tmdb',
     aliasedName,
     false,
-    type: DriftSqlType.string,
+    type: DriftSqlType.bool,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("tmdb" IN (0, 1))',
+    ),
   );
-  static const VerificationMeta _urlMeta = const VerificationMeta('url');
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
   @override
-  late final GeneratedColumn<String> url = GeneratedColumn<String>(
-    'url',
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
     aliasedName,
     false,
-    type: DriftSqlType.string,
+    type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [source, releaseId, url];
+  List<GeneratedColumn> get $columns => [key, poster, wide, tmdb, checkedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
   String get actualTableName => $name;
-  static const String $name = 'posters';
+  static const String $name = 'artworks';
   @override
   VerificationContext validateIntegrity(
-    Insertable<Poster> instance, {
+    Insertable<ArtworkRow> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
-    if (data.containsKey('source')) {
+    if (data.containsKey('key')) {
       context.handle(
-        _sourceMeta,
-        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
       );
     } else if (isInserting) {
-      context.missing(_sourceMeta);
+      context.missing(_keyMeta);
     }
-    if (data.containsKey('release_id')) {
+    if (data.containsKey('poster')) {
       context.handle(
-        _releaseIdMeta,
-        releaseId.isAcceptableOrUnknown(data['release_id']!, _releaseIdMeta),
+        _posterMeta,
+        poster.isAcceptableOrUnknown(data['poster']!, _posterMeta),
       );
-    } else if (isInserting) {
-      context.missing(_releaseIdMeta);
     }
-    if (data.containsKey('url')) {
+    if (data.containsKey('wide')) {
       context.handle(
-        _urlMeta,
-        url.isAcceptableOrUnknown(data['url']!, _urlMeta),
+        _wideMeta,
+        wide.isAcceptableOrUnknown(data['wide']!, _wideMeta),
+      );
+    }
+    if (data.containsKey('tmdb')) {
+      context.handle(
+        _tmdbMeta,
+        tmdb.isAcceptableOrUnknown(data['tmdb']!, _tmdbMeta),
       );
     } else if (isInserting) {
-      context.missing(_urlMeta);
+      context.missing(_tmdbMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
     }
     return context;
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {source, releaseId};
+  Set<GeneratedColumn> get $primaryKey => {key};
   @override
-  Poster map(Map<String, dynamic> data, {String? tablePrefix}) {
+  ArtworkRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return Poster(
-      source: attachedDatabase.typeMapping.read(
+    return ArtworkRow(
+      key: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}source'],
+        data['${effectivePrefix}key'],
       )!,
-      releaseId: attachedDatabase.typeMapping.read(
+      poster: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}release_id'],
+        data['${effectivePrefix}poster'],
+      ),
+      wide: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}wide'],
+      ),
+      tmdb: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}tmdb'],
       )!,
-      url: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}url'],
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
       )!,
     );
   }
 
   @override
-  $PostersTable createAlias(String alias) {
-    return $PostersTable(attachedDatabase, alias);
+  $ArtworksTable createAlias(String alias) {
+    return $ArtworksTable(attachedDatabase, alias);
   }
 }
 
-class Poster extends DataClass implements Insertable<Poster> {
-  final String source;
-  final String releaseId;
-  final String url;
-  const Poster({
-    required this.source,
-    required this.releaseId,
-    required this.url,
+class ArtworkRow extends DataClass implements Insertable<ArtworkRow> {
+  final String key;
+  final String? poster;
+  final String? wide;
+
+  /// Чи питали TMDB: збірка без ключа могла не знайти зображення.
+  final bool tmdb;
+  final DateTime checkedAt;
+  const ArtworkRow({
+    required this.key,
+    this.poster,
+    this.wide,
+    required this.tmdb,
+    required this.checkedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    map['source'] = Variable<String>(source);
-    map['release_id'] = Variable<String>(releaseId);
-    map['url'] = Variable<String>(url);
+    map['key'] = Variable<String>(key);
+    if (!nullToAbsent || poster != null) {
+      map['poster'] = Variable<String>(poster);
+    }
+    if (!nullToAbsent || wide != null) {
+      map['wide'] = Variable<String>(wide);
+    }
+    map['tmdb'] = Variable<bool>(tmdb);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
     return map;
   }
 
-  PostersCompanion toCompanion(bool nullToAbsent) {
-    return PostersCompanion(
-      source: Value(source),
-      releaseId: Value(releaseId),
-      url: Value(url),
+  ArtworksCompanion toCompanion(bool nullToAbsent) {
+    return ArtworksCompanion(
+      key: Value(key),
+      poster: poster == null && nullToAbsent
+          ? const Value.absent()
+          : Value(poster),
+      wide: wide == null && nullToAbsent ? const Value.absent() : Value(wide),
+      tmdb: Value(tmdb),
+      checkedAt: Value(checkedAt),
     );
   }
 
-  factory Poster.fromJson(
+  factory ArtworkRow.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return Poster(
-      source: serializer.fromJson<String>(json['source']),
-      releaseId: serializer.fromJson<String>(json['releaseId']),
-      url: serializer.fromJson<String>(json['url']),
+    return ArtworkRow(
+      key: serializer.fromJson<String>(json['key']),
+      poster: serializer.fromJson<String?>(json['poster']),
+      wide: serializer.fromJson<String?>(json['wide']),
+      tmdb: serializer.fromJson<bool>(json['tmdb']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
     );
   }
   @override
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
-      'source': serializer.toJson<String>(source),
-      'releaseId': serializer.toJson<String>(releaseId),
-      'url': serializer.toJson<String>(url),
+      'key': serializer.toJson<String>(key),
+      'poster': serializer.toJson<String?>(poster),
+      'wide': serializer.toJson<String?>(wide),
+      'tmdb': serializer.toJson<bool>(tmdb),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
     };
   }
 
-  Poster copyWith({String? source, String? releaseId, String? url}) => Poster(
-    source: source ?? this.source,
-    releaseId: releaseId ?? this.releaseId,
-    url: url ?? this.url,
+  ArtworkRow copyWith({
+    String? key,
+    Value<String?> poster = const Value.absent(),
+    Value<String?> wide = const Value.absent(),
+    bool? tmdb,
+    DateTime? checkedAt,
+  }) => ArtworkRow(
+    key: key ?? this.key,
+    poster: poster.present ? poster.value : this.poster,
+    wide: wide.present ? wide.value : this.wide,
+    tmdb: tmdb ?? this.tmdb,
+    checkedAt: checkedAt ?? this.checkedAt,
   );
-  Poster copyWithCompanion(PostersCompanion data) {
-    return Poster(
-      source: data.source.present ? data.source.value : this.source,
-      releaseId: data.releaseId.present ? data.releaseId.value : this.releaseId,
-      url: data.url.present ? data.url.value : this.url,
+  ArtworkRow copyWithCompanion(ArtworksCompanion data) {
+    return ArtworkRow(
+      key: data.key.present ? data.key.value : this.key,
+      poster: data.poster.present ? data.poster.value : this.poster,
+      wide: data.wide.present ? data.wide.value : this.wide,
+      tmdb: data.tmdb.present ? data.tmdb.value : this.tmdb,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
     );
   }
 
   @override
   String toString() {
-    return (StringBuffer('Poster(')
-          ..write('source: $source, ')
-          ..write('releaseId: $releaseId, ')
-          ..write('url: $url')
+    return (StringBuffer('ArtworkRow(')
+          ..write('key: $key, ')
+          ..write('poster: $poster, ')
+          ..write('wide: $wide, ')
+          ..write('tmdb: $tmdb, ')
+          ..write('checkedAt: $checkedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(source, releaseId, url);
+  int get hashCode => Object.hash(key, poster, wide, tmdb, checkedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is Poster &&
-          other.source == this.source &&
-          other.releaseId == this.releaseId &&
-          other.url == this.url);
+      (other is ArtworkRow &&
+          other.key == this.key &&
+          other.poster == this.poster &&
+          other.wide == this.wide &&
+          other.tmdb == this.tmdb &&
+          other.checkedAt == this.checkedAt);
 }
 
-class PostersCompanion extends UpdateCompanion<Poster> {
-  final Value<String> source;
-  final Value<String> releaseId;
-  final Value<String> url;
+class ArtworksCompanion extends UpdateCompanion<ArtworkRow> {
+  final Value<String> key;
+  final Value<String?> poster;
+  final Value<String?> wide;
+  final Value<bool> tmdb;
+  final Value<DateTime> checkedAt;
   final Value<int> rowid;
-  const PostersCompanion({
-    this.source = const Value.absent(),
-    this.releaseId = const Value.absent(),
-    this.url = const Value.absent(),
+  const ArtworksCompanion({
+    this.key = const Value.absent(),
+    this.poster = const Value.absent(),
+    this.wide = const Value.absent(),
+    this.tmdb = const Value.absent(),
+    this.checkedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
-  PostersCompanion.insert({
-    required String source,
-    required String releaseId,
-    required String url,
+  ArtworksCompanion.insert({
+    required String key,
+    this.poster = const Value.absent(),
+    this.wide = const Value.absent(),
+    required bool tmdb,
+    required DateTime checkedAt,
     this.rowid = const Value.absent(),
-  }) : source = Value(source),
-       releaseId = Value(releaseId),
-       url = Value(url);
-  static Insertable<Poster> custom({
-    Expression<String>? source,
-    Expression<String>? releaseId,
-    Expression<String>? url,
+  }) : key = Value(key),
+       tmdb = Value(tmdb),
+       checkedAt = Value(checkedAt);
+  static Insertable<ArtworkRow> custom({
+    Expression<String>? key,
+    Expression<String>? poster,
+    Expression<String>? wide,
+    Expression<bool>? tmdb,
+    Expression<DateTime>? checkedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
-      if (source != null) 'source': source,
-      if (releaseId != null) 'release_id': releaseId,
-      if (url != null) 'url': url,
+      if (key != null) 'key': key,
+      if (poster != null) 'poster': poster,
+      if (wide != null) 'wide': wide,
+      if (tmdb != null) 'tmdb': tmdb,
+      if (checkedAt != null) 'checked_at': checkedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
 
-  PostersCompanion copyWith({
-    Value<String>? source,
-    Value<String>? releaseId,
-    Value<String>? url,
+  ArtworksCompanion copyWith({
+    Value<String>? key,
+    Value<String?>? poster,
+    Value<String?>? wide,
+    Value<bool>? tmdb,
+    Value<DateTime>? checkedAt,
     Value<int>? rowid,
   }) {
-    return PostersCompanion(
-      source: source ?? this.source,
-      releaseId: releaseId ?? this.releaseId,
-      url: url ?? this.url,
+    return ArtworksCompanion(
+      key: key ?? this.key,
+      poster: poster ?? this.poster,
+      wide: wide ?? this.wide,
+      tmdb: tmdb ?? this.tmdb,
+      checkedAt: checkedAt ?? this.checkedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1433,14 +1523,20 @@ class PostersCompanion extends UpdateCompanion<Poster> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    if (source.present) {
-      map['source'] = Variable<String>(source.value);
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
     }
-    if (releaseId.present) {
-      map['release_id'] = Variable<String>(releaseId.value);
+    if (poster.present) {
+      map['poster'] = Variable<String>(poster.value);
     }
-    if (url.present) {
-      map['url'] = Variable<String>(url.value);
+    if (wide.present) {
+      map['wide'] = Variable<String>(wide.value);
+    }
+    if (tmdb.present) {
+      map['tmdb'] = Variable<bool>(tmdb.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -1450,10 +1546,12 @@ class PostersCompanion extends UpdateCompanion<Poster> {
 
   @override
   String toString() {
-    return (StringBuffer('PostersCompanion(')
-          ..write('source: $source, ')
-          ..write('releaseId: $releaseId, ')
-          ..write('url: $url, ')
+    return (StringBuffer('ArtworksCompanion(')
+          ..write('key: $key, ')
+          ..write('poster: $poster, ')
+          ..write('wide: $wide, ')
+          ..write('tmdb: $tmdb, ')
+          ..write('checkedAt: $checkedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1467,7 +1565,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $WatchPositionsTable watchPositions = $WatchPositionsTable(this);
   late final $RecentQueriesTable recentQueries = $RecentQueriesTable(this);
   late final $CachedListsTable cachedLists = $CachedListsTable(this);
-  late final $PostersTable posters = $PostersTable(this);
+  late final $ArtworksTable artworks = $ArtworksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1477,7 +1575,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     watchPositions,
     recentQueries,
     cachedLists,
-    posters,
+    artworks,
   ];
 }
 
@@ -2220,143 +2318,184 @@ typedef $$CachedListsTableProcessedTableManager =
       CachedList,
       PrefetchHooks Function()
     >;
-typedef $$PostersTableCreateCompanionBuilder = PostersCompanion Function({
-  required String source,
-  required String releaseId,
-  required String url,
+typedef $$ArtworksTableCreateCompanionBuilder = ArtworksCompanion Function({
+  required String key,
+  Value<String?> poster,
+  Value<String?> wide,
+  required bool tmdb,
+  required DateTime checkedAt,
   Value<int> rowid,
 });
-typedef $$PostersTableUpdateCompanionBuilder = PostersCompanion Function({
-  Value<String> source,
-  Value<String> releaseId,
-  Value<String> url,
+typedef $$ArtworksTableUpdateCompanionBuilder = ArtworksCompanion Function({
+  Value<String> key,
+  Value<String?> poster,
+  Value<String?> wide,
+  Value<bool> tmdb,
+  Value<DateTime> checkedAt,
   Value<int> rowid,
 });
 
-class $$PostersTableFilterComposer
-    extends Composer<_$AppDatabase, $PostersTable> {
-  $$PostersTableFilterComposer({
+class $$ArtworksTableFilterComposer
+    extends Composer<_$AppDatabase, $ArtworksTable> {
+  $$ArtworksTableFilterComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<String> get source => $composableBuilder(
-    column: $table.source,
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get releaseId => $composableBuilder(
-    column: $table.releaseId,
+  ColumnFilters<String> get poster => $composableBuilder(
+    column: $table.poster,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get url => $composableBuilder(
-    column: $table.url,
+  ColumnFilters<String> get wide => $composableBuilder(
+    column: $table.wide,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get tmdb => $composableBuilder(
+    column: $table.tmdb,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
 
-class $$PostersTableOrderingComposer
-    extends Composer<_$AppDatabase, $PostersTable> {
-  $$PostersTableOrderingComposer({
+class $$ArtworksTableOrderingComposer
+    extends Composer<_$AppDatabase, $ArtworksTable> {
+  $$ArtworksTableOrderingComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<String> get source => $composableBuilder(
-    column: $table.source,
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get releaseId => $composableBuilder(
-    column: $table.releaseId,
+  ColumnOrderings<String> get poster => $composableBuilder(
+    column: $table.poster,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get url => $composableBuilder(
-    column: $table.url,
+  ColumnOrderings<String> get wide => $composableBuilder(
+    column: $table.wide,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get tmdb => $composableBuilder(
+    column: $table.tmdb,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
     builder: (column) => ColumnOrderings(column),
   );
 }
 
-class $$PostersTableAnnotationComposer
-    extends Composer<_$AppDatabase, $PostersTable> {
-  $$PostersTableAnnotationComposer({
+class $$ArtworksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ArtworksTable> {
+  $$ArtworksTableAnnotationComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<String> get source =>
-      $composableBuilder(column: $table.source, builder: (column) => column);
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
 
-  GeneratedColumn<String> get releaseId =>
-      $composableBuilder(column: $table.releaseId, builder: (column) => column);
+  GeneratedColumn<String> get poster =>
+      $composableBuilder(column: $table.poster, builder: (column) => column);
 
-  GeneratedColumn<String> get url =>
-      $composableBuilder(column: $table.url, builder: (column) => column);
+  GeneratedColumn<String> get wide =>
+      $composableBuilder(column: $table.wide, builder: (column) => column);
+
+  GeneratedColumn<bool> get tmdb =>
+      $composableBuilder(column: $table.tmdb, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
 }
 
-class $$PostersTableTableManager
+class $$ArtworksTableTableManager
     extends
         RootTableManager<
           _$AppDatabase,
-          $PostersTable,
-          Poster,
-          $$PostersTableFilterComposer,
-          $$PostersTableOrderingComposer,
-          $$PostersTableAnnotationComposer,
-          $$PostersTableCreateCompanionBuilder,
-          $$PostersTableUpdateCompanionBuilder,
-          (Poster, BaseReferences<_$AppDatabase, $PostersTable, Poster>),
-          Poster,
+          $ArtworksTable,
+          ArtworkRow,
+          $$ArtworksTableFilterComposer,
+          $$ArtworksTableOrderingComposer,
+          $$ArtworksTableAnnotationComposer,
+          $$ArtworksTableCreateCompanionBuilder,
+          $$ArtworksTableUpdateCompanionBuilder,
+          (
+            ArtworkRow,
+            BaseReferences<_$AppDatabase, $ArtworksTable, ArtworkRow>,
+          ),
+          ArtworkRow,
           PrefetchHooks Function()
         > {
-  $$PostersTableTableManager(_$AppDatabase db, $PostersTable table)
+  $$ArtworksTableTableManager(_$AppDatabase db, $ArtworksTable table)
     : super(
         TableManagerState(
           db: db,
           table: table,
           createFilteringComposer: () =>
-              $$PostersTableFilterComposer($db: db, $table: table),
+              $$ArtworksTableFilterComposer($db: db, $table: table),
           createOrderingComposer: () =>
-              $$PostersTableOrderingComposer($db: db, $table: table),
+              $$ArtworksTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
-              $$PostersTableAnnotationComposer($db: db, $table: table),
+              $$ArtworksTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
-                Value<String> source = const Value.absent(),
-                Value<String> releaseId = const Value.absent(),
-                Value<String> url = const Value.absent(),
+                Value<String> key = const Value.absent(),
+                Value<String?> poster = const Value.absent(),
+                Value<String?> wide = const Value.absent(),
+                Value<bool> tmdb = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => PostersCompanion(
-                source: source,
-                releaseId: releaseId,
-                url: url,
+              }) => ArtworksCompanion(
+                key: key,
+                poster: poster,
+                wide: wide,
+                tmdb: tmdb,
+                checkedAt: checkedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
-                required String source,
-                required String releaseId,
-                required String url,
+                required String key,
+                Value<String?> poster = const Value.absent(),
+                Value<String?> wide = const Value.absent(),
+                required bool tmdb,
+                required DateTime checkedAt,
                 Value<int> rowid = const Value.absent(),
-              }) => PostersCompanion.insert(
-                source: source,
-                releaseId: releaseId,
-                url: url,
+              }) => ArtworksCompanion.insert(
+                key: key,
+                poster: poster,
+                wide: wide,
+                tmdb: tmdb,
+                checkedAt: checkedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$PostersTable, Poster>(table),
-                  BaseReferences<_$AppDatabase, $PostersTable, Poster>(
+                  e.readTable<$ArtworksTable, ArtworkRow>(table),
+                  BaseReferences<_$AppDatabase, $ArtworksTable, ArtworkRow>(
                     db,
                     table,
                     e,
@@ -2369,18 +2508,18 @@ class $$PostersTableTableManager
       );
 }
 
-typedef $$PostersTableProcessedTableManager =
+typedef $$ArtworksTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
-      $PostersTable,
-      Poster,
-      $$PostersTableFilterComposer,
-      $$PostersTableOrderingComposer,
-      $$PostersTableAnnotationComposer,
-      $$PostersTableCreateCompanionBuilder,
-      $$PostersTableUpdateCompanionBuilder,
-      (Poster, BaseReferences<_$AppDatabase, $PostersTable, Poster>),
-      Poster,
+      $ArtworksTable,
+      ArtworkRow,
+      $$ArtworksTableFilterComposer,
+      $$ArtworksTableOrderingComposer,
+      $$ArtworksTableAnnotationComposer,
+      $$ArtworksTableCreateCompanionBuilder,
+      $$ArtworksTableUpdateCompanionBuilder,
+      (ArtworkRow, BaseReferences<_$AppDatabase, $ArtworksTable, ArtworkRow>),
+      ArtworkRow,
       PrefetchHooks Function()
     >;
 
@@ -2395,6 +2534,6 @@ class $AppDatabaseManager {
       $$RecentQueriesTableTableManager(_db, _db.recentQueries);
   $$CachedListsTableTableManager get cachedLists =>
       $$CachedListsTableTableManager(_db, _db.cachedLists);
-  $$PostersTableTableManager get posters =>
-      $$PostersTableTableManager(_db, _db.posters);
+  $$ArtworksTableTableManager get artworks =>
+      $$ArtworksTableTableManager(_db, _db.artworks);
 }

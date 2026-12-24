@@ -19,10 +19,16 @@ abstract interface class ReleaseSource {
   });
 }
 
-/// Джерело, якому для зображення потрібен окремий запит.
-abstract interface class PreviewSource implements ReleaseSource {
-  /// null — у пості немає зображення або його не вдалося отримати.
-  Future<Uri?> findPreview(Release release, {required CancelSignal cancel});
+/// Постер і широке зображення без тексту. null — такого зображення немає.
+typedef Artwork = ({Uri? poster, Uri? wide});
+
+const Artwork noArtwork = (poster: null, wide: null);
+
+/// Джерело, на сторінках роздач якого є зображення.
+abstract interface class ArtworkSource implements ReleaseSource {
+  /// Збій передає через [SourceException], щоб його не сплутали
+  /// зі сторінкою без зображень.
+  Future<Artwork> findArtwork(Release release, {required CancelSignal cancel});
 }
 
 /// Знімок екрана з опису роздачі. [full] — більша копія, якщо вона є.

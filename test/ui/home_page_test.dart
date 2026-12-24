@@ -1,13 +1,19 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/search/title_group.dart';
+import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/ui/poster_image.dart';
 import 'package:toloka_client/ui/start_page.dart';
+import 'package:toloka_client/ui/theme.dart';
 import 'package:toloka_client/ui/tiles.dart';
 import 'package:toloka_client/ui/title_page.dart';
 import 'package:toloka_client/ui/tv_layout.dart';
@@ -40,10 +46,77 @@ void main() {
   testWidgets('головна має банер і ряди без введення тексту', (tester) async {
     await pumpApp(tester);
     expect(find.byType(HomeBanner), findsOneWidget);
-    expect(find.text('Новинки'), findsOneWidget);
+    expect(find.text('Нові фільми'), findsOneWidget);
+    expect(find.text('Нові серіали'), findsOneWidget);
     expect(find.text('Нове в 4K'), findsOneWidget);
     expect(find.text('З українським дубляжем'), findsOneWidget);
     expect(find.text('Продовжити перегляд'), findsNothing);
+  });
+
+  testWidgets('перемикач лишає на головній лише серіали', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pumpAndSettle();
+    expect(find.text('Нові фільми'), findsNothing);
+    expect(
+      tester
+          .widgetList<PosterTile>(find.byType(PosterTile))
+          .map((t) => t.group.name)
+          .toSet(),
+      {'Чорнобиль'},
+    );
+  });
+
+  testWidgets('банер бере новинку з широким зображенням', (tester) async {
+    final wide = await tester.runAsync(() => _image(16, 9));
+    final tall = await tester.runAsync(() => _image(9, 16));
+    await pumpApp(
+      tester,
+      sources: [_WithArtwork()],
+      images: (url) => _Ready(url.path == '/dune2-4k.jpg' ? wide! : tall!),
+    );
+    final banner = find.byType(HomeBanner);
+    expect(
+      find.descendant(of: banner, matching: find.text('Дюна: Частина друга')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: banner, matching: find.byType(PosterImage)),
+      findsNothing,
+    );
+  });
+
+  testWidgets('прокручений вміст не видно під годинником', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 40);
+    await pumpApp(tester, size: const Size(360, 740));
+    double alpha() => tester
+        .widgetList<ColoredBox>(
+          find.descendant(
+            of: find.byType(IgnorePointer),
+            matching: find.byType(ColoredBox),
+          ),
+        )
+        .firstWhere((b) => b.color.withValues(alpha: 1) == AppColors.background)
+        .color
+        .a;
+    expect(alpha(), 0);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(alpha(), 1);
+  });
+
+  testWidgets('довге слово на плитці без зображення не рветься', (
+    tester,
+  ) async {
+    await pumpApp(tester, sources: [_LongName()], size: const Size(360, 740));
+    final text = find.descendant(
+      of: find.byType(PosterTile),
+      matching: find.descendant(
+        of: find.byType(PosterImage),
+        matching: find.text('Відтворювачі'),
+      ),
+    );
+    expect(tester.getSize(text.first).height, lessThan(30));
   });
 
   testWidgets('без мережі головна показує збережене', (tester) async {
@@ -222,7 +295,8 @@ void main() {
 
     testWidgets('замість браузера показує QR-код', (tester) async {
       await pumpApp(tester, size: size, tv: true);
-      await tester.tap(find.byType(PosterTile).first);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Інші дії').first);
       await tester.pumpAndSettle();
@@ -231,6 +305,50 @@ void main() {
       expect(find.byType(QrImageView), findsOneWidget);
     });
   });
+}
+
+Future<ui.Image> _image(int width, int height) {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawPaint(Paint());
+  return recorder.endRecording().toImage(width, height);
+}
+
+/// Уже розкодоване зображення.
+class _Ready extends ImageProvider<_Ready> {
+  const _Ready(this.image);
+
+  final ui.Image image;
+
+  @override
+  Future<_Ready> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_Ready key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(
+        SynchronousFuture(ImageInfo(image: image.clone())),
+      );
+}
+
+class _WithArtwork extends DemoSource implements ArtworkSource {
+  @override
+  Future<Artwork> findArtwork(
+    Release release, {
+    required CancelSignal cancel,
+  }) async => (poster: null, wide: Uri.https('a.test', '/${release.id}.jpg'));
+}
+
+class _LongName extends DemoSource {
+  @override
+  Future<SourcePage> latest({required CancelSignal cancel}) async =>
+      SourcePage([
+        describeRelease(
+          id: '1',
+          source: DemoSource.sourceId,
+          title: 'Відтворювачі (2025) 1080p',
+          sourceUrl: Uri.https('a.test'),
+        ),
+      ]);
 }
 
 /// Новинки знають лише одну роздачу фільму, пошук — усі.

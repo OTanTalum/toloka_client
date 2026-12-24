@@ -243,6 +243,17 @@ void main() {
     await openTab(tester, 'Пошук');
     expect(find.byType(PosterTile), findsOneWidget);
     await openTab(tester, 'Головна');
-    expect(find.text('Новинки'), findsOneWidget);
+    expect(find.text('Нові фільми'), findsOneWidget);
+  });
+
+  testWidgets('фільтр типу вибирає серед уже знайденого', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    expect(find.text('Знайдено: 3'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pumpAndSettle();
+    expect(find.text('Нічого не знайдено'), findsOneWidget);
+    await search(tester, 'чорнобиль');
+    expect(find.text('Знайдено: 1'), findsOneWidget);
   });
 }

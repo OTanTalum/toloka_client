@@ -7,9 +7,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../search/models.dart';
 import '../search/search_service.dart';
 import '../search/title_group.dart';
+import '../sources/artwork_finder.dart';
 import '../sources/demo_source.dart';
 import '../sources/release_source.dart';
 import '../sources/site_client.dart';
+import '../sources/tmdb.dart';
 import '../sources/toloka_source.dart';
 import '../sources/utp_source.dart';
 import '../storage/credentials.dart';
@@ -18,6 +20,7 @@ import '../storage/database.dart';
 import '../storage/library_store.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
+import 'wide_image.dart';
 
 /// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
 const _demo = bool.fromEnvironment('DEMO');
@@ -71,26 +74,64 @@ final titleReleasesProvider = StreamProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// Адреса зображення релізу. Живе, доки картка на екрані.
-final previewProvider = FutureProvider.autoDispose.family<Uri?, Release>((
+/// Ключ каталогу TMDB, спільний для всієї збірки. Без нього зображення
+/// беруться лише зі сторінок роздач.
+const _tmdbKey = String.fromEnvironment('TMDB_API_KEY');
+
+final tmdbProvider = Provider<Tmdb?>(
+  (ref) => _tmdbKey.isEmpty ? null : Tmdb(ref.watch(dioProvider), _tmdbKey),
+);
+
+final artworkFinderProvider = Provider(
+  (ref) => ArtworkFinder(ref.watch(libraryStoreProvider), {
+    for (final s in ref.watch(sourcesProvider).whereType<ArtworkSource>())
+      s.id: s,
+  }, ref.watch(tmdbProvider)),
+);
+
+/// Під час пошуку групи створюються заново, тому порівнюються ключі.
+class ArtworkRequest {
+  const ArtworkRequest(this.group, {this.wide = false});
+
+  final TitleGroup group;
+  final bool wide;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ArtworkRequest &&
+      other.group.key == group.key &&
+      other.wide == wide;
+
+  @override
+  int get hashCode => Object.hash(group.key, wide);
+}
+
+/// Зображення фільму. Шукає, доки плитка на екрані; після збою пробує ще.
+final artworkProvider = FutureProvider.autoDispose
+    .family<Artwork, ArtworkRequest>(
+      (ref, request) async {
+        final cancel = CancelSignal();
+        ref.onDispose(cancel.cancel);
+        final found = await ref
+            .watch(artworkFinderProvider)
+            .find(request.group, wide: request.wide, cancel: cancel);
+        if (ref.mounted) ref.keepAlive();
+        return found;
+      },
+      // Довше за паузу черги, інакше повтор одразу отримає відмову.
+      retry: (count, _) => count < 3 ? Duration(seconds: 70 << count) : null,
+    );
+
+/// Широке зображення, уже завантажене й справді горизонтальне: скріншотом
+/// в описі може виявитися і вертикальна картинка.
+final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
   ref,
-  release,
+  group,
 ) async {
-  if (release.previewUrl != null) return release.previewUrl;
-  final source = ref
-      .watch(sourcesProvider)
-      .whereType<PreviewSource>()
-      .where((s) => s.id == release.source)
-      .firstOrNull;
-  if (source == null) return null;
-  final store = ref.watch(libraryStoreProvider);
-  final saved = await store.poster(release);
-  if (saved != null || !ref.mounted) return saved;
-  final cancel = CancelSignal();
-  ref.onDispose(cancel.cancel);
-  final found = await source.findPreview(release, cancel: cancel);
-  if (found != null) await store.savePoster(release, found);
-  return found;
+  final request = artworkProvider(ArtworkRequest(group, wide: true));
+  final url = (await ref.watch(request.future)).wide;
+  if (url == null || !ref.mounted) return null;
+  return await isWideImage(ref.watch(imageLoaderProvider)(url)) ? url : null;
 }, retry: (_, _) => null);
 
 /// Скріншоти першої з кількох роздач, у якій вони є.

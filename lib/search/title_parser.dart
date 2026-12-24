@@ -36,6 +36,26 @@ final _seasons = _rx(
   '(?:(?=e\\d)|$_after)',
 );
 
+final _seriesTitle = _word(
+  r'(?:міні|теле|мульт|аніме)?[- ]?серіал|(?:tv|mini)[- ]?series|серії|серій|'
+  r'(?:s\d{1,2})?e\d{1,3}|\d{1,3}\s*(?:з|із|из)\s*\d{1,3}',
+);
+final _seriesCategory = _rx(r'серіал|сериал|series|(?<!\p{L})tv(?!\p{L})');
+
+/// Серіал за словами або номерами серій у назві. null — ознак немає.
+TitleKind? parseKind(String title) =>
+    _seriesTitle.hasMatch(title.toLowerCase()) ? TitleKind.series : null;
+
+/// Те саме за назвою розділу сайту. Спільний розділ «Фільми та серіали»
+/// нічого не доводить.
+TitleKind? parseCategory(String name) {
+  final lower = name.toLowerCase();
+  return _seriesCategory.hasMatch(lower) &&
+          !_rx(r'(?<!\p{L})(?:фільм|movie)').hasMatch(lower)
+      ? TitleKind.series
+      : null;
+}
+
 int? parseYear(String title) {
   final match = _bracketYear.firstMatch(title) ?? _anyYear.firstMatch(title);
   return match == null ? null : int.parse(match[0]!);
@@ -126,6 +146,7 @@ Release describeRelease({
   Uri? previewUrl,
   Uri? torrentUrl,
   String? titleId,
+  TitleKind? kind,
 }) => Release(
   id: id,
   source: source,
@@ -141,4 +162,5 @@ Release describeRelease({
   previewUrl: previewUrl,
   torrentUrl: torrentUrl,
   titleId: titleId,
+  kind: kind ?? parseKind(title),
 );

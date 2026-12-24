@@ -45,11 +45,34 @@ class AccountsPage extends ConsumerWidget {
               ),
             for (final source in accounts)
               AccountCard(key: ValueKey(source.id), source: source),
+            if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
           ],
         ),
       ),
     );
   }
+}
+
+/// Без цього повідомлення TMDB не дозволяє користуватися каталогом.
+class _TmdbNotice extends StatelessWidget {
+  const _TmdbNotice();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text('Про застосунок', style: Theme.of(context).textTheme.titleLarge),
+        const Text(
+          'Частина зображень — з каталогу TMDB.\n'
+          'This product uses the TMDB API but is not endorsed or certified '
+          'by TMDB.',
+        ),
+      ],
+    ),
+  );
 }
 
 class AccountCard extends ConsumerStatefulWidget {
