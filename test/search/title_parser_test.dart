@@ -78,4 +78,9 @@ void main() {
       expect(parseKind(title), isNull, reason: title);
     }
   });
+
+  test('«1080р» з українською літерою — теж якість', () {
+    expect(parseQuality('Дюна (2021) WEB-DL 1080р'), Quality.fullHd1080);
+    expect(parseNames('Дюна 1080р Ukr'), ['Дюна']);
+  });
 }
