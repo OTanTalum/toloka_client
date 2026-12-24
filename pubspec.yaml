@@ -75,6 +75,7 @@ flutter:
 
   assets:
     - assets/fonts/OFL.txt
+    - assets/images/tmdb.png
   fonts:
     - family: Manrope
       fonts:

@@ -298,6 +298,78 @@ void main() {
     expect(find.byType(ReleaseRow), findsWidgets);
   });
 
+  for (final tv in [false, true]) {
+    testWidgets('довгий опис розгортається, ${tv ? 'пультом' : 'дотиком'}', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        size: tv ? const Size(960, 540) : const Size(400, 900),
+        tv: tv,
+        tmdb: fakeTmdb(overview: 'Подорож Пола Атріда. ' * 60),
+      );
+      Future<void> wait() async {
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      await wait();
+      if (tv) {
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.select);
+      } else {
+        await tester.ensureVisible(find.byType(PosterTile).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(PosterTile).first);
+        await tester.pumpAndSettle();
+      }
+      await wait();
+      expect(find.text('Фантастика, Пригоди'), findsOneWidget);
+      expect(find.text('Опис із TMDB'), findsOneWidget);
+      if (tv) {
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.select);
+      } else {
+        await tester.ensureVisible(find.text('Показати повністю'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Показати повністю'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Показати повністю'), findsNothing);
+      if (tv) {
+        // Кнопка з фокусом лишається на екрані.
+        expect(find.text('Згорнути').hitTestable(), findsOneWidget);
+        await press(LogicalKeyboardKey.select);
+        expect(find.text('Показати повністю').hitTestable(), findsOneWidget);
+      }
+    });
+  }
+
+  testWidgets('налаштування згадують TMDB і ведуть на його сайт', (
+    tester,
+  ) async {
+    final opened = <Uri>[];
+    await pumpApp(
+      tester,
+      tmdb: fakeTmdb(),
+      opener: (uri) async {
+        opened.add(uri);
+        return true;
+      },
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await openTab(tester, 'Налаштування');
+    expect(find.textContaining('not endorsed or certified'), findsOneWidget);
+    expect(find.bySemanticsLabel('TMDB'), findsOneWidget);
+    await tester.tap(find.text('themoviedb.org'));
+    expect(opened.single.host, 'www.themoviedb.org');
+  });
+
   testWidgets('без ключа TMDB блоку акторів немає', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byType(PosterTile).first);
@@ -453,7 +525,7 @@ class _LongName extends DemoSource {
       ]);
 }
 
-Tmdb fakeTmdb() {
+Tmdb fakeTmdb({String overview = 'Пол Атрід летить на Арракіс.'}) {
   Map<String, Object?> film(int id, String title, String original, int year) =>
       {
         'id': id,
@@ -474,12 +546,19 @@ Tmdb fakeTmdb() {
             film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
           ],
         },
-        '/3/movie/1/credits' || '/3/movie/3/credits' => {
-          'cast': [
-            {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},
-            for (var i = 0; i < 6; i++)
-              {'id': 10 + i, 'name': 'Актор $i', 'character': 'Y'},
+        '/3/movie/1' || '/3/movie/3' => {
+          'overview': overview,
+          'genres': [
+            {'id': 878, 'name': 'Фантастика'},
+            {'id': 12, 'name': 'Пригоди'},
           ],
+          'credits': {
+            'cast': [
+              {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},
+              for (var i = 0; i < 6; i++)
+                {'id': 10 + i, 'name': 'Актор $i', 'character': 'Y'},
+            ],
+          },
         },
         final path when path.startsWith('/3/person/') => {
           'cast': [dune, film(2, 'Вонка', 'Wonka', 2023)],

@@ -128,9 +128,69 @@ void main() {
       expect(pick(TitleKind.film), isNull);
     });
 
+    test('без українського опису береться англійський', () async {
+      Future<(TmdbDetails?, List<Seen>)> details({
+        required String ukrainian,
+        int englishStatus = 200,
+      }) async {
+        final (dio, seen) = fakeDio((request) {
+          if (request.uri.path.endsWith('multi')) {
+            return reply(results([film('Dune', '2021-09-15')]));
+          }
+          final english = request.uri.queryParameters['language'] == 'en-US';
+          return reply(
+            jsonEncode({
+              'overview': english ? 'A desert planet.' : ukrainian,
+              'genres': [
+                {'id': 878, 'name': english ? 'Sci-Fi' : 'Фантастика'},
+                {'id': 1, 'name': null},
+              ],
+              'credits': {
+                'cast': [
+                  {'id': 7, 'name': 'Zendaya'},
+                ],
+              },
+            }),
+            status: english ? englishStatus : 200,
+          );
+        });
+        final tmdb = Tmdb(dio, 'k', gap: Duration.zero);
+        final group = titled('Dune (2021) 1080p');
+        final cancel = CancelSignal();
+        final found = await tmdb.findDetails(group, cancel: cancel);
+        // Актори вже є у відповіді з описом.
+        final before = seen.length;
+        expect(await tmdb.findCast(group, cancel: cancel), hasLength(1));
+        expect(seen, hasLength(before));
+        return (found, seen);
+      }
+
+      final (translated, two) = await details(ukrainian: 'Пустельна планета.');
+      expect(translated!.genres, ['Фантастика']);
+      expect(translated.overview, 'Пустельна планета.');
+      expect(translated.translated, isTrue);
+      expect(two, hasLength(2));
+
+      final (fallback, three) = await details(ukrainian: ' ');
+      expect(fallback!.genres, ['Фантастика']);
+      expect(fallback.overview, 'A desert planet.');
+      expect(fallback.translated, isFalse);
+      expect(three, hasLength(3));
+
+      final (failed, _) = await details(ukrainian: '', englishStatus: 500);
+      expect(failed!.genres, ['Фантастика']);
+      expect(failed.overview, isNull);
+    });
+
     test('незрозуміла відповідь — помилка джерела', () {
       for (final body in ['<html>', '{}', '[]']) {
-        expect(() => parseTmdbSearch(body), throwsA(isA<SourceException>()));
+        for (final parse in [
+          parseTmdbSearch,
+          parseTmdbCast,
+          parseTmdbDetails,
+        ]) {
+          expect(() => parse(body), throwsA(isA<SourceException>()));
+        }
       }
     });
 
