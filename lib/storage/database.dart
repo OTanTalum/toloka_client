@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
 
@@ -81,7 +84,18 @@ class Preferences extends Table {
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'library'));
+    : super(
+        executor ??
+            driftDatabase(
+              name: 'library',
+              native: DriftNativeOptions(
+                // Типово на Windows це була б тека «Документи».
+                databaseDirectory: Platform.isAndroid
+                    ? null
+                    : getApplicationSupportDirectory,
+              ),
+            ),
+      );
 
   @override
   int get schemaVersion => 3;

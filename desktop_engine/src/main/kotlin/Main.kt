@@ -1,0 +1,80 @@
+package io.github.otantalum.toloka_client
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.PrintStream
+import java.util.Base64
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
+
+/**
+ * Рушій окремим процесом для комп'ютера. Кожен рядок stdin — запит
+ * `{"id", "method", "args"}`, кожен рядок stdout — відповідь
+ * `{"id", "result"}` або `{"id", "error", "message", "details"}`.
+ * Методи ті самі, що й у каналі `toloka_client/torrent` на Android.
+ *
+ * Кінець stdin означає, що застосунок закрито: завантажене переходить у кеш.
+ */
+fun main(args: Array<String>) {
+    val out = PrintStream(System.out, false, "UTF-8")
+    // У stdout лише відповіді.
+    System.setOut(System.err)
+    val root = File(args.single()).apply { mkdirs() }
+    // Попередній рушій ще може зберігати кеш після закриття застосунку.
+    val lock = FileOutputStream(File(root, "lock"))
+    lock.channel.lock()
+
+    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES)
+    val worker = Executors.newSingleThreadExecutor()
+    worker.execute { streamer.recover() }
+    val checkpoints = Executors.newSingleThreadScheduledExecutor()
+    // Процес можуть завершити примусово або вимкнути комп'ютер.
+    checkpoints.scheduleWithFixedDelay(
+        { worker.execute { runCatching { streamer.saveCheckpoint() } } }, 10, 10, TimeUnit.SECONDS,
+    )
+
+    System.`in`.bufferedReader(Charsets.UTF_8).forEachLine { line ->
+        worker.execute {
+            val request = JSONObject(line)
+            val response = JSONObject().put("id", request.getInt("id"))
+            try {
+                response.put("result", streamer.call(request.getString("method"), request.getJSONObject("args")))
+            } catch (e: Throwable) {
+                val known = e as? StreamException
+                response.put("error", known?.code ?: "failed")
+                    .put("message", e.toString())
+                    .put("details", JSONObject.wrap(known?.details))
+            }
+            out.print("$response\n")
+            out.flush()
+        }
+    }
+
+    checkpoints.shutdownNow()
+    worker.execute { streamer.close() }
+    worker.shutdown()
+    // Пошук метаданих за magnet може тривати довго, зберігати там нічого.
+    worker.awaitTermination(15, TimeUnit.SECONDS)
+    exitProcess(0)
+}
+
+private fun TorrentStreamer.call(method: String, args: JSONObject): Any = when (method) {
+    "open" -> JSONArray(
+        open(
+            args.optString("torrent").ifEmpty { null }?.let(Base64.getDecoder()::decode),
+            args.optString("magnet").ifEmpty { null },
+        ),
+    )
+    "stream" -> stream(args.getInt("index"), args.getJSONArray("subtitles").map { it as Int })
+    "subtitles" -> JSONArray(subtitles())
+    "subtitle" -> subtitle(args.getInt("index"))?.let(Base64.getEncoder()::encodeToString) ?: JSONObject.NULL
+    "stats" -> JSONObject(stats())
+    "close" -> { close(); JSONObject.NULL }
+    else -> error("Unknown method $method")
+}
+
+/** Система й інші програми теж потребують місця на диску. */
+private const val SPARE_BYTES = 2L * 1024 * 1024 * 1024

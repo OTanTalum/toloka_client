@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -12,7 +13,8 @@ import 'source_http.dart';
 class SiteClient {
   SiteClient(this._dio, this._session, this.base);
 
-  static const _userAgent = 'toloka_client/1.0 (Android)';
+  static final _userAgent =
+      'toloka_client/1.0 (${Platform.isWindows ? 'Windows' : 'Android'})';
 
   final Dio _dio;
   final CookieSession _session;

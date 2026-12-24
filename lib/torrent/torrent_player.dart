@@ -18,11 +18,25 @@ typedef TorrentStats = ({
   String? error,
 });
 
+/// Виклик рушія; відомі збої — [PlatformException] з кодом.
+typedef EngineCall = Future<Object?> Function(
+  String method, [
+  Map<String, Object?> arguments,
+]);
+
+Future<Object?> _androidEngine(
+  String method, [
+  Map<String, Object?> arguments = const {},
+]) =>
+    const MethodChannel('toloka_client/torrent')
+        .invokeMethod<Object?>(method, arguments);
+
 /// Нативний рушій libtorrent (TorrentStreamer.kt). Одночасно один торент.
 class TorrentPlayer {
-  const TorrentPlayer();
+  /// [call] — на Android канал до застосунку, на комп'ютері окремий процес.
+  const TorrentPlayer([this._call = _androidEngine]);
 
-  static const _channel = MethodChannel('toloka_client/torrent');
+  final EngineCall _call;
 
   /// Повертає відеофайли торента, а попередній закриває. Для magnet спершу шукає метадані в мережі.
   /// [title] видно у сповіщенні, коли завантаження триває у фоні.
@@ -38,10 +52,13 @@ class TorrentPlayer {
   /// Окремі файли текстових субтитрів відкритого торента.
   Future<List<TorrentFile>> subtitles() => _files('subtitles');
 
-  Future<List<TorrentFile>> _files(String method, [Object? arguments]) async {
-    final files = await _channel.invokeListMethod<Map>(method, arguments);
+  Future<List<TorrentFile>> _files(
+    String method, [
+    Map<String, Object?> arguments = const {},
+  ]) async {
+    final files = (await _call(method, arguments))! as List;
     return [
-      for (final f in files!)
+      for (final f in files.cast<Map>())
         (
           index: f['index'] as int,
           name: f['name'] as String,
@@ -56,22 +73,20 @@ class TorrentPlayer {
   /// Разом із ним качаються файли [subtitles].
   Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) async =>
       Uri.parse(
-        (await _channel.invokeMethod<String>('stream', {
-          'index': fileIndex,
-          'subtitles': subtitles,
-        }))!,
+        (await _call('stream', {'index': fileIndex, 'subtitles': subtitles}))!
+            as String,
       );
 
   /// Вміст файлу субтитрів, переданого в [stream]; null — ще качається.
-  Future<Uint8List?> subtitle(int fileIndex) =>
-      _channel.invokeMethod<Uint8List>('subtitle', {'index': fileIndex});
+  Future<Uint8List?> subtitle(int fileIndex) async =>
+      await _call('subtitle', {'index': fileIndex}) as Uint8List?;
 
   Future<TorrentStats> stats() async {
-    final s = (await _channel.invokeMapMethod<String, Object?>('stats'))!;
+    final s = (await _call('stats'))! as Map;
     return (
       downloadRate: s['downloadRate'] as int,
       peers: s['peers'] as int,
-      progress: s['progress'] as double,
+      progress: (s['progress'] as num).toDouble(),
       chunked: s['chunked'] as bool,
       ahead: s['ahead'] as int,
       error: s['error'] as String?,
@@ -79,5 +94,5 @@ class TorrentPlayer {
   }
 
   /// Зупиняє обмін і видаляє завантажене.
-  Future<void> close() => _channel.invokeMethod('close');
+  Future<void> close() => _call('close');
 }

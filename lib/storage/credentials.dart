@@ -7,7 +7,8 @@ abstract interface class TokenStore {
   Future<void> write(String? token);
 }
 
-/// Шифроване сховище; ключ шифрування зберігає Android Keystore.
+/// Шифроване сховище; ключ шифрування зберігає Android Keystore, а на Windows —
+/// обліковий запис користувача (DPAPI).
 class SecureTokenStore implements TokenStore {
   const SecureTokenStore(this._key);
 

@@ -79,11 +79,14 @@ final titleReleasesProvider = StreamProvider.autoDispose
 
 /// Ключ каталогу TMDB, спільний для всієї збірки. Без нього зображення
 /// беруться лише зі сторінок роздач.
-const _tmdbKey = String.fromEnvironment('TMDB_API_KEY');
-
-final tmdbProvider = Provider<Tmdb?>(
-  (ref) => _tmdbKey.isEmpty ? null : Tmdb(ref.watch(dioProvider), _tmdbKey),
+final tmdbKeyProvider = Provider(
+  (ref) => const String.fromEnvironment('TMDB_API_KEY'),
 );
+
+final tmdbProvider = Provider<Tmdb?>((ref) {
+  final key = ref.watch(tmdbKeyProvider);
+  return key.isEmpty ? null : Tmdb(ref.watch(dioProvider), key);
+});
 
 final artworkFinderProvider = Provider(
   (ref) => ArtworkFinder(ref.watch(libraryStoreProvider), {

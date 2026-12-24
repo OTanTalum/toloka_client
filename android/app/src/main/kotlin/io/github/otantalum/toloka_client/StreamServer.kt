@@ -8,6 +8,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 /** HTTP на 127.0.0.1 з підтримкою Range. Чекає, доки [store] докачає потрібне. */
@@ -19,14 +20,23 @@ class StreamServer(private val store: PieceStore) {
 
     /** Після перемотування важить лише нове з'єднання плеєра. */
     @Volatile private var latest: Socket? = null
+    private val clients = ConcurrentHashMap<Socket, Thread>()
 
     init {
         thread(isDaemon = true, name = "torrent-http") {
             while (true) {
                 val client = try { socket.accept() } catch (_: IOException) { break }
-                thread(isDaemon = true, name = "torrent-client") {
-                    try { client.use(::serve) } catch (_: IOException) { /* плеєр закрив з'єднання */ }
+                val worker = thread(start = false, isDaemon = true, name = "torrent-client") {
+                    try {
+                        client.use(::serve)
+                    } catch (_: IOException) {
+                        // Плеєр закрив з'єднання.
+                    } finally {
+                        clients.remove(client)
+                    }
                 }
+                clients[client] = worker
+                worker.start()
             }
         }
     }
@@ -34,6 +44,10 @@ class StreamServer(private val store: PieceStore) {
     fun close() {
         latest = null
         socket.close()
+        // Windows не перейменує й не видалить теку, поки з неї ще читають.
+        val open = HashMap(clients)
+        open.keys.forEach { runCatching { it.close() } }
+        open.values.forEach { it.join(CLOSE_MILLIS) }
     }
 
     private fun serve(client: Socket) {
@@ -113,6 +127,7 @@ class StreamServer(private val store: PieceStore) {
 
     private companion object {
         const val WAIT_MILLIS = 100L
+        const val CLOSE_MILLIS = 1000L
         val RANGE = Regex("bytes=(\\d*)-(\\d*)")
     }
 }
