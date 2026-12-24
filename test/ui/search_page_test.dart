@@ -214,10 +214,13 @@ void main() {
     await openTile(tester);
     await tester.tap(find.text('Дивитися'));
     await tester.pumpAndSettle();
-    final first = tester.getTopLeft(find.text('S01E01.mkv')).dy;
-    expect(first, lessThan(tester.getTopLeft(find.text('S01E02.mkv')).dy));
+    final first = tester.getTopLeft(find.text('Сезон 1, серія 1')).dy;
+    expect(
+      first,
+      lessThan(tester.getTopLeft(find.text('Сезон 1, серія 2')).dy),
+    );
 
-    await tester.tap(find.text('S01E01.mkv'));
+    await tester.tap(find.text('Сезон 1, серія 1'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('потрібно 65,5 ГБ, вільно 4,7 ГБ'),

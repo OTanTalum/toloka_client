@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/title_group.dart';
 import '../sources/release_source.dart';
 import 'device.dart';
+import 'motion.dart';
 import 'poster_image.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -33,17 +34,23 @@ class ScreenshotsBlock extends ConsumerWidget {
       itemWidth: width,
       itemHeight: width * 9 / 16,
       itemBuilder: (context, index) => images.isEmpty
-          ? const _Placeholder()
+          ? const Shimmer(
+              color: AppColors.surface,
+              highlight: AppColors.surfaceHigh,
+            )
           : FocusableTile(
               label: 'Скріншот ${index + 1} з ${images.length}',
               onTap: () => _open(context, images, index),
               builder: (_, focused) => TileFrame(
                 focused: focused,
-                child: RemoteImage(
-                  url: images[index].thumbnail,
-                  cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
-                      .round(),
-                  placeholder: const _Placeholder(),
+                child: ImageHero(
+                  tag: _heroTag(index),
+                  child: RemoteImage(
+                    url: images[index].thumbnail,
+                    cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                    placeholder: const _Placeholder(),
+                  ),
                 ),
               ),
             ),
@@ -52,12 +59,11 @@ class ScreenshotsBlock extends ConsumerWidget {
 
   void _open(BuildContext context, List<Screenshot> images, int index) =>
       Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => ScreenshotViewer(images: images, initial: index),
-        ),
+        fadeRoute(context, ScreenshotViewer(images: images, initial: index)),
       );
 }
+
+String _heroTag(int index) => 'screenshot/$index';
 
 class _Placeholder extends StatelessWidget {
   const _Placeholder();
@@ -153,13 +159,16 @@ class _ScreenshotViewerState extends State<ScreenshotViewer> {
               transformationController: index == _index ? _zoom : null,
               maxScale: 5,
               panEnabled: _zoomed,
-              child: RemoteImage(
-                url: image.full,
-                fit: BoxFit.contain,
-                // Мініатюра вже в кеші й заповнює паузу.
-                placeholder: RemoteImage(
-                  url: image.thumbnail,
+              child: ImageHero(
+                tag: _heroTag(index),
+                child: RemoteImage(
+                  url: image.full,
                   fit: BoxFit.contain,
+                  // Мініатюра вже в кеші й заповнює паузу.
+                  placeholder: RemoteImage(
+                    url: image.thumbnail,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
             );

@@ -19,7 +19,10 @@ class LibraryPage extends ConsumerWidget {
     final history = library.titles;
     final favorites = library.favoriteTitles;
     return Scaffold(
-      appBar: AppBar(title: const Text('Моє')),
+      appBar: AppBar(
+        titleSpacing: TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge,
+        title: const Text('Моє'),
+      ),
       body: favorites.isEmpty && history.isEmpty
           ? const _Empty()
           : CustomScrollView(

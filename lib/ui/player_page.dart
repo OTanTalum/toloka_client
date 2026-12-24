@@ -23,6 +23,7 @@ import 'next_episode.dart';
 import 'player_controls.dart';
 import 'providers.dart';
 import 'subtitle_state.dart';
+import 'theme.dart';
 import 'tv_player_controls.dart';
 
 /// Перегляд торента під час завантаження.
@@ -80,7 +81,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   StreamSubscription<bool>? _completed;
 
   List<TorrentVideo>? _choices;
-  TorrentStats? _stats;
+  late final _status = ValueNotifier(_statusText(null));
   String _message = 'Отримуємо торент…';
   bool _failed = false;
 
@@ -105,6 +106,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _completed?.cancel();
     _tracks?.cancel();
     _next.dispose();
+    _status.dispose();
     _subtitles?.dispose();
     _player?.dispose();
     _torrent.close();
@@ -154,7 +156,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _statsTimer?.cancel();
     _subtitleFiles = const [];
     _switching = true;
-    setState(() => _stats = null);
+    _status.value = _statusText(null);
     await _player!.stop();
     if (!mounted) return;
     await _torrent.open(_data, title: widget.group.name);
@@ -290,7 +292,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
     final stats = await _torrent.stats();
     if (!mounted) return;
-    setState(() => _stats = stats);
+    _status.value = _statusText(stats);
     if (stats.error != null) return _fail(_torrentError(stats.error!));
     await _addSubtitleFiles();
   }
@@ -371,7 +373,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final video = _video;
-    final stats = _stats;
     final subtitles = _subtitles;
     if (video != null && subtitles != null && ref.watch(isTvProvider)) {
       return Scaffold(
@@ -384,35 +385,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.group.name, overflow: TextOverflow.ellipsis),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: video == null || subtitles == null
-                  ? _waiting()
-                  : PlayerControls(
-                      video: video,
-                      subtitles: subtitles,
-                      next: _next,
-                      title: widget.group.name,
-                    ),
+    return PlayerFrame(
+      title: widget.group.name,
+      status: video == null ? null : _status,
+      child: video == null || subtitles == null
+          ? _waiting()
+          : PlayerControls(
+              video: video,
+              subtitles: subtitles,
+              next: _next,
+              title: widget.group.name,
+              status: _status,
             ),
-            if (video != null)
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(_statsText(stats)),
-              ),
-          ],
-        ),
-      ),
     );
   }
 
-  String _statsText(TorrentStats? stats) {
+  String _statusText(TorrentStats? stats) {
     if (stats == null) return 'Шукаємо учасників роздачі…';
     // Округлення вниз, щоб 100% означало справді повний файл.
     final percent = stats.chunked
@@ -427,14 +415,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Widget _waiting() {
     final choices = _choices;
     if (choices != null) {
+      final tv = ref.watch(isTvProvider);
+      // Плитка має власний відступ 16.
+      final edge = TileMetrics.of(context, tv: tv).edge - 16;
       return ListView(
+        padding: EdgeInsets.fromLTRB(edge, 0, edge, 16),
         children: [
           for (final file in choices)
             ListTile(
               autofocus: file == choices.first,
+              focusColor: AppColors.surfaceHigh,
+              shape: const RoundedRectangleBorder(borderRadius: tileRadius),
               leading: const Icon(Icons.play_circle_outline),
-              title: Text(file.name),
-              subtitle: Text(formatSize(file.size)),
+              title: Text(episodeLabel(file.name)),
+              subtitle: Text(
+                [
+                  formatSize(file.size),
+                  if (episodeLabel(file.name) != file.name) file.name,
+                ].join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               onTap: () => _play(file),
             ),
         ],

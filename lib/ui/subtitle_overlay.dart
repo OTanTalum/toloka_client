@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../storage/subtitle_settings.dart';
 import '../torrent/subtitle_tracks.dart';
+import 'motion.dart';
 import 'subtitle_state.dart';
 
 /// Вбудований показ субтитрів не вміє змінювати вигляд під час перегляду,
@@ -83,7 +84,7 @@ class SubtitleFrame extends StatelessWidget {
           if (line.trim().isNotEmpty) line.trim(),
       ];
       return AnimatedPadding(
-        duration: const Duration(milliseconds: 150),
+        duration: motion(context, 150),
         padding: EdgeInsets.only(
           left: 16,
           right: 16,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'home_page.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 /// Бічне меню телевізора. Розкривається, коли на нього переходить фокус.
@@ -54,9 +55,8 @@ class _TvShellState extends State<TvShell> {
             skipTraversal: true,
             onFocusChange: (value) => setState(() => _open = value),
             child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
+              duration: motion(context, 180),
+              curve: Curves.easeOutCubic,
               width: _open ? _expanded : _collapsed,
               color: _open ? AppColors.surface : AppColors.background,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),

@@ -104,41 +104,47 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
         ),
         const SizedBox(height: 12),
-        KindChips(selected: state.kind, onSelected: notifier.setKind),
-        const SizedBox(height: 4),
+        // На широкому екрані фільтри стоять поруч із перемикачем.
         Wrap(
-          spacing: 8,
+          spacing: 24,
           runSpacing: 4,
           children: [
-            ActionChip(
-              focusNode: _filtersFocus,
-              avatar: const Icon(Icons.tune, size: 18),
-              label: const Text('Фільтри'),
-              onPressed: () {
-                // Інакше після закриття панелі фокус отримує поле вводу
-                // й з'являється клавіатура.
-                _filtersFocus.requestFocus();
-                showFilters(context);
-              },
+            KindChips(selected: state.kind, onSelected: notifier.setKind),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                ActionChip(
+                  focusNode: _filtersFocus,
+                  avatar: const Icon(Icons.tune, size: 18),
+                  label: const Text('Фільтри'),
+                  onPressed: () {
+                    // Інакше після закриття панелі фокус отримує поле вводу
+                    // й з'являється клавіатура.
+                    _filtersFocus.requestFocus();
+                    showFilters(context);
+                  },
+                ),
+                for (final quality in state.filters.qualities)
+                  _active(quality.label, () => notifier.toggleQuality(quality)),
+                if (state.filters.ukrainianAudio)
+                  _active(
+                    'Українська',
+                    () => notifier.setUkrainianAudio(value: false),
+                  ),
+                if (state.filters.year case final year?)
+                  _active('Рік: $year', () => notifier.setYear(null)),
+                if (state.filters.season case final season?)
+                  _active('Сезон $season', () => notifier.setSeason(null)),
+                if (state.filters.addedFrom case final date?)
+                  _active(
+                    'Від ${formatDate(date)}',
+                    () => notifier.setAddedFrom(null),
+                  ),
+                for (final id in state.filters.sources)
+                  _active(names[id] ?? id, () => notifier.toggleSource(id)),
+              ],
             ),
-            for (final quality in state.filters.qualities)
-              _active(quality.label, () => notifier.toggleQuality(quality)),
-            if (state.filters.ukrainianAudio)
-              _active(
-                'Українська',
-                () => notifier.setUkrainianAudio(value: false),
-              ),
-            if (state.filters.year case final year?)
-              _active('Рік: $year', () => notifier.setYear(null)),
-            if (state.filters.season case final season?)
-              _active('Сезон $season', () => notifier.setSeason(null)),
-            if (state.filters.addedFrom case final date?)
-              _active(
-                'Від ${formatDate(date)}',
-                () => notifier.setAddedFrom(null),
-              ),
-            for (final id in state.filters.sources)
-              _active(names[id] ?? id, () => notifier.toggleSource(id)),
           ],
         ),
       ],

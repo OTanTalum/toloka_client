@@ -1,18 +1,24 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
 import '../sources/release_source.dart';
+import 'device.dart';
 import 'formatting.dart';
 import 'home_state.dart';
 import 'providers.dart';
 import 'release_actions.dart';
 import 'search_state.dart';
 import 'subtitle_panel.dart';
+import 'theme.dart';
 
 /// Налаштування: вхід у всі джерела, яким потрібен акаунт.
 class AccountsPage extends ConsumerWidget {
   const AccountsPage({super.key});
+
+  static const _maxWidth = 840.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,11 +26,19 @@ class AccountsPage extends ConsumerWidget {
         .watch(sourcesProvider)
         .whereType<AccountSource>()
         .toList();
+    final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
+    final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
-      appBar: AppBar(title: const Text('Налаштування')),
+      appBar: AppBar(titleSpacing: edge, title: const Text('Налаштування')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(12),
+          // Поля вводу на весь широкий екран незручні.
+          padding: EdgeInsets.fromLTRB(
+            edge - 4,
+            12,
+            max(edge - 4, width - _maxWidth),
+            12,
+          ),
           children: [
             Padding(
               padding: const EdgeInsets.all(4),

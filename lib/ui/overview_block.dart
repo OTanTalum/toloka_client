@@ -76,15 +76,25 @@ class _OverviewBlockState extends ConsumerState<OverviewBlock> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final long = _isLong(context, overview, style, constraints);
+            final text = Text(
+              overview,
+              style: style,
+              maxLines: _expanded ? null : _collapsedLines,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+            );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  overview,
-                  style: style,
-                  maxLines: _expanded ? null : _collapsedLines,
-                  overflow: _expanded ? null : TextOverflow.ellipsis,
-                ),
+                // На телевізорі прокручування чекає на остаточний розмір.
+                if (tv || MediaQuery.disableAnimationsOf(context))
+                  text
+                else
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topLeft,
+                    child: text,
+                  ),
                 // Рамка фокуса не має торкатися тексту.
                 if (long && tv) const SizedBox(height: 6),
                 if (long)

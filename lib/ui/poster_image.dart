@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/title_group.dart';
+import 'motion.dart';
 import 'providers.dart';
 import 'theme.dart';
 import 'wide_image.dart';
@@ -42,7 +43,9 @@ class RemoteImage extends ConsumerWidget {
     height: double.infinity,
     gaplessPlayback: true,
     excludeFromSemantics: true,
-    frameBuilder: (_, child, frame, _) => frame == null ? placeholder : child,
+    // Зображення з пам'яті видно одразу, решта проявляється.
+    frameBuilder: (_, child, frame, _) =>
+        CrossFade(child: frame == null ? placeholder : child),
     errorBuilder: (_, _, _) => placeholder,
   );
 }

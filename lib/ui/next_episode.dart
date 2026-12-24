@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../torrent/episodes.dart';
 import '../torrent/torrent_player.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 enum NextEpisodeStatus { hidden, offered, loading }
@@ -121,45 +122,52 @@ class NextEpisodeOverlay extends StatelessWidget {
           alignment: Alignment.bottomRight,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: Material(
-              color: AppColors.surface,
-              borderRadius: tileRadius,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      next.asking
-                          ? 'Ще дивитеся?'
-                          : 'Наступна серія через ${next.seconds} с',
-                      style: const TextStyle(color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      next.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
+            child: Cascade(
+              builder: (_, item) => item(
+                0,
+                Material(
+                  color: AppColors.surface,
+                  borderRadius: tileRadius,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FilledButton.icon(
-                          focusNode: playFocus,
-                          onPressed: next.playNow,
-                          icon: const Icon(Icons.skip_next),
-                          label: const Text('Увімкнути'),
+                        Text(
+                          next.asking
+                              ? 'Ще дивитеся?'
+                              : 'Наступна серія через ${next.seconds} с',
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                        TextButton(
-                          onPressed: next.decline,
-                          child: const Text('Не вмикати'),
+                        const SizedBox(height: 4),
+                        Text(
+                          next.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              focusNode: playFocus,
+                              onPressed: next.playNow,
+                              icon: const Icon(Icons.skip_next),
+                              label: const Text('Увімкнути'),
+                            ),
+                            TextButton(
+                              onPressed: next.decline,
+                              child: const Text('Не вмикати'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

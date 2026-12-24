@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -12,6 +13,7 @@ import '../torrent/subtitle_tracks.dart';
 import 'next_episode.dart';
 import 'subtitle_overlay.dart';
 import 'subtitle_panel.dart';
+import 'theme.dart';
 
 /// Готові елементи керування media_kit із жестами: подвійний дотик і
 /// горизонтальний рух перемотують, вертикальний змінює яскравість (ліворуч)
@@ -23,12 +25,14 @@ class PlayerControls extends StatefulWidget {
     required this.subtitles,
     required this.next,
     required this.title,
+    required this.status,
   });
 
   final VideoController video;
   final PlayerSubtitles subtitles;
   final NextEpisode next;
   final String title;
+  final ValueListenable<String> status;
 
   @override
   State<PlayerControls> createState() => _PlayerControlsState();
@@ -40,6 +44,10 @@ class _PlayerControlsState extends State<PlayerControls> {
   double? _volume;
   double? _brightness;
   bool _ready = false;
+
+  /// Скільки панелей керування видно: під час переходу на весь екран — дві.
+  /// Без dispose: панель повідомляє про зникнення вже після цього віджета.
+  final _controlsShown = ValueNotifier(0);
 
   Player get _player => widget.video.player;
 
@@ -82,69 +90,68 @@ class _PlayerControlsState extends State<PlayerControls> {
     );
   }
 
-  MaterialVideoControlsThemeData _theme({required bool fullscreen}) =>
-      MaterialVideoControlsThemeData(
-        seekOnDoubleTap: true,
-        seekGesture: true,
-        // Пів секунди на піксель незалежно від тривалості фільму.
-        horizontalGestureSensitivity: max(
-          1,
-          _player.state.duration.inSeconds * 2,
-        ),
-        speedUpOnLongPress: true,
-        verticalGestureSensitivity: 250,
-        volumeGesture: _volume != null,
-        brightnessGesture: _brightness != null,
-        initialVolume: _volume,
-        initialBrightness: _brightness,
-        onVolumeChanged: (value) {
-          _volume = value;
-          VolumeController.instance.setVolume(value);
-        },
-        onBrightnessChanged: (value) {
-          _brightness = value;
-          ScreenBrightness.instance.setApplicationScreenBrightness(value);
-        },
-        seekBarMargin: fullscreen
-            ? const EdgeInsets.fromLTRB(16, 0, 16, 56)
-            : EdgeInsets.zero,
-        bottomButtonBarMargin: fullscreen
-            ? const EdgeInsets.fromLTRB(16, 0, 8, 8)
-            : const EdgeInsets.only(left: 16, right: 8),
-        topButtonBar: [
-          if (fullscreen)
-            Expanded(
-              child: Text(
-                widget.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-              ),
-            )
-          else
-            const Spacer(),
-          SpeedMenu(player: _player),
-          AudioMenu(player: _player),
-          SubtitlesButton(subtitles: widget.subtitles),
-        ],
-        primaryButtonBar: [
-          const Spacer(flex: 2),
-          MaterialCustomButton(
-            onPressed: () => _seekBy(-_step),
-            icon: const Icon(Icons.replay_10),
-            iconSize: 36,
-          ),
-          const Spacer(),
-          const MaterialPlayOrPauseButton(iconSize: 48),
-          const Spacer(),
-          MaterialCustomButton(
-            onPressed: () => _seekBy(_step),
-            icon: const Icon(Icons.forward_10),
-            iconSize: 36,
-          ),
-          const Spacer(flex: 2),
-        ],
-      );
+  MaterialVideoControlsThemeData _theme({
+    required bool fullscreen,
+    required bool compact,
+  }) => MaterialVideoControlsThemeData(
+    seekOnDoubleTap: true,
+    seekGesture: true,
+    // Пів секунди на піксель незалежно від тривалості фільму.
+    horizontalGestureSensitivity: max(1, _player.state.duration.inSeconds * 2),
+    speedUpOnLongPress: true,
+    verticalGestureSensitivity: 250,
+    volumeGesture: _volume != null,
+    brightnessGesture: _brightness != null,
+    initialVolume: _volume,
+    initialBrightness: _brightness,
+    onVolumeChanged: (value) {
+      _volume = value;
+      VolumeController.instance.setVolume(value);
+    },
+    onBrightnessChanged: (value) {
+      _brightness = value;
+      ScreenBrightness.instance.setApplicationScreenBrightness(value);
+    },
+    seekBarPositionColor: AppColors.accent,
+    seekBarThumbColor: AppColors.accent,
+    // Повзунок біля самого краю екрана заважав би системним жестам.
+    seekBarMargin: fullscreen || compact
+        ? const EdgeInsets.fromLTRB(16, 0, 16, 56)
+        : EdgeInsets.zero,
+    bottomButtonBarMargin: fullscreen || compact
+        ? const EdgeInsets.fromLTRB(16, 0, 8, 8)
+        : const EdgeInsets.only(left: 16, right: 8),
+    topButtonBar: [
+      _Shown(_controlsShown),
+      if (compact) const BackButton(color: Colors.white),
+      if (fullscreen || compact)
+        Expanded(
+          child: _Heading(title: widget.title, status: widget.status),
+        )
+      else
+        const Spacer(),
+      SpeedMenu(player: _player),
+      AudioMenu(player: _player),
+      SubtitlesButton(subtitles: widget.subtitles),
+    ],
+    primaryButtonBar: [
+      const Spacer(flex: 2),
+      MaterialCustomButton(
+        onPressed: () => _seekBy(-_step),
+        icon: const Icon(Icons.replay_10),
+        iconSize: 36,
+      ),
+      const Spacer(),
+      const MaterialPlayOrPauseButton(iconSize: 48),
+      const Spacer(),
+      MaterialCustomButton(
+        onPressed: () => _seekBy(_step),
+        icon: const Icon(Icons.forward_10),
+        iconSize: 36,
+      ),
+      const Spacer(flex: 2),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -154,18 +161,157 @@ class _PlayerControlsState extends State<PlayerControls> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
+    final compact = PlayerFrame.isCompact(context);
     return MaterialVideoControlsTheme(
-      normal: _theme(fullscreen: false),
-      fullscreen: _theme(fullscreen: true),
+      normal: _theme(fullscreen: false, compact: compact),
+      fullscreen: _theme(fullscreen: true, compact: false),
       child: Video(
         controller: widget.video,
         subtitleViewConfiguration: hiddenSubtitleView,
-        controls: (state) => Stack(
-          fit: StackFit.expand,
+        controls: (state) {
+          // Кнопки під повзунком стоять лише там, де відео до самого низу.
+          final bottom = state.isFullscreen() || compact ? 104.0 : 64.0;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ValueListenableBuilder(
+                valueListenable: _controlsShown,
+                builder: (_, shown, _) => SubtitleOverlay(
+                  player: _player,
+                  subtitles: widget.subtitles,
+                  lift: shown > 0 ? bottom : 0,
+                ),
+              ),
+              // Після повороту керування саме не помітило б нового вигляду.
+              KeyedSubtree(
+                key: ValueKey(compact),
+                child: MaterialVideoControls(state),
+              ),
+              NextEpisodeOverlay(
+                next: widget.next,
+                margin: EdgeInsets.fromLTRB(16, 16, 16, bottom),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// media_kit не повідомляє, чи видно керування, але прибирає його з дерева.
+class _Shown extends StatefulWidget {
+  const _Shown(this.shown);
+
+  final ValueNotifier<int> shown;
+
+  @override
+  State<_Shown> createState() => _ShownState();
+}
+
+class _ShownState extends State<_Shown> {
+  @override
+  void initState() {
+    super.initState();
+    _add(1);
+  }
+
+  @override
+  void dispose() {
+    _add(-1);
+    super.dispose();
+  }
+
+  void _add(int step) {
+    final shown = widget.shown;
+    // Під час побудови дерева повідомляти інші віджети не можна.
+    WidgetsBinding.instance.addPostFrameCallback((_) => shown.value += step);
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// Назва й стан завантаження одним блоком над відео.
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, required this.status});
+
+  final String title;
+  final ValueListenable<String> status;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    // Висота панелі плеєра стала.
+    maxScaleFactor: 1.2,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+        ),
+        ValueListenableBuilder(
+          valueListenable: status,
+          builder: (_, text, _) => Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Сторінка навколо відео: назва зверху, стан завантаження знизу.
+/// На телефоні боком відео займає весь екран, а назва й стан з'являються
+/// разом із керуванням.
+class PlayerFrame extends StatelessWidget {
+  const PlayerFrame({
+    super.key,
+    required this.title,
+    required this.status,
+    required this.child,
+  });
+
+  final String title;
+
+  /// null — відео ще не видно.
+  final ValueListenable<String>? status;
+  final Widget child;
+
+  static bool isCompact(BuildContext context) =>
+      MediaQuery.sizeOf(context).height < TileMetrics.lowHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = this.status;
+    final compact = status != null && isCompact(context);
+    return Scaffold(
+      backgroundColor: compact ? Colors.black : null,
+      appBar: compact
+          ? null
+          : AppBar(title: Text(title, overflow: TextOverflow.ellipsis)),
+      body: SafeArea(
+        child: Column(
           children: [
-            SubtitleOverlay(player: _player, subtitles: widget.subtitles),
-            MaterialVideoControls(state),
-            NextEpisodeOverlay(next: widget.next),
+            Expanded(child: child),
+            if (status != null && !compact)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: ValueListenableBuilder(
+                  valueListenable: status,
+                  builder: (_, text, _) =>
+                      Text(text, textAlign: TextAlign.center),
+                ),
+              ),
           ],
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/title_group.dart';
 import '../sources/tmdb.dart';
 import 'device.dart';
+import 'motion.dart';
 import 'person_page.dart';
 import 'poster_image.dart';
 import 'providers.dart';
@@ -27,15 +28,20 @@ class CastBlock extends ConsumerWidget {
       itemCount: cast.length,
       itemWidth: width,
       itemHeight: PosterTile.height(context, width, tv: tv),
-      itemBuilder: (_, index) => _ActorTile(actor: cast[index]),
+      itemBuilder: (_, index) => _ActorTile(
+        actor: cast[index],
+        // Той самий актор може мати дві ролі.
+        heroTag: 'actor/$index/${cast[index].id}',
+      ),
     );
   }
 }
 
 class _ActorTile extends ConsumerWidget {
-  const _ActorTile({required this.actor});
+  const _ActorTile({required this.actor, required this.heroTag});
 
   final TmdbActor actor;
+  final Object heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,9 +49,9 @@ class _ActorTile extends ConsumerWidget {
     final character = actor.character;
     return FocusableTile(
       label: [actor.name, if (character != null) 'роль: $character'].join(', '),
-      onTap: () => Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => PersonPage(actor: actor))),
+      onTap: () => Navigator.of(context).push<void>(
+        fadeRoute(context, PersonPage(actor: actor, heroTag: heroTag)),
+      ),
       builder: (_, focused) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -53,7 +59,10 @@ class _ActorTile extends ConsumerWidget {
             aspectRatio: 2 / 3,
             child: TileFrame(
               focused: focused,
-              child: PersonPhoto(url: actor.photo),
+              child: ImageHero(
+                tag: heroTag,
+                child: PersonPhoto(url: actor.photo),
+              ),
             ),
           ),
           const SizedBox(height: 8),
