@@ -77,12 +77,91 @@ class AccountsPage extends ConsumerWidget {
                 onTap: () => showSubtitlePanel(context),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+              child: Text(
+                'Місце на пристрої',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            const _ClearCacheCard(),
             if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
           ],
         ),
       ),
     );
   }
+}
+
+class _ClearCacheCard extends ConsumerStatefulWidget {
+  const _ClearCacheCard();
+
+  @override
+  ConsumerState<_ClearCacheCard> createState() => _ClearCacheCardState();
+}
+
+class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
+  bool _busy = false;
+
+  Future<void> _clear() async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Очистити кеш?'),
+        content: const Text(
+          'Останнє відео й зображення доведеться завантажити знову. '
+          'Акаунти, обране, історія та налаштування залишаться.',
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Скасувати'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Очистити'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    var cleared = true;
+    // Збій однієї частини не має лишати на диску решту.
+    for (final clear in [
+      ref.read(torrentPlayerProvider).clearCache,
+      ref.read(imageCacheCleanerProvider),
+      ref.read(libraryStoreProvider).clearCache,
+    ]) {
+      try {
+        await clear();
+      } catch (e) {
+        debugPrint('Cache: $e');
+        cleared = false;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(cleared ? 'Кеш очищено' : 'Не вдалося очистити весь кеш'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      leading: const Icon(Icons.delete_outline),
+      title: const Text('Очистити кеш'),
+      subtitle: Text(_busy ? 'Очищуємо…' : 'Останнє відео та зображення'),
+      // Вимкнений рядок загубив би фокус пульта.
+      onTap: _clear,
+    ),
+  );
 }
 
 /// Без логотипа й цього повідомлення TMDB не дозволяє користуватися

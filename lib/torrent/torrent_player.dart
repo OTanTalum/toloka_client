@@ -95,4 +95,7 @@ class TorrentPlayer {
 
   /// Зупиняє обмін і видаляє завантажене.
   Future<void> close() => _call('close');
+
+  /// Видаляє останнє відео, яке лишається на диску після перегляду.
+  Future<void> clearCache() => _call('clearCache');
 }

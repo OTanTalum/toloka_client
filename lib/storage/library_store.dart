@@ -211,6 +211,12 @@ class LibraryStore {
   static String _availabilityId(TmdbTitle title) =>
       '$_availabilityPrefix${title.kind.name}:${title.id}';
 
+  /// Новинки, наявність роздач і адреси зображень: усе це можна отримати знову.
+  Future<void> clearCache() => _db.transaction(() async {
+    await _db.delete(_db.cachedLists).go();
+    await _db.delete(_db.artworks).go();
+  });
+
   /// null — ще не шукали або час пошукати знову.
   Future<Artwork?> artwork(TitleGroup group, {required bool tmdb}) async {
     final rows =
