@@ -164,6 +164,12 @@ class TorrentStreamer(
         directory.deleteRecursively()
     }
 
+    /** Видаляє останнє відео. Відкрите закриває, бо інакше воно потрапило б у кеш згодом. */
+    fun clearCache() {
+        close()
+        cache.clear()
+    }
+
     private companion object {
         const val METADATA_TIMEOUT_SECONDS = 45
         val VIDEO_EXTENSIONS =

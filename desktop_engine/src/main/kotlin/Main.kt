@@ -75,6 +75,7 @@ private fun TorrentStreamer.call(method: String, args: JSONObject): Any = when (
     "subtitle" -> subtitle(args.getInt("index"))?.let(Base64.getEncoder()::encodeToString) ?: JSONObject.NULL
     "stats" -> JSONObject(stats())
     "close" -> { close(); JSONObject.NULL }
+    "clearCache" -> { clearCache(); JSONObject.NULL }
     else -> error("Unknown method $method")
 }
 

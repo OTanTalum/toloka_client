@@ -3,6 +3,7 @@ package io.github.otantalum.toloka_client
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.BitSet
 
 /**
@@ -35,6 +36,11 @@ class VideoCache(private val directory: File) {
         pieces.writeBytes(have.toByteArray())
         // Ключ останнім: без нього неповний запис не використається.
         key.writeText(newKey)
+    }
+
+    fun clear() {
+        // На Windows файл, зайнятий іншою програмою, не видаляється.
+        if (!directory.deleteRecursively()) throw IOException("Cannot delete $directory")
     }
 
     /** Записує у [file], що з [source] уже перевірено; самі дані лишаються на місці. */

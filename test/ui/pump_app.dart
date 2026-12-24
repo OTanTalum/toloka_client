@@ -117,6 +117,8 @@ class FakePlayer implements TorrentPlayer {
   Future<TorrentStats> stats() => throw UnimplementedError();
   @override
   Future<void> close() async {}
+  @override
+  Future<void> clearCache() async {}
 }
 
 AppDatabase memoryDatabase() {
@@ -137,6 +139,8 @@ Future<void> pumpApp(
   AppDatabase? database,
   Tmdb? tmdb,
   ImageProvider Function(Uri url)? images,
+  TorrentPlayer player = const FakePlayer(),
+  Future<void> Function()? clearImages,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -155,7 +159,8 @@ Future<void> pumpApp(
         isTvProvider.overrideWithValue(tv),
         isDesktopProvider.overrideWithValue(desktop),
         meteredProvider.overrideWithValue(AsyncData(metered)),
-        torrentPlayerProvider.overrideWithValue(const FakePlayer()),
+        torrentPlayerProvider.overrideWithValue(player),
+        imageCacheCleanerProvider.overrideWithValue(clearImages ?? () async {}),
         imageLoaderProvider.overrideWithValue(images ?? (_) => testImage),
         if (opener != null) linkOpenerProvider.overrideWithValue(opener),
       ],

@@ -230,6 +230,11 @@ final imageLoaderProvider = Provider<ImageProvider Function(Uri url)>(
       (url) => CachedNetworkImageProvider('$url'),
 );
 
+/// Видаляє з диска зображення, збережені [imageLoaderProvider].
+final imageCacheCleanerProvider = Provider<Future<void> Function()>(
+  (ref) => CachedNetworkImageProvider.defaultCacheManager.emptyCache,
+);
+
 typedef TorrentLoader = Future<TorrentData> Function(Release release);
 
 final torrentLoaderProvider = Provider<TorrentLoader>((ref) {

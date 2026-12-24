@@ -71,6 +71,7 @@ class MainActivity : FlutterActivity() {
                             "subtitle" -> streamer.subtitle(call.argument<Int>("index")!!)
                             "stats" -> streamer.stats()
                             "close" -> { streamer.close(); null }
+                            "clearCache" -> { streamer.clearCache(); null }
                             else -> error("Unknown method ${call.method}")
                         }
                     }
