@@ -148,7 +148,9 @@ class TileMetrics {
 
   static const tabletWidth = 600.0;
   static const _smallTablet = 720.0;
-  static const _lowHeight = 480.0;
+
+  /// Нижчий екран — телефон боком.
+  static const lowHeight = 480.0;
   static const gap = 12.0;
 
   final double poster;
@@ -169,7 +171,7 @@ class TileMetrics {
     }
     final size = MediaQuery.sizeOf(context);
     // Телефон боком: на екрані має вміститися цілий ряд плиток.
-    if (size.width >= tabletWidth && size.height < _lowHeight) {
+    if (size.width >= tabletWidth && size.height < lowHeight) {
       return const TileMetrics._(
         poster: 132,
         wide: 260,
