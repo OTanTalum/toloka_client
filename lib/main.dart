@@ -45,13 +45,18 @@ Future<void> main() async {
 
 final tmdbKeyFile = File('${applicationDirectory.path}/tmdb.key');
 
-class ReleaseSearchApp extends ConsumerWidget {
+class ReleaseSearchApp extends ConsumerStatefulWidget {
   const ReleaseSearchApp({super.key});
 
-  static final _navigator = GlobalKey<NavigatorState>();
+  @override
+  ConsumerState<ReleaseSearchApp> createState() => _ReleaseSearchAppState();
+}
+
+class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
+  final _navigator = GlobalKey<NavigatorState>();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
+  Widget build(BuildContext context) => MaterialApp(
     title: 'Пошук релізів',
     debugShowCheckedModeBanner: false,
     locale: const Locale('uk'),
