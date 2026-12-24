@@ -365,6 +365,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await openTab(tester, 'Налаштування');
     expect(find.textContaining('not endorsed or certified'), findsOneWidget);
+    expect(find.bySemanticsLabel('TMDB'), findsOneWidget);
     await tester.tap(find.text('themoviedb.org'));
     expect(opened.single.host, 'www.themoviedb.org');
   });

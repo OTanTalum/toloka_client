@@ -71,7 +71,8 @@ class AccountsPage extends ConsumerWidget {
   }
 }
 
-/// Без цього повідомлення TMDB не дозволяє користуватися каталогом.
+/// Без логотипа й цього повідомлення TMDB не дозволяє користуватися
+/// каталогом. Кольори та пропорції логотипа змінювати не можна.
 class _TmdbNotice extends ConsumerWidget {
   const _TmdbNotice();
 
@@ -83,6 +84,14 @@ class _TmdbNotice extends ConsumerWidget {
       spacing: 8,
       children: [
         Text('Про застосунок', style: Theme.of(context).textTheme.titleLarge),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 4),
+          child: Image(
+            image: AssetImage('assets/images/tmdb.png'),
+            width: 140,
+            semanticLabel: 'TMDB',
+          ),
+        ),
         const Text(
           'Описи, жанри, дані про акторів і частина зображень — '
           'з каталогу TMDB.\n'
