@@ -1,0 +1,80 @@
+name: Release
+
+# Нова версія в pubspec.yaml після злиття в main стає релізом, з якого
+# застосунок оновлюється сам. Назви файлів має знати lib/update/updater.dart.
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the version
+        id: version
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Release v$version already exists"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Android ставить оновлення лише з тим самим підписом, що й у
+      # встановленого застосунку. Інший ключ зламав би оновлення всім.
+      - name: Restore the signing key
+        if: steps.version.outputs.new
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::Add the ANDROID_KEYSTORE secret, see README.md"
+            exit 1
+          fi
+          mkdir -p ~/.android
+          base64 -d <<< "$KEYSTORE" > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android |
+            grep -q "36:A6:EA:B1:74:84:55:4C:18:1E:C4:2E:64:37:74:EE:D9:F3:1E:4F:D1:B9:03:13:9E:7F:A0:48:F6:B2:97:0E"
+      - uses: actions/setup-java@v5
+        if: steps.version.outputs.new
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build APKs
+        if: steps.version.outputs.new
+        run: |
+          git clone --depth 1 -b 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          "$RUNNER_TEMP/flutter/bin/flutter" build apk --release --split-per-abi \
+            --target-platform android-arm,android-arm64
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.new
+        with:
+          name: toloka-windows-x64
+          path: build/app-windows
+      - name: Build the installer
+        if: steps.version.outputs.new
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          mkdir dist
+          makensis -DAPP="$PWD/build/app-windows" -DOUT="$PWD/dist/toloka-setup.exe" windows/installer.nsi
+      - name: Publish
+        if: steps.version.outputs.new
+        run: |
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/toloka-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/toloka-arm32.apk
+          gh release create "${{ steps.version.outputs.tag }}" dist/* \
+            --target "$GITHUB_SHA" --generate-notes

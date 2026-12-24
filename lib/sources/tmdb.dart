@@ -23,6 +23,10 @@ class Tmdb {
   /// приблизно 40 запитів за секунду, черга з паузою робить не більше семи.
   final RequestQueue<String> _queue;
 
+  /// Збій передає [SourceException]: [SourceStatus.blocked] — ключ недійсний.
+  Future<void> verify() =>
+      _get('configuration', const {}, CancelSignal(), urgent: true);
+
   /// Порожній результат — фільму немає або збіг непевний.
   /// Збій передає [SourceException].
   Future<Artwork> findArtwork(

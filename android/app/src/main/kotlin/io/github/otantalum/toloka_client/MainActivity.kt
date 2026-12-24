@@ -1,8 +1,10 @@
 package io.github.otantalum.toloka_client
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -41,6 +43,10 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isTv" -> result.success(isTv)
+                    "install" -> runCatching { installUpdate(File(call.arguments as String)) }.fold(
+                        { result.success(null) },
+                        { result.error("failed", it.toString(), null) },
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -87,6 +93,16 @@ class MainActivity : FlutterActivity() {
                 }
             }
     }
+
+    /** Система сама питає дозвіл на встановлення й перевіряє підпис. */
+    private fun installUpdate(apk: File) = startActivity(
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(
+                FileProvider.getUriForFile(this, "$packageName.update", apk),
+                "application/vnd.android.package-archive",
+            )
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
 
     override fun onStart() {
         super.onStart()

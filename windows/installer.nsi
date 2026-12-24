@@ -2,6 +2,7 @@
 ;   makensis -DAPP=<тека із застосунком> -DOUT=<файл.exe> windows/installer.nsi
 Unicode true
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 !define NAME "Пошук релізів"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\toloka_client"
@@ -16,6 +17,7 @@ SetCompressor /SOLID lzma
 !define MUI_UNICON "runner\resources\app_icon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\toloka_client.exe"
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -31,8 +33,53 @@ SetCompressor /SOLID lzma
   closed:
 !macroend
 
+; Рушій закривається на кілька секунд пізніше за вікно. Запущений файл
+; не відкривається для запису, тож до цієї миті нічого не змінюємо.
+!macro WaitForExit FILE
+  ${If} ${FileExists} "${FILE}"
+    StrCpy $1 0
+    ${Do}
+      ClearErrors
+      FileOpen $0 "${FILE}" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        ${ExitDo}
+      ${EndIf}
+      IntOp $1 $1 + 1
+      ${If} $1 > 60
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "«${NAME}» ще працює або тека недоступна для запису:$\n${FILE}" /SD IDCANCEL IDRETRY +2
+        Abort
+        StrCpy $1 0
+      ${EndIf}
+      Sleep 500
+    ${Loop}
+  ${EndIf}
+!macroend
+
+; Теку застосунку, який оновлюється сам, передає lib/update/updater.dart.
+; Вона може бути й не та, куди ставить інсталятор: архів розпаковують будь-куди.
+Var Updating
+
 Function .onInit
-  !insertmacro CloseApp
+  ReadEnvStr $Updating TOLOKA_UPDATE
+  ${If} $Updating == ""
+    !insertmacro CloseApp
+  ${Else}
+    StrCpy $INSTDIR $Updating
+    SetAutoClose true
+  ${EndIf}
+FunctionEnd
+
+Function SkipOnUpdate
+  ${If} $Updating != ""
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $Updating != ""
+    Exec '"$INSTDIR\toloka_client.exe"'
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -43,14 +90,13 @@ FunctionEnd
 !macro RemoveFiles
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\toloka_client.exe"
-  Delete "$INSTDIR\tmdb.key"
   RMDir /r "$INSTDIR\data"
   RMDir /r "$INSTDIR\engine"
 !macroend
 
 Section
-  ; Рушій закривається на кілька секунд пізніше за вікно.
-  Sleep 1500
+  !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
+  !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
   !insertmacro RemoveFiles
   SetOutPath "$INSTDIR"
   File /r "${APP}/*"
@@ -65,8 +111,10 @@ Section
 SectionEnd
 
 Section "Uninstall"
-  Sleep 1500
+  !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
+  !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
   !insertmacro RemoveFiles
+  Delete "$INSTDIR\tmdb.key"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"
