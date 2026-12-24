@@ -5,6 +5,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.PrintStream
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -27,7 +29,7 @@ fun main(args: Array<String>) {
     val lock = FileOutputStream(File(root, "lock"))
     lock.channel.lock()
 
-    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES)
+    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES, ::createSparse)
     val worker = Executors.newSingleThreadExecutor()
     worker.execute { streamer.recover() }
     val checkpoints = Executors.newSingleThreadScheduledExecutor()
@@ -74,6 +76,19 @@ private fun TorrentStreamer.call(method: String, args: JSONObject): Any = when (
     "stats" -> JSONObject(stats())
     "close" -> { close(); JSONObject.NULL }
     else -> error("Unknown method $method")
+}
+
+/**
+ * Перші частини йдуть у кінець файлу. NTFS для звичайного файлу одразу зайняла б
+ * місце під увесь фільм і заповнила його нулями, тож запис зупинився б.
+ */
+private fun createSparse(file: File) {
+    Files.newByteChannel(
+        file.toPath(),
+        StandardOpenOption.CREATE_NEW,
+        StandardOpenOption.WRITE,
+        StandardOpenOption.SPARSE,
+    ).close()
 }
 
 /** Система й інші програми теж потребують місця на диску. */
