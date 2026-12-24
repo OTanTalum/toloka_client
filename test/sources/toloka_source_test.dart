@@ -54,7 +54,7 @@ Release topic(String id) => Release(
 TolokaSource source(dynamic dio, [String? cookies = '{"toloka_sid":"s"}']) =>
     TolokaSource(
       SiteClient(dio, CookieSession(MemoryStore(cookies)), tolokaBase),
-      previewGap: Duration.zero,
+      pageGap: Duration.zero,
     );
 
 void main() {
@@ -73,6 +73,14 @@ void main() {
     expect(release.sizeBytes, 14200000000);
     expect(release.seeders, 12);
     expect(release.addedOn, DateTime.utc(2026, 12, 10));
+    expect(release.kind, TitleKind.film);
+    expect(
+      parseTolokaSearch(searchPage(row.replaceFirst('Фільми', 'Серіали')))
+          .releases
+          .single
+          .kind,
+      TitleKind.series,
+    );
     expect('${release.torrentUrl}', 'https://toloka.to/download.php?id=777');
     expect(page.nextCursor, '50');
   });
@@ -104,12 +112,12 @@ void main() {
         '<tr><td><span class="postbody"><img src="https://b.test/2.png"></span>'
         '</td></tr></table>';
     expect(
-      '${parseTolokaPost(page).preview}',
+      '${parseTolokaPost(page).artwork.poster}',
       'https://thumb.hurtom.com/image/a.test/p.png',
     );
     expect(
-      parseTolokaPost('<span class="postbody">текст</span>').preview,
-      isNull,
+      parseTolokaPost('<span class="postbody">текст</span>').artwork,
+      noArtwork,
     );
   });
 
@@ -123,7 +131,8 @@ void main() {
       '</span></td></tr><tr><td><span class="postbody">'
       '<img src="https://a.test/reply.jpg"></span></td></tr></table>',
     );
-    expect('${post.preview}', 'https://a.test/p.jpg');
+    expect('${post.artwork.poster}', 'https://a.test/p.jpg');
+    expect('${post.artwork.wide}', 'https://a.test/big/1.png');
     expect(
       [for (final s in post.screenshots) ('${s.thumbnail}', '${s.full}')],
       [
@@ -196,7 +205,7 @@ void main() {
     );
   });
 
-  test('прев’ю кешується, а після 429 запити зупиняються', () async {
+  test('постер кешується, а після 429 запити зупиняються', () async {
     var status = 200;
     final (dio, seen) = fakeDio(
       (_) => reply(
@@ -205,8 +214,8 @@ void main() {
       ),
     );
     final toloka = source(dio);
-    Future<Uri?> preview(String id) =>
-        toloka.findPreview(topic(id), cancel: CancelSignal());
+    Future<Uri?> preview(String id) async =>
+        (await toloka.findArtwork(topic(id), cancel: CancelSignal())).poster;
 
     expect(await preview('1'), isNotNull);
     expect(await preview('1'), isNotNull);
@@ -217,15 +226,15 @@ void main() {
     );
     expect(seen, hasLength(1));
 
-    expect(
-      await toloka.findPreview(topic('2'), cancel: CancelSignal()..cancel()),
-      isNull,
+    await expectLater(
+      toloka.findArtwork(topic('2'), cancel: CancelSignal()..cancel()),
+      failsWith(SourceStatus.failed),
     );
     expect(seen, hasLength(1));
 
     status = 429;
-    expect(await preview('3'), isNull);
-    expect(await preview('4'), isNull);
+    await expectLater(preview('3'), failsWith(SourceStatus.rateLimited));
+    await expectLater(preview('4'), failsWith(SourceStatus.rateLimited));
     expect(seen, hasLength(2));
   });
 }

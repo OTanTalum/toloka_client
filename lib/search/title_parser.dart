@@ -36,6 +36,36 @@ final _seasons = _rx(
   '(?:(?=e\\d)|$_after)',
 );
 
+final _seriesTitle = _word(
+  r'(?:міні|теле|мульт|аніме)?[- ]?серіал|(?:tv|mini)[- ]?series|серії|серій|'
+  r'(?:s\d{1,2})?e\d{1,3}|\d{1,3}\s*(?:з|із|из)\s*\d{1,3}',
+);
+final _seriesCategory = _rx(r'серіал|сериал|series|(?<!\p{L})tv(?!\p{L})');
+
+/// Серіал за словами або номерами серій у назві. null — ознак немає.
+TitleKind? parseKind(String title) =>
+    _seriesTitle.hasMatch(title.toLowerCase()) ? TitleKind.series : null;
+
+/// Те саме за назвою розділу сайту. Спільний розділ «Фільми та серіали»
+/// нічого не доводить.
+TitleKind? parseCategory(String name) {
+  final lower = name.toLowerCase();
+  return _seriesCategory.hasMatch(lower) &&
+          !_rx(r'(?<!\p{L})(?:фільм|movie)').hasMatch(lower)
+      ? TitleKind.series
+      : null;
+}
+
+/// Порядок слів навпаки: «2 сезон», «1-3 сезони».
+final _numberedSeasons = _rx(
+  '$_before(\\d{1,2})(?:\\s*[-–]\\s*(\\d{1,2}))?(?:\\s*-?\\s*(?:й|ий))?'
+  '\\s*сезони?$_after',
+);
+final _episodes = _word(
+  r'(?:s\d{1,2})?e\d{1,3}|(?:серії|серія|епізоди?)\s*\d{1,3}|'
+  r'\d{1,3}(?:\s*[-–]\s*\d{1,3})?\s*(?:серія|серії|серій)',
+);
+
 int? parseYear(String title) {
   final match = _bracketYear.firstMatch(title) ?? _anyYear.firstMatch(title);
   return match == null ? null : int.parse(match[0]!);
@@ -62,7 +92,9 @@ Ukrainian? parseUkrainian(String title) {
 }
 
 Seasons? parseSeasons(String title) {
-  final match = _seasons.firstMatch(title.toLowerCase());
+  final lower = title.toLowerCase();
+  final match =
+      _seasons.firstMatch(lower) ?? _numberedSeasons.firstMatch(lower);
   if (match == null) return null;
   final first = int.parse(match[1]!);
   return (first: first, last: int.parse(match[2] ?? match[1]!));
@@ -104,12 +136,24 @@ List<String> parseNames(String title) {
 }
 
 String _withoutSeasons(String name) {
-  // _seasons розрахований на нижній регістр, довжина рядка не змінюється.
-  final match = _seasons.firstMatch(name.toLowerCase());
-  return match == null || match.start == 0
-      ? name
-      : name.substring(0, match.start);
+  // Вирази розраховані на нижній регістр, довжина рядка не змінюється.
+  final lower = name.toLowerCase();
+  var end = name.length;
+  for (final pattern in [_seasons, _numberedSeasons, _episodes]) {
+    final start = pattern.firstMatch(lower)?.start ?? 0;
+    if (start > 0 && start < end) end = start;
+  }
+  return name.substring(0, end);
 }
+
+final _videoSource = _word(
+  r'(?:bd|br|web|dvd|hd|tv|sat)-?(?:rip|remux|dl)|blu-?ray|remux|hdtv|dvd[59]?',
+);
+
+/// Трекери мають і книжки, музику та ігри з тими самими назвами.
+bool isVideo(Release release) =>
+    release.quality != null ||
+    _videoSource.hasMatch(release.title.toLowerCase());
 
 /// Створює реліз, доповнюючи його полями, розпізнаними з назви.
 /// Рік і якість, які джерело передало явно, мають перевагу.
@@ -126,6 +170,7 @@ Release describeRelease({
   Uri? previewUrl,
   Uri? torrentUrl,
   String? titleId,
+  TitleKind? kind,
 }) => Release(
   id: id,
   source: source,
@@ -141,4 +186,5 @@ Release describeRelease({
   previewUrl: previewUrl,
   torrentUrl: torrentUrl,
   titleId: titleId,
+  kind: kind ?? parseKind(title),
 );

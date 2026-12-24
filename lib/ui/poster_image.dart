@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/title_group.dart';
 import 'providers.dart';
 import 'theme.dart';
+import 'wide_image.dart';
 
 final _tmdbSize = RegExp(r'^/t/p/w\d+/');
 
@@ -46,6 +47,11 @@ class RemoteImage extends ConsumerWidget {
   );
 }
 
+/// Адреса постера: зі списку джерела або знайдена окремо.
+Uri? _watchPoster(WidgetRef ref, TitleGroup group) =>
+    group.posterRelease.previewUrl ??
+    ref.watch(artworkProvider(ArtworkRequest(group))).value?.poster;
+
 /// Постер на всю доступну площу. Без зображення показує назву.
 class PosterImage extends ConsumerWidget {
   const PosterImage({super.key, required this.group});
@@ -54,8 +60,8 @@ class PosterImage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final url = ref.watch(previewProvider(group.posterRelease)).value;
-    final placeholder = _TitlePlaceholder(name: group.name);
+    final url = _watchPoster(ref, group);
+    final placeholder = TitlePlaceholder(name: group.name);
     if (url == null) return placeholder;
     return LayoutBuilder(
       builder: (context, constraints) => RemoteImage(
@@ -70,8 +76,9 @@ class PosterImage extends ConsumerWidget {
   }
 }
 
-class _TitlePlaceholder extends StatelessWidget {
-  const _TitlePlaceholder({required this.name});
+/// Тло кольору, сталого для кожної назви.
+class TitleColor extends StatelessWidget {
+  const TitleColor({super.key, required this.name, this.child});
 
   static const _colors = [
     Color(0xFF31506B),
@@ -83,6 +90,7 @@ class _TitlePlaceholder extends StatelessWidget {
   ];
 
   final String name;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
@@ -96,9 +104,26 @@ class _TitlePlaceholder extends StatelessWidget {
           colors: [color, Color.lerp(color, AppColors.background, 0.6)!],
         ),
       ),
-      child: Center(
+      child: child,
+    );
+  }
+}
+
+/// Назва замість зображення.
+class TitlePlaceholder extends StatelessWidget {
+  const TitlePlaceholder({super.key, required this.name});
+
+  static const _padding = 12.0;
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => TitleColor(
+    name: name,
+    child: LayoutBuilder(
+      builder: (context, constraints) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(_padding),
           // Назва вже є в підписі плитки, тут вона лише частина зображення.
           child: ExcludeSemantics(
             child: Text(
@@ -107,30 +132,56 @@ class _TitlePlaceholder extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               textScaler: TextScaler.noScaling,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: _fit(
+                Theme.of(context).textTheme.titleLarge!,
+                constraints.maxWidth - 2 * _padding,
+              ),
             ),
           ),
         ),
       ),
-    );
+    ),
+  );
+
+  /// Зменшує шрифт, щоб найдовше слово вмістилося в рядок без розриву.
+  TextStyle _fit(TextStyle style, double width) {
+    var longest = 0.0;
+    for (final word in name.split(' ')) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      if (painter.width > longest) longest = painter.width;
+      painter.dispose();
+    }
+    if (longest <= width) return style;
+    // Невеликий запас: ширина тексту не зовсім пропорційна розміру.
+    final size = style.fontSize! * width / longest * 0.97;
+    return style.copyWith(fontSize: size < 9 ? 9 : size);
   }
 }
 
-/// Розмитий постер під текстом: джерела не дають широких зображень.
+/// Тло під текстом: широке зображення, якщо воно є, інакше розмитий постер.
 class PosterBackdrop extends ConsumerWidget {
-  const PosterBackdrop({super.key, required this.group});
+  const PosterBackdrop({super.key, required this.group, this.wide = false});
 
   final TitleGroup group;
 
+  /// Шукати широке зображення.
+  final bool wide;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final url = ref.watch(previewProvider(group.posterRelease)).value;
+    final image = wide ? ref.watch(wideImageProvider(group)).value : null;
+    final poster = image == null ? _watchPoster(ref, group) : null;
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const ColoredBox(color: AppColors.surface),
-          if (url != null)
+          TitleColor(name: group.name),
+          if (image != null)
+            RemoteImage(url: image, cacheWidth: wideImageWidth)
+          else if (poster != null)
             ImageFiltered(
               imageFilter: ImageFilter.blur(
                 sigmaX: 24,
@@ -138,7 +189,7 @@ class PosterBackdrop extends ConsumerWidget {
                 tileMode: TileMode.clamp,
               ),
               // Під розмиттям вистачає маленької копії.
-              child: RemoteImage(url: largePoster(url), cacheWidth: 120),
+              child: RemoteImage(url: largePoster(poster), cacheWidth: 120),
             ),
           const DecoratedBox(
             decoration: BoxDecoration(

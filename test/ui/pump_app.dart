@@ -10,6 +10,7 @@ import 'package:toloka_client/main.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/database.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
@@ -112,6 +113,7 @@ Future<void> pumpApp(
   LinkOpener? opener,
   List<ReleaseSource> sources = const [DemoSource()],
   AppDatabase? database,
+  Tmdb? tmdb,
   ImageProvider Function(Uri url)? images,
 }) async {
   tester.view.physicalSize = size;
@@ -127,6 +129,7 @@ Future<void> pumpApp(
       overrides: [
         sourcesProvider.overrideWithValue(sources),
         databaseProvider.overrideWithValue(db),
+        if (tmdb != null) tmdbProvider.overrideWithValue(tmdb),
         isTvProvider.overrideWithValue(tv),
         meteredProvider.overrideWithValue(AsyncData(metered)),
         torrentPlayerProvider.overrideWithValue(const FakePlayer()),

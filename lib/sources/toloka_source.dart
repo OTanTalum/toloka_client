@@ -8,6 +8,7 @@ import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
 import 'release_source.dart';
+import 'request_queue.dart';
 import 'site_client.dart';
 import 'source_http.dart';
 
@@ -18,25 +19,23 @@ class TolokaSource
     implements
         AccountSource,
         LatestSource,
-        PreviewSource,
+        ArtworkSource,
         ScreenshotSource,
         TorrentSource {
-  TolokaSource(
-    this._site, {
-    this.previewGap = const Duration(milliseconds: 700),
-  });
+  TolokaSource(this._site, {this.pageGap = const Duration(milliseconds: 700)});
 
   static const sourceId = 'toloka';
-  static const _cooldown = Duration(minutes: 1);
 
   final SiteClient _site;
 
   /// Пауза між запитами постів, щоб не навантажувати сайт.
-  final Duration previewGap;
+  final Duration pageGap;
 
-  final _previews = <String, TolokaPost>{};
-  Future<void> _previewQueue = Future.value();
-  DateTime? _previewsPausedUntil;
+  late final _posts = RequestQueue<ReleaseImages>(
+    (id, cancel) async =>
+        compute(parseTolokaPost, await _site.page(Uri(path: 't$id'), cancel)),
+    gap: pageGap,
+  );
 
   @override
   String get id => sourceId;
@@ -112,40 +111,21 @@ class TolokaSource
   }
 
   @override
-  Future<Uri?> findPreview(
+  Future<Artwork> findArtwork(
     Release release, {
     required CancelSignal cancel,
-  }) async => (await _post(release.id, cancel))?.preview;
+  }) async => (await _posts.get(release.id, cancel)).artwork;
 
-  /// Ті самі дані, що й для прев’ю, тому сторінка теми не вантажиться двічі.
+  /// Ті самі дані, що й для постера, тому сторінка теми не вантажиться двічі.
   @override
   Future<List<Screenshot>> findScreenshots(
     Release release, {
     required CancelSignal cancel,
-  }) async => (await _post(release.id, cancel))?.screenshots ?? const [];
-
-  Future<TolokaPost?> _post(String topicId, CancelSignal cancel) {
-    final result = _previewQueue.then((_) => _loadPost(topicId, cancel));
-    _previewQueue = result.then((_) {}, onError: (_) {});
-    return result;
-  }
-
-  Future<TolokaPost?> _loadPost(String topicId, CancelSignal cancel) async {
-    // Картка могла зникнути з екрана, поки чекала черги.
-    if (cancel.isCancelled) return null;
-    if (_previews.containsKey(topicId)) return _previews[topicId];
-    if (_previewsPausedUntil?.isAfter(DateTime.now()) ?? false) return null;
+  }) async {
     try {
-      final page = await _site.page(Uri(path: 't$topicId'), cancel);
-      return _previews[topicId] = await compute(parseTolokaPost, page);
-    } on SourceException catch (e) {
-      if (e.status == SourceStatus.rateLimited ||
-          e.status == SourceStatus.blocked) {
-        _previewsPausedUntil = DateTime.now().add(_cooldown);
-      }
-      return null;
-    } finally {
-      await Future<void>.delayed(previewGap);
+      return (await _posts.get(release.id, cancel, urgent: true)).screenshots;
+    } on SourceException {
+      return const [];
     }
   }
 }
@@ -208,6 +188,7 @@ SourcePage parseTolokaSearch(String body) {
       sizeBytes: parseSize(cells['Розмір'] ?? ''),
       seeders: int.tryParse(cells['Роздають'] ?? ''),
       addedOn: _parseDate(cells['Написане'] ?? ''),
+      kind: parseCategory(cells['Розділ'] ?? ''),
     );
   }
   if (releases.isEmpty && !_nothingFound.hasMatch(page.body?.text ?? '')) {
@@ -292,14 +273,12 @@ String? _nextStart(Document page) {
 }
 
 /// Зображення першого посту: постер і скріншоти після нього.
-typedef TolokaPost = ({Uri? preview, List<Screenshot> screenshots});
-
-TolokaPost parseTolokaPost(String body) {
+ReleaseImages parseTolokaPost(String body) {
   final post = html.parse(body).querySelector('.postbody');
-  if (post == null) return (preview: null, screenshots: const []);
+  if (post == null) return (artwork: noArtwork, screenshots: const []);
   // Повідомлення може складатися з кількох .postbody в одній клітинці.
   final container = _closest(post, 'td') ?? post;
-  final preview = container
+  final poster = container
       .querySelectorAll('img[src]')
       .map((i) => imageUrl(i.attributes['src'], base: tolokaBase))
       .nonNulls
@@ -309,15 +288,16 @@ TolokaPost parseTolokaPost(String body) {
             !RegExp('^/(?:templates|images)/').hasMatch(uri.path),
       )
       .firstOrNull;
+  final screenshots = [
+    for (final image in descriptionImages(
+      container,
+      base: tolokaBase,
+      ownFiles: true,
+    ))
+      if (image.thumbnail != poster) image,
+  ];
   return (
-    preview: preview,
-    screenshots: [
-      for (final image in descriptionImages(
-        container,
-        base: tolokaBase,
-        ownFiles: true,
-      ))
-        if (image.thumbnail != preview) image,
-    ],
+    artwork: (poster: poster, wide: screenshots.firstOrNull?.full),
+    screenshots: screenshots,
   );
 }

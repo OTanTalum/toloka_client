@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'home_page.dart';
 import 'theme.dart';
@@ -74,34 +75,46 @@ class _TvShellState extends State<TvShell> {
   Widget _item(HomeTab tab) {
     final selected = tab == widget.selected;
     final color = selected ? AppColors.accent : AppColors.text;
-    return Semantics(
-      selected: selected,
-      child: InkWell(
-        borderRadius: tileRadius,
-        focusColor: AppColors.surfaceHigh,
-        onTap: () => _select(tab),
-        child: SizedBox(
-          height: 48,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 48,
-                child: Icon(
-                  selected ? tab.selectedIcon : tab.icon,
-                  color: color,
-                  semanticLabel: _open ? null : tab.label,
-                ),
-              ),
-              if (_open)
-                Expanded(
-                  child: Text(
-                    tab.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: color, fontWeight: FontWeight.w600),
+    // Крайні пункти не випускають фокус угору чи вниз на сусідній екран.
+    return CallbackShortcuts(
+      bindings: {
+        if (tab == HomeTab.values.first)
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () {},
+        if (tab == HomeTab.values.last)
+          const SingleActivator(LogicalKeyboardKey.arrowDown): () {},
+      },
+      child: Semantics(
+        selected: selected,
+        child: InkWell(
+          borderRadius: tileRadius,
+          focusColor: AppColors.surfaceHigh,
+          onTap: () => _select(tab),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 48,
+                  child: Icon(
+                    selected ? tab.selectedIcon : tab.icon,
+                    color: color,
+                    semanticLabel: _open ? null : tab.label,
                   ),
                 ),
-            ],
+                if (_open)
+                  Expanded(
+                    child: Text(
+                      tab.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

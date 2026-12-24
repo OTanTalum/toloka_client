@@ -54,11 +54,16 @@ class SearchState {
   const SearchState({
     this.title = '',
     this.filters = const SearchFilters(),
+    this.kind,
     this.result,
   });
 
   final String title;
   final SearchFilters filters;
+
+  /// null — і фільми, і серіали. Вибирає серед уже знайденого: ознаку
+  /// серіалу може мати лише одна з роздач, тому її видно тільки у групі.
+  final TitleKind? kind;
 
   /// null — пошук ще не запускали.
   final SearchResult? result;
@@ -103,6 +108,13 @@ class SearchNotifier extends Notifier<SearchState> {
   void setAddedFrom(DateTime? date) =>
       _filter(state.filters.copyWith(addedFrom: () => date));
 
+  void setKind(TitleKind? kind) => state = SearchState(
+    title: state.title,
+    filters: state.filters,
+    kind: kind,
+    result: state.result,
+  );
+
   void clearFilters() => _filter(const SearchFilters());
 
   void _filter(SearchFilters filters) => _run(state.title, filters);
@@ -114,8 +126,12 @@ class SearchNotifier extends Notifier<SearchState> {
     _subscription?.cancel();
     _subscription = null;
 
-    void show(SearchResult? result) =>
-        state = SearchState(title: title, filters: filters, result: result);
+    void show(SearchResult? result) => state = SearchState(
+      title: title,
+      filters: filters,
+      kind: state.kind,
+      result: result,
+    );
 
     show(null);
     if (title.isEmpty) return;

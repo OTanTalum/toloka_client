@@ -6,6 +6,7 @@ import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
 import 'release_source.dart';
+import 'request_queue.dart';
 import 'site_client.dart';
 import 'source_http.dart';
 
@@ -13,12 +14,28 @@ final utpBase = Uri.https('utp.to', '/');
 
 /// UTP.to (рушій UNIT3D) через сторінку списку торентів.
 class UtpSource
-    implements AccountSource, LatestSource, ScreenshotSource, TorrentSource {
-  const UtpSource(this._site);
+    implements
+        AccountSource,
+        ArtworkSource,
+        LatestSource,
+        ScreenshotSource,
+        TorrentSource {
+  UtpSource(this._site, {this.pageGap = const Duration(milliseconds: 700)});
 
   static const sourceId = 'utp';
 
   final SiteClient _site;
+
+  /// Пауза між запитами сторінок роздач, щоб не навантажувати сайт.
+  final Duration pageGap;
+
+  late final _pages = RequestQueue<ReleaseImages>(
+    (id, cancel) async => compute(
+      parseUtpImages,
+      await _site.page(Uri(path: 'torrents/$id'), cancel),
+    ),
+    gap: pageGap,
+  );
 
   @override
   String get id => sourceId;
@@ -48,15 +65,18 @@ class UtpSource
       _list({'view': 'list', 'perPage': '100', ..._newestFirst}, cancel);
 
   @override
+  Future<Artwork> findArtwork(
+    Release release, {
+    required CancelSignal cancel,
+  }) async => (await _pages.get(release.id, cancel)).artwork;
+
+  @override
   Future<List<Screenshot>> findScreenshots(
     Release release, {
     required CancelSignal cancel,
   }) async {
     try {
-      return await compute(
-        parseUtpScreenshots,
-        await _site.page(Uri(path: 'torrents/${release.id}'), cancel),
-      );
+      return (await _pages.get(release.id, cancel, urgent: true)).screenshots;
     } on SourceException {
       return const [];
     }
@@ -130,14 +150,39 @@ const _newestFirst = {'sortField': 'created_at', 'sortDirection': 'desc'};
 final _similarHref = RegExp(
   r'/torrents/similar/([1-9]\d*\.[1-9]\d*)(?:[/?#]|$)',
 );
-List<Screenshot> parseUtpScreenshots(String body) {
+
+/// Широке зображення TMDB у шапці сторінки роздачі.
+final _backdrop = RegExp(r'https://image\.tmdb\.org/t/p/w1280/[\w-]+\.\w+');
+
+ReleaseImages parseUtpImages(String body) {
   final page = html.parse(body);
   ensureUtpSignedIn(page);
   // Коментарі мають той самий клас, але без panel__body.
   final description = page.querySelector('.panel__body.bbcode-rendered');
-  return description == null
-      ? const []
+  final images = description == null
+      ? const <Screenshot>[]
       : descriptionImages(description, base: utpBase);
+  final poster = _publicImage(
+    page.querySelector('img.meta__poster')?.attributes['src'],
+  );
+  final backdrop = _backdrop.firstMatch(body)?[0];
+  // Без даних TMDB постером стає перше зображення опису.
+  final rest = poster == null ? images.skip(1) : images;
+  return (
+    artwork: (
+      poster: poster ?? images.firstOrNull?.thumbnail,
+      wide: backdrop == null ? rest.firstOrNull?.full : Uri.parse(backdrop),
+    ),
+    screenshots: images,
+  );
+}
+
+/// Заглушка UNIT3D та зображення, доступні лише із сесією, не підходять.
+Uri? _publicImage(String? source) {
+  final uri = imageUrl(source, base: utpBase);
+  return uri?.host == 'via.placeholder.com' || uri?.host == utpBase.host
+      ? null
+      : uri;
 }
 
 final _torrentHref = RegExp(
@@ -186,10 +231,7 @@ Release? _parseRow(Element row) {
   String? attribute(String selector, String name) =>
       row.querySelector(selector)?.attributes[name];
 
-  final poster = imageUrl(
-    attribute('img.torrent-search--list__poster-img', 'src'),
-    base: utpBase,
-  );
+  final category = row.querySelector('.torrent-search--list__category');
   final titleId = _similarHref.firstMatch(
     attribute('a[href*="/torrents/similar/"]', 'href') ?? '',
   )?[1];
@@ -206,10 +248,19 @@ Release? _parseRow(Element row) {
     addedOn: addedOn == null ? null : DateTime.tryParse(addedOn),
     titleId: titleId == null ? null : '${UtpSource.sourceId}:$titleId',
     torrentUrl: magnet == null ? null : Uri.tryParse(magnet),
-    // Заглушка UNIT3D та зображення, доступні лише із сесією, не підходять.
-    previewUrl:
-        poster?.host == 'via.placeholder.com' || poster?.host == utpBase.host
-        ? null
-        : poster,
+    previewUrl: _publicImage(
+      attribute('img.torrent-search--list__poster-img', 'src'),
+    ),
+    // Назва категорії буває і текстом, і підказкою піктограми.
+    kind: parseCategory(
+      [
+        category?.text,
+        for (final e
+            in category?.querySelectorAll('*') ?? const <Element>[]) ...[
+          e.attributes['title'],
+          e.attributes['alt'],
+        ],
+      ].nonNulls.join(' '),
+    ),
   );
 }

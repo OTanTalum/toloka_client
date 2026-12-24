@@ -8,70 +8,127 @@ import '../storage/library_store.dart';
 import 'device.dart';
 import 'home_page.dart';
 import 'home_state.dart';
+import 'kind_chips.dart';
 import 'library_state.dart';
 import 'poster_image.dart';
 import 'release_actions.dart';
 import 'source_notice.dart';
 import 'theme.dart';
 import 'tiles.dart';
+import 'wide_image.dart';
 
 /// Головна: банер і ряди великих плиток.
-class StartPage extends ConsumerWidget {
+class StartPage extends ConsumerStatefulWidget {
   const StartPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StartPage> createState() => _StartPageState();
+}
+
+class _StartPageState extends ConsumerState<StartPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final home = ref.watch(homeProvider);
-    final latest = home.value?.latest ?? const <TitleGroup>[];
-    final unfinished =
-        ref.watch(libraryProvider).value?.unfinished ?? const <WatchEntry>[];
+    final kind = ref.watch(homeKindProvider);
+    final all = home.value?.latest ?? const <TitleGroup>[];
+    final latest = [
+      for (final g in all)
+        if (kind == null || g.kind == kind) g,
+    ];
+    final unfinished = [
+      for (final e
+          in ref.watch(libraryProvider).value?.unfinished ??
+              const <WatchEntry>[])
+        if (kind == null || e.group.kind == kind) e,
+    ];
     final loading = home.isLoading || (home.value?.loading ?? false);
-    final banner =
-        latest.where((g) => g.posterRelease.previewUrl != null).firstOrNull ??
-        latest.firstOrNull;
 
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: ref.read(homeProvider.notifier).refresh,
-        child: CustomScrollView(
-          // Ряд нижче екрана має існувати, щоб пульт міг на нього перейти.
-          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            if (banner != null)
-              SliverToBoxAdapter(child: HomeBanner(group: banner))
-            else
-              SliverToBoxAdapter(
-                child: SizedBox(height: MediaQuery.paddingOf(context).top),
-              ),
-            if (unfinished.isNotEmpty)
-              SliverToBoxAdapter(child: _ContinueRail(entries: unfinished)),
-            for (final failure
-                in home.value?.failures ?? const <SourceReport>[])
-              SliverToBoxAdapter(child: SourceNotice(report: failure)),
-            if (latest.isEmpty && loading) ...[
-              const SliverToBoxAdapter(child: RailSkeleton(title: 'Новинки')),
-            ] else if (latest.isEmpty)
-              const SliverToBoxAdapter(child: _Empty()),
-            _rail(ref, 'Новинки', latest),
-            _rail(
-              ref,
-              'Нове в 4K',
-              latest.where((g) => g.quality == Quality.uhd4k),
+      body: Stack(
+        children: [
+          RefreshIndicator(
+            onRefresh: ref.read(homeProvider.notifier).refresh,
+            child: CustomScrollView(
+              controller: _scroll,
+              // Ряд нижче екрана має існувати, щоб пульт міг на нього перейти.
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: latest.isEmpty
+                      ? SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              TileMetrics.of(
+                                context,
+                                tv: ref.watch(isTvProvider),
+                              ).edge,
+                              12,
+                              16,
+                              0,
+                            ),
+                            child: all.isEmpty
+                                ? const SizedBox.shrink()
+                                : const _HomeKinds(),
+                          ),
+                        )
+                      : const HomeBanner(),
+                ),
+                if (unfinished.isNotEmpty)
+                  SliverToBoxAdapter(child: _ContinueRail(entries: unfinished)),
+                for (final failure
+                    in home.value?.failures ?? const <SourceReport>[])
+                  SliverToBoxAdapter(child: SourceNotice(report: failure)),
+                if (all.isEmpty && loading)
+                  const SliverToBoxAdapter(
+                    child: RailSkeleton(title: 'Новинки'),
+                  )
+                else if (all.isEmpty)
+                  const SliverToBoxAdapter(child: _Empty())
+                else if (latest.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(48),
+                      child: Text(
+                        'Серед новинок такого зараз немає',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ),
+                for (final k in TitleKind.values)
+                  _rail(
+                    'Нові ${k.plural.toLowerCase()}',
+                    latest.where((g) => g.kind == k),
+                  ),
+                _rail(
+                  'Нове в 4K',
+                  latest.where((g) => g.quality == Quality.uhd4k),
+                ),
+                _rail(
+                  'З українським дубляжем',
+                  latest.where((g) => g.ukrainian == Ukrainian.dub),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              ],
             ),
-            _rail(
-              ref,
-              'З українським дубляжем',
-              latest.where((g) => g.ukrainian == Ukrainian.dub),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          ],
-        ),
+          ),
+          _StatusBarShade(scroll: _scroll),
+        ],
       ),
     );
   }
 
-  Widget _rail(WidgetRef ref, String title, Iterable<TitleGroup> groups) {
+  Widget _rail(String title, Iterable<TitleGroup> groups) {
     final items = groups.take(20).toList();
     return SliverToBoxAdapter(
       child: items.isEmpty
@@ -79,6 +136,44 @@ class StartPage extends ConsumerWidget {
           : _PosterRail(title: title, groups: items),
     );
   }
+}
+
+/// Тло під годинником: інакше прокручений вміст накладається на нього.
+class _StatusBarShade extends StatelessWidget {
+  const _StatusBarShade({required this.scroll});
+
+  final ScrollController scroll;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    top: 0,
+    height: MediaQuery.paddingOf(context).top,
+    child: IgnorePointer(
+      child: AnimatedBuilder(
+        animation: scroll,
+        builder: (_, _) {
+          final offset = scroll.hasClients ? scroll.offset : 0.0;
+          return ColoredBox(
+            color: AppColors.background.withValues(
+              alpha: (offset / 80).clamp(0, 1),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _HomeKinds extends ConsumerWidget {
+  const _HomeKinds();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => KindChips(
+    selected: ref.watch(homeKindProvider),
+    onSelected: ref.read(homeKindProvider.notifier).select,
+  );
 }
 
 class _PosterRail extends ConsumerWidget {
@@ -130,31 +225,100 @@ class _ContinueRail extends ConsumerWidget {
   }
 }
 
+/// Великий горизонтальний блок на всю ширину екрана.
 class HomeBanner extends ConsumerWidget {
-  const HomeBanner({super.key, required this.group});
-
-  final TitleGroup group;
+  const HomeBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
-    final metrics = TileMetrics.of(context, tv: tv);
-    final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
+    final edge = TileMetrics.of(context, tv: tv).edge;
+    final size = MediaQuery.sizeOf(context);
+    final tablet = size.width >= TileMetrics.tabletWidth;
+    final top = MediaQuery.paddingOf(context).top;
+    // Нижче має визирати перший ряд плиток.
+    final height = tablet
+        ? (size.height * 0.66).clamp(340.0, 640.0)
+        : (size.width * 1.1).clamp(340.0, 520.0) + top;
+    final kind = ref.watch(homeKindProvider);
+    final found = ref.watch(bannerProvider).value;
+    // Після перемикання попередній банер може бути вже не того типу.
+    final banner = kind == null || found?.group.kind == kind ? found : null;
+    final group = banner?.group;
+    final wide = banner?.wide;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: switch (group) {
+            null => const ColoredBox(color: AppColors.surface),
+            _ when wide != null => RemoteImage(
+              url: wide,
+              cacheWidth: wideImageWidth,
+            ),
+            final group => PosterBackdrop(group: group),
+          },
+        ),
+        const Positioned.fill(child: _BannerShade()),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(edge, top + 12, edge, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const _HomeKinds(),
+                if (group != null)
+                  _BannerInfo(group: group, poster: wide == null),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Затемнення зверху й знизу, щоб текст читався на будь-якому зображенні.
+class _BannerShade extends StatelessWidget {
+  const _BannerShade();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0, 0.3, 0.55, 1],
+        colors: [
+          Color(0xB30B0D12),
+          Color(0x1A0B0D12),
+          Color(0x660B0D12),
+          AppColors.background,
+        ],
+      ),
+    ),
+  );
+}
+
+class _BannerInfo extends ConsumerWidget {
+  const _BannerInfo({required this.group, required this.poster});
+
+  final TitleGroup group;
+
+  /// Широкого зображення немає, тож поруч стоїть чіткий постер.
+  final bool poster;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tv = ref.watch(isTvProvider);
     final text = Theme.of(context).textTheme;
+    final tablet = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
     final best = ref.pickRelease(group);
     final tag = 'banner/${group.key}';
     void open() => ref.openTitle(group, heroTag: tag);
 
-    final poster = Hero(
-      tag: tag,
-      child: ClipRRect(
-        borderRadius: tileRadius,
-        child: AspectRatio(
-          aspectRatio: 2 / 3,
-          child: PosterImage(group: group),
-        ),
-      ),
-    );
     final info = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,7 +334,7 @@ class HomeBanner extends ConsumerWidget {
           groupMeta(group),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+          style: text.bodyMedium?.copyWith(color: AppColors.text),
         ),
         const SizedBox(height: 16),
         Wrap(
@@ -187,7 +351,7 @@ class HomeBanner extends ConsumerWidget {
             FilledButton.icon(
               autofocus: tv && best == null,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0x33FFFFFF),
+                backgroundColor: const Color(0x4DFFFFFF),
                 foregroundColor: AppColors.text,
               ),
               onPressed: open,
@@ -198,38 +362,40 @@ class HomeBanner extends ConsumerWidget {
         ),
       ],
     );
-    return Stack(
-      children: [
-        Positioned.fill(child: PosterBackdrop(group: group)),
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(metrics.edge, 24, metrics.edge, 8),
-            child: wide
-                ? Row(
-                    spacing: 32,
-                    children: [
-                      SizedBox(height: metrics.heroHeight - 60, child: poster),
-                      Expanded(child: info),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 16,
-                    children: [
-                      Center(
-                        child: SizedBox(
-                          height: metrics.heroHeight - 140,
-                          child: GestureDetector(onTap: open, child: poster),
-                        ),
-                      ),
-                      info,
-                    ],
-                  ),
+    if (!poster) return info;
+    final image = SizedBox(
+      height: tablet ? (tv ? 220 : 300) : 200,
+      child: GestureDetector(
+        onTap: open,
+        child: Hero(
+          tag: tag,
+          child: ClipRRect(
+            borderRadius: tileRadius,
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: PosterImage(group: group),
+            ),
           ),
         ),
-      ],
+      ),
     );
+    return tablet
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 32,
+            children: [
+              image,
+              Expanded(child: info),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [
+              Center(child: image),
+              info,
+            ],
+          );
   }
 }
 

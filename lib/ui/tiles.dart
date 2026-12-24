@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../search/models.dart';
 import '../search/title_group.dart';
 import '../storage/library_store.dart';
 import 'device.dart';
@@ -17,11 +18,15 @@ class FocusableTile extends StatefulWidget {
     required this.onTap,
     required this.builder,
     this.scale = 1.06,
+    this.autofocus = false,
   });
 
   /// Повний опис для зчитувача екрана.
   final String label;
-  final VoidCallback onTap;
+
+  /// null — плитка лише для перегляду, але пульт може на ній стати.
+  final VoidCallback? onTap;
+  final bool autofocus;
   final Widget Function(BuildContext context, bool focused) builder;
   final double scale;
 
@@ -47,16 +52,19 @@ class _FocusableTileState extends State<FocusableTile> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    button: true,
+    button: widget.onTap != null,
     label: widget.label,
     excludeSemantics: true,
     onTap: widget.onTap,
     child: FocusableActionDetector(
-      mouseCursor: SystemMouseCursors.click,
+      autofocus: widget.autofocus,
+      mouseCursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
       onShowFocusHighlight: _highlight,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) => widget.onTap(),
+          onInvoke: (_) => widget.onTap?.call(),
         ),
       },
       child: GestureDetector(
@@ -282,7 +290,25 @@ class WideTile extends StatelessWidget {
   }
 }
 
-/// Горизонтальний ряд плиток із заголовком.
+/// Збільшена під фокусом плитка виходить за межі ряду вгору та вниз,
+/// але прокручені плитки не мають накладатися на сусідів збоку.
+class _RailClipper extends CustomClipper<Rect> {
+  const _RailClipper();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    0,
+    -TileMetrics.gap,
+    size.width,
+    size.height + TileMetrics.gap,
+  );
+
+  @override
+  bool shouldReclip(_RailClipper oldClipper) => false;
+}
+
+/// Горизонтальний ряд плиток із заголовком, на всю ширину екрана:
+/// відступ від краю він додає сам.
 class TileRail extends ConsumerWidget {
   const TileRail({
     super.key,
@@ -314,15 +340,20 @@ class TileRail extends ConsumerWidget {
         ),
         SizedBox(
           height: itemHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            // Збільшена під фокусом плитка виходить за межі ряду.
-            clipBehavior: Clip.none,
-            padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-            itemCount: itemCount,
-            separatorBuilder: (_, _) => const SizedBox(width: TileMetrics.gap),
-            itemBuilder: (context, index) =>
-                SizedBox(width: itemWidth, child: itemBuilder(context, index)),
+          child: ClipRect(
+            clipper: const _RailClipper(),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+              itemCount: itemCount,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: TileMetrics.gap),
+              itemBuilder: (context, index) => SizedBox(
+                width: itemWidth,
+                child: itemBuilder(context, index),
+              ),
+            ),
           ),
         ),
       ],
@@ -377,6 +408,32 @@ class PosterSliverGrid extends ConsumerWidget {
   final void Function(TitleGroup group, Object heroTag) onTap;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) => PosterGrid(
+    itemCount: groups.length,
+    itemBuilder: (_, index) {
+      final group = groups[index];
+      final tag = '$heroPrefix/${group.key}';
+      return PosterTile(
+        group: group,
+        heroTag: tag,
+        onTap: () => onTap(group, tag),
+      );
+    },
+  );
+}
+
+/// Сітка плиток розміру постера з підписом.
+class PosterGrid extends ConsumerWidget {
+  const PosterGrid({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final metrics = TileMetrics.of(context, tv: tv);
@@ -397,16 +454,8 @@ class PosterSliverGrid extends ConsumerWidget {
               mainAxisSpacing: 16,
               mainAxisExtent: PosterTile.height(context, tile, tv: tv),
             ),
-            itemCount: groups.length,
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              final tag = '$heroPrefix/${group.key}';
-              return PosterTile(
-                group: group,
-                heroTag: tag,
-                onTap: () => onTap(group, tag),
-              );
-            },
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
           );
         },
       ),
@@ -416,7 +465,10 @@ class PosterSliverGrid extends ConsumerWidget {
 
 String _yearAndSeasons(TitleGroup group) => [
   if (group.year case final year?) '$year',
-  if (group.seasons case final seasons?) formatSeasons(seasons),
+  if (group.seasons case final seasons?)
+    formatSeasons(seasons)
+  else if (group.kind == TitleKind.series)
+    group.kind.label,
 ].join(' · ');
 
 String groupMeta(TitleGroup group) => [

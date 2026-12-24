@@ -101,3 +101,65 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
   static List<TitleGroup> _group(List<Release> releases) =>
       groupReleases(releases);
 }
+
+/// Що показує головна: null — і фільми, і серіали.
+final homeKindProvider = NotifierProvider<HomeKindNotifier, TitleKind?>(
+  HomeKindNotifier.new,
+);
+
+class HomeKindNotifier extends Notifier<TitleKind?> {
+  @override
+  TitleKind? build() => null;
+
+  void select(TitleKind? kind) => state = kind;
+}
+
+typedef HomeBannerData = ({TitleGroup group, Uri? wide});
+
+/// Новинка для банера: перша, що має широке зображення, далі перша з постером.
+/// Поки триває пошук, на екрані лишається попередня.
+final bannerProvider = FutureProvider.autoDispose<HomeBannerData?>((ref) async {
+  const candidates = 4;
+  const patience = Duration(seconds: 6);
+  final kind = ref.watch(homeKindProvider);
+  final latest =
+      ref.watch(homeProvider.select((home) => home.value?.latest)) ??
+      const <TitleGroup>[];
+  final groups = latest.where((g) => kind == null || g.kind == kind);
+  bool hasPoster(TitleGroup g) => g.posterRelease.previewUrl != null;
+  final chosen = [
+    ...groups.where(hasPoster),
+    ...groups.where((g) => !hasPoster(g)),
+  ].take(candidates).toList();
+  if (chosen.isEmpty) return null;
+
+  var expired = false;
+  final deadline = Completer<void>();
+  final timer = Timer(patience, () {
+    expired = true;
+    deadline.complete();
+  });
+  ref.onDispose(timer.cancel);
+
+  TitleGroup? withPoster;
+  for (final group in chosen) {
+    final wide = ref.listen(wideImageProvider(group).future, (_, _) {}).read();
+    // Наприкінці очікування лишається те, що вже знайдено.
+    final found = await Future.any<Uri?>([
+      wide.catchError((Object _) => null),
+      deadline.future.then((_) => null),
+    ]);
+    if (found != null) {
+      timer.cancel();
+      return (group: group, wide: found);
+    }
+    if (!ref.mounted) return null;
+    final artwork = ref
+        .read(artworkProvider(ArtworkRequest(group, wide: true)))
+        .value;
+    if (hasPoster(group) || artwork?.poster != null) withPoster ??= group;
+    if (expired) break;
+  }
+  timer.cancel();
+  return (group: withPoster ?? chosen.first, wide: null);
+}, retry: (_, _) => null);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
 import '../search/title_group.dart';
+import 'cast_block.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
@@ -14,7 +15,7 @@ import 'theme.dart';
 import 'tiles.dart';
 
 /// Сторінка фільму: постер, «Дивитися» та всі роздачі.
-class TitlePage extends ConsumerWidget {
+class TitlePage extends ConsumerStatefulWidget {
   const TitlePage({
     super.key,
     required this.group,
@@ -29,12 +30,43 @@ class TitlePage extends ConsumerWidget {
   final bool complete;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TitlePage> createState() => _TitlePageState();
+}
+
+class _TitlePageState extends ConsumerState<TitlePage> {
+  /// null — людина ще не вибирала сезону.
+  int? _season;
+
+  @override
+  Widget build(BuildContext context) {
+    final TitlePage(:group, :heroTag, :complete) = widget;
     final found = complete ? null : ref.watch(titleReleasesProvider(group));
     final current = found?.value ?? group;
-    final metrics = TileMetrics.of(context, tv: ref.watch(isTvProvider));
+    final tv = ref.watch(isTvProvider);
+    final metrics = TileMetrics.of(context, tv: tv);
     final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
-    final best = ref.pickRelease(current);
+    final seasons = current.kind == TitleKind.series
+        ? current.seasonNumbers
+        : const <int>[];
+    final resumed = (ref.watch(libraryProvider).value ?? const LibraryState())
+        .resumeFor(current)
+        ?.release
+        .seasons
+        ?.first;
+    // Спершу сезон, на якому зупинився перегляд, інакше перший.
+    final season = [
+      _season,
+      resumed,
+      seasons.firstOrNull,
+    ].nonNulls.where(seasons.contains).firstOrNull;
+    final best = ref.pickRelease(current, season: season);
+    final shown = season == null
+        ? current.releases
+        : [
+            ...current.releasesOf(season),
+            // Сезон не вказано, тож він може бути будь-яким.
+            ...current.releases.where((r) => r.seasons == null),
+          ];
 
     final poster = Hero(
       tag: heroTag,
@@ -46,14 +78,43 @@ class TitlePage extends ConsumerWidget {
         ),
       ),
     );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Info(group: current, best: best),
+        if (seasons.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final number in seasons)
+                  ChoiceChip(
+                    label: Text('Сезон $number'),
+                    selected: number == season,
+                    showCheckmark: false,
+                    labelStyle: TextStyle(
+                      color: number == season
+                          ? AppColors.background
+                          : AppColors.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) => setState(() => _season = number),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
     final releases = [
-      ScreenshotsBlock(group: group),
       Padding(
         padding: const EdgeInsets.only(top: 24, bottom: 12),
         child: Semantics(
           header: true,
           child: Text(
-            'Усі роздачі: ${current.releases.length}',
+            seasons.length > 1
+                ? 'Роздачі сезону $season: ${shown.length}'
+                : 'Усі роздачі: ${shown.length}',
             style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
@@ -66,7 +127,7 @@ class TitlePage extends ConsumerWidget {
             style: TextStyle(color: AppColors.textSecondary),
           ),
         ),
-      for (final release in current.releases)
+      for (final release in shown)
         Padding(
           key: ValueKey((release.source, release.id)),
           padding: const EdgeInsets.only(bottom: 8),
@@ -88,48 +149,53 @@ class TitlePage extends ConsumerWidget {
             right: 0,
             top: 0,
             height: metrics.heroHeight,
-            child: PosterBackdrop(group: group),
+            child: PosterBackdrop(group: group, wide: true),
           ),
           SafeArea(
             bottom: false,
             child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                metrics.edge,
-                // Висоту панелі вже враховує SafeArea.
-                8,
-                metrics.edge,
-                32,
-              ),
-              children: wide
-                  ? [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 32,
-                        children: [
-                          SizedBox(width: metrics.poster * 1.3, child: poster),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _Info(group: current, best: best),
-                                ...releases,
-                              ],
+              // Висоту панелі вже враховує SafeArea.
+              padding: const EdgeInsets.only(top: 8, bottom: 32),
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 32,
+                          children: [
+                            SizedBox(
+                              width: metrics.poster * (tv ? 1 : 1.3),
+                              child: poster,
                             ),
-                          ),
-                        ],
-                      ),
-                    ]
-                  : [
-                      Center(
-                        child: SizedBox(
-                          width: metrics.poster * 1.25,
-                          child: poster,
+                            Expanded(child: info),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 20,
+                          children: [
+                            Center(
+                              child: SizedBox(
+                                width: metrics.poster * 1.25,
+                                child: poster,
+                              ),
+                            ),
+                            info,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      _Info(group: current, best: best),
-                      ...releases,
-                    ],
+                ),
+                // Ряди гортаються від краю до краю екрана.
+                ScreenshotsBlock(group: group),
+                CastBlock(group: group),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: releases,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
