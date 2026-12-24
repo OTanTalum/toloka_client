@@ -10,6 +10,7 @@ import '../search/title_group.dart';
 import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
 import '../sources/demo_source.dart';
+import '../sources/mazepa_source.dart';
 import '../sources/release_source.dart';
 import '../sources/site_client.dart';
 import '../sources/tmdb.dart';
@@ -43,6 +44,7 @@ final sourcesProvider = Provider<List<ReleaseSource>>(
       : [
           UtpSource(_site(ref, utpBase, 'utp_cookies')),
           TolokaSource(_site(ref, tolokaBase, 'toloka_cookies')),
+          MazepaSource(_site(ref, mazepaBase, 'mazepa_cookies')),
         ],
 );
 

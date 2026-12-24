@@ -21,11 +21,15 @@ class SiteClient {
   Future<void> clearSession() => _session.clear();
 
   /// HTML сторінки. Без збереженої сесії одразу повідомляє, що потрібен вхід.
-  Future<String> page(Uri relative, CancelSignal cancel) async {
+  Future<String> page(
+    Uri relative,
+    CancelSignal cancel, {
+    Map<String, String>? form,
+  }) async {
     if (await _session.header() == null) {
       throw const SourceException(SourceStatus.authRequired);
     }
-    final response = await request(relative, cancel);
+    final response = await request(relative, cancel, form: form);
     final body = responseText(response);
     if (body.contains('<title>Just a moment')) {
       throw const SourceException(SourceStatus.blocked);

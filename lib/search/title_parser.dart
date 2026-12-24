@@ -72,7 +72,8 @@ int? parseYear(String title) {
 }
 
 Quality? parseQuality(String text) {
-  final lower = text.toLowerCase();
+  // У «1080р» буває й українська літера.
+  final lower = text.toLowerCase().replaceAll(RegExp(r'(?<=\d)р'), 'p');
   for (final (quality, pattern) in _qualities) {
     if (pattern.hasMatch(lower)) return quality;
   }
@@ -104,7 +105,7 @@ final _nameEnd = [
   _rx(r'[(\[](?:19|20)\d{2}(?:\s*[-–]\s*(?:19|20)?\d{2,4})?[)\]]'),
   _anyYear,
   _word(
-    r'(?:2160|1080|720|576|480)[pi]?|4k|uhd|(?:bd|web|dvd|hd)-?(?:rip|remux|dl)',
+    r'(?:2160|1080|720|576|480)[piр]?|4k|uhd|(?:bd|web|dvd|hd)-?(?:rip|remux|dl)',
   ),
 ];
 final _brackets = _rx(r'[(\[][^)\]]*[)\]]');
