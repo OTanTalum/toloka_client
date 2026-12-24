@@ -144,6 +144,8 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     if (!mounted) return;
     _password.clear();
     if (!_signedIn) return;
+    await ref.read(libraryStoreProvider).clearAvailability();
+    if (!mounted) return;
     ref.read(searchProvider.notifier).refresh();
     await ref.read(homeProvider.notifier).refresh();
   }

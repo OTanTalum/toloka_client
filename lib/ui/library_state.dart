@@ -12,7 +12,17 @@ class LibraryState {
     this.queries = const [],
   });
 
+  /// Як збережено: сезони серіалу могли додати окремо.
   final List<TitleGroup> favorites;
+
+  /// Обране без повторів того самого серіалу.
+  List<TitleGroup> get favoriteTitles {
+    final seen = <TitleGroup>[];
+    for (final group in favorites) {
+      if (!seen.any(group.isSameTitle)) seen.add(group);
+    }
+    return seen;
+  }
 
   /// Усі відеофайли, від останнього переглянутого.
   final List<WatchEntry> history;

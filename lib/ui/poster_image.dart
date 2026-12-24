@@ -61,7 +61,7 @@ class PosterImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final url = _watchPoster(ref, group);
-    final placeholder = _TitlePlaceholder(name: group.name);
+    final placeholder = TitlePlaceholder(name: group.name);
     if (url == null) return placeholder;
     return LayoutBuilder(
       builder: (context, constraints) => RemoteImage(
@@ -109,8 +109,9 @@ class TitleColor extends StatelessWidget {
   }
 }
 
-class _TitlePlaceholder extends StatelessWidget {
-  const _TitlePlaceholder({required this.name});
+/// Назва замість зображення.
+class TitlePlaceholder extends StatelessWidget {
+  const TitlePlaceholder({super.key, required this.name});
 
   static const _padding = 12.0;
 

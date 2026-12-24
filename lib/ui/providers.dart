@@ -8,6 +8,7 @@ import '../search/models.dart';
 import '../search/search_service.dart';
 import '../search/title_group.dart';
 import '../sources/artwork_finder.dart';
+import '../sources/availability.dart';
 import '../sources/demo_source.dart';
 import '../sources/release_source.dart';
 import '../sources/site_client.dart';
@@ -133,6 +134,58 @@ final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
   if (url == null || !ref.mounted) return null;
   return await isWideImage(ref.watch(imageLoaderProvider)(url)) ? url : null;
 }, retry: (_, _) => null);
+
+final castProvider = FutureProvider.autoDispose
+    .family<List<TmdbActor>, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.findCast(group, cancel: cancel) ??
+          const [];
+    }, retry: (_, _) => null);
+
+final filmographyProvider = FutureProvider.autoDispose
+    .family<List<TmdbRole>, int>((ref, person) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+              .watch(tmdbProvider)
+              ?.filmography(person, cancel: cancel) ??
+          const [];
+    }, retry: (_, _) => null);
+
+final availabilityFinderProvider = Provider(
+  (ref) => AvailabilityFinder(
+    ref.watch(libraryStoreProvider),
+    ref.watch(sourcesProvider),
+  ),
+);
+
+/// Записи порівнюють множини й вкладені поля за посиланням, а не за вмістом.
+class CatalogRequest {
+  const CatalogRequest(this.title);
+
+  final TmdbTitle title;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CatalogRequest &&
+      other.title.kind == title.kind &&
+      other.title.id == title.id;
+
+  @override
+  int get hashCode => Object.hash(title.kind, title.id);
+}
+
+/// Роздачі фільму з каталогу; null — їх немає. Помилка — невідомо.
+/// Перевіряє, лише доки плитка на екрані.
+final availabilityProvider = FutureProvider.autoDispose
+    .family<TitleGroup?, CatalogRequest>((ref, request) {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return ref
+          .watch(availabilityFinderProvider)
+          .find(request.title, cancel: cancel);
+    }, retry: (_, _) => null);
 
 /// Скріншоти першої з кількох роздач, у якій вони є.
 final screenshotsProvider = FutureProvider.autoDispose

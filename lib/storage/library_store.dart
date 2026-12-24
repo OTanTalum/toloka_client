@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
 import '../sources/release_source.dart';
+import '../sources/tmdb.dart';
 import 'database.dart';
 import 'release_json.dart';
 
@@ -45,6 +46,10 @@ class LibraryStore {
   static const _artworkAge = Duration(days: 90);
   static const _retryArtworkAge = Duration(days: 3);
 
+  static const _availabilityPrefix = 'available:';
+  static const _availableAge = Duration(days: 14);
+  static const _missingAge = Duration(days: 3);
+
   final AppDatabase _db;
 
   Future<List<TitleGroup>> favorites() async {
@@ -65,7 +70,7 @@ class LibraryStore {
       );
 
   Future<void> removeFavorite(TitleGroup group) =>
-      (_db.delete(_db.favorites)..where((t) => t.key.equals(group.key))).go();
+      (_db.delete(_db.favorites)..where((t) => t.key.isIn(group.keys))).go();
 
   /// Від останнього переглянутого.
   Future<List<WatchEntry>> history() async {
@@ -130,6 +135,27 @@ class LibraryStore {
           fetchedAt: DateTime.now(),
         ),
       );
+
+  /// Роздачі фільму з каталогу, порожній список — їх немає.
+  /// null — ще не перевіряли або час перевірити знову.
+  Future<List<Release>?> availability(TmdbTitle title) async {
+    final saved = await cachedList(_availabilityId(title));
+    if (saved == null) return null;
+    final age = DateTime.now().difference(saved.fetchedAt);
+    final limit = saved.releases.isEmpty ? _missingAge : _availableAge;
+    return age > limit ? null : saved.releases;
+  }
+
+  Future<void> saveAvailability(TmdbTitle title, List<Release> releases) =>
+      cacheList(_availabilityId(title), releases);
+
+  /// Після підключення джерела відсутнє могло з'явитися.
+  Future<void> clearAvailability() => (_db.delete(
+    _db.cachedLists,
+  )..where((t) => t.id.like('$_availabilityPrefix%'))).go();
+
+  static String _availabilityId(TmdbTitle title) =>
+      '$_availabilityPrefix${title.kind.name}:${title.id}';
 
   /// null — ще не шукали або час пошукати знову.
   Future<Artwork?> artwork(TitleGroup group, {required bool tmdb}) async {

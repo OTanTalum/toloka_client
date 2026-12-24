@@ -47,6 +47,8 @@ void main() {
     expect(parseSeasons('А (Сезон 1) 2019'), (first: 1, last: 1));
     expect(parseSeasons('А Сезони 3-5'), (first: 3, last: 5));
     expect(parseSeasons('А / Season 2'), (first: 2, last: 2));
+    expect(parseSeasons('А. 2 сезон'), (first: 2, last: 2));
+    expect(parseSeasons('А 1-3 сезони'), (first: 1, last: 3));
     expect(parseSeasons('Фонтан (2006)'), isNull);
   });
 

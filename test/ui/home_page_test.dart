@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -10,7 +11,9 @@ import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/library_store.dart';
+import 'package:toloka_client/ui/person_page.dart';
 import 'package:toloka_client/ui/poster_image.dart';
 import 'package:toloka_client/ui/start_page.dart';
 import 'package:toloka_client/ui/theme.dart';
@@ -18,6 +21,7 @@ import 'package:toloka_client/ui/tiles.dart';
 import 'package:toloka_client/ui/title_page.dart';
 import 'package:toloka_client/ui/tv_layout.dart';
 
+import '../sources/fake_http.dart';
 import 'pump_app.dart';
 
 WatchEntry sintel({required int minute}) {
@@ -242,6 +246,58 @@ void main() {
     expect(find.byType(HomeBanner), findsOneWidget);
   });
 
+  testWidgets('актор веде до своїх фільмів, доступні можна відкрити', (
+    tester,
+  ) async {
+    await pumpApp(tester, tmdb: fakeTmdb());
+    // Паузи між запитами минають лише разом із часом тесту.
+    Future<void> wait() async {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    await wait();
+    expect(find.text('Актори'), findsOneWidget);
+    await tester.tap(find.text('Timothée Chalamet'));
+    await tester.pumpAndSettle();
+    await wait();
+    expect(find.text('4K'), findsOneWidget);
+    expect(find.text('Немає'), findsOneWidget);
+
+    await tester.tap(find.text('Вонка').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonPage), findsOneWidget);
+    await tester.tap(
+      find
+          .descendant(of: find.byType(PersonPage), matching: find.text('Дюна'))
+          .last,
+    );
+    await tester.pumpAndSettle();
+    await wait();
+    expect(find.byType(PersonPage), findsNothing);
+    expect(find.byType(ReleaseRow), findsWidgets);
+  });
+
+  testWidgets('без ключа TMDB блоку акторів немає', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Актори'), findsNothing);
+  });
+
+  testWidgets('сезони серіалу перемикаються на його сторінці', (tester) async {
+    await pumpApp(tester, sources: [_Series()]);
+    expect(find.byType(PosterTile), findsOneWidget);
+    await tester.tap(find.byType(PosterTile));
+    await tester.pumpAndSettle();
+    expect(find.text('Роздачі сезону 1: 1'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Сезон 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Роздачі сезону 2: 2'), findsOneWidget);
+  });
+
   group('телевізор', () {
     const size = Size(960, 540);
     Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -261,6 +317,34 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(TitlePage), findsOneWidget);
+    });
+
+    testWidgets('від фільму через актора до іншого фільму пультом', (
+      tester,
+    ) async {
+      await pumpApp(tester, size: size, tv: true, tmdb: fakeTmdb());
+      Future<void> wait() async {
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+
+      // Банер з’являється після відповіді TMDB і забирає фокус.
+      await wait();
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.select);
+      await wait();
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.select);
+      expect(find.byType(PersonPage), findsOneWidget);
+      // Фокус одразу на першому фільмі, він доступний.
+      await wait();
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.select);
+      expect(find.byType(PersonPage), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.select);
+      expect(find.byType(TitlePage), findsOneWidget);
+      await wait();
     });
 
     testWidgets('меню розкривається під фокусом і відкриває розділ', (
@@ -349,6 +433,62 @@ class _LongName extends DemoSource {
           sourceUrl: Uri.https('a.test'),
         ),
       ]);
+}
+
+Tmdb fakeTmdb() {
+  Map<String, Object?> film(int id, String title, String original, int year) =>
+      {
+        'id': id,
+        'media_type': 'movie',
+        'title': title,
+        'original_title': original,
+        'release_date': '$year-01-01',
+        'poster_path': '/$id.jpg',
+        'character': 'X',
+      };
+  final dune = film(1, 'Дюна', 'Dune', 2021);
+  final (dio, _) = fakeDio(
+    (request) => reply(
+      jsonEncode(switch (request.uri.path) {
+        '/3/search/multi' => {
+          'results': [
+            dune,
+            film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
+          ],
+        },
+        '/3/movie/1/credits' || '/3/movie/3/credits' => {
+          'cast': [
+            {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},
+          ],
+        },
+        '/3/person/7/combined_credits' => {
+          'cast': [dune, film(2, 'Вонка', 'Wonka', 2023)],
+        },
+        final path => throw StateError(path),
+      }),
+    ),
+  );
+  return Tmdb(dio, 'key');
+}
+
+class _Series extends DemoSource {
+  static final _releases = [
+    for (final (id, title) in [
+      ('1', 'Тіні / Shadows (Сезон 1) (2019) 1080p'),
+      ('2', 'Тіні / Shadows (Сезон 2) (2021) 1080p'),
+      ('3', 'Shadows S02E01 2021 720p'),
+    ])
+      describeRelease(
+        id: id,
+        source: DemoSource.sourceId,
+        title: title,
+        sourceUrl: Uri.https('a.test'),
+      ),
+  ];
+
+  @override
+  Future<SourcePage> latest({required CancelSignal cancel}) async =>
+      SourcePage(_releases);
 }
 
 /// Новинки знають лише одну роздачу фільму, пошук — усі.

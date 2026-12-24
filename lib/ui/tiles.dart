@@ -18,11 +18,15 @@ class FocusableTile extends StatefulWidget {
     required this.onTap,
     required this.builder,
     this.scale = 1.06,
+    this.autofocus = false,
   });
 
   /// Повний опис для зчитувача екрана.
   final String label;
-  final VoidCallback onTap;
+
+  /// null — плитка лише для перегляду, але пульт може на ній стати.
+  final VoidCallback? onTap;
+  final bool autofocus;
   final Widget Function(BuildContext context, bool focused) builder;
   final double scale;
 
@@ -48,16 +52,19 @@ class _FocusableTileState extends State<FocusableTile> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    button: true,
+    button: widget.onTap != null,
     label: widget.label,
     excludeSemantics: true,
     onTap: widget.onTap,
     child: FocusableActionDetector(
-      mouseCursor: SystemMouseCursors.click,
+      autofocus: widget.autofocus,
+      mouseCursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
       onShowFocusHighlight: _highlight,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) => widget.onTap(),
+          onInvoke: (_) => widget.onTap?.call(),
         ),
       },
       child: GestureDetector(
@@ -378,6 +385,32 @@ class PosterSliverGrid extends ConsumerWidget {
   final void Function(TitleGroup group, Object heroTag) onTap;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) => PosterGrid(
+    itemCount: groups.length,
+    itemBuilder: (_, index) {
+      final group = groups[index];
+      final tag = '$heroPrefix/${group.key}';
+      return PosterTile(
+        group: group,
+        heroTag: tag,
+        onTap: () => onTap(group, tag),
+      );
+    },
+  );
+}
+
+/// Сітка плиток розміру постера з підписом.
+class PosterGrid extends ConsumerWidget {
+  const PosterGrid({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final metrics = TileMetrics.of(context, tv: tv);
@@ -398,16 +431,8 @@ class PosterSliverGrid extends ConsumerWidget {
               mainAxisSpacing: 16,
               mainAxisExtent: PosterTile.height(context, tile, tv: tv),
             ),
-            itemCount: groups.length,
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              final tag = '$heroPrefix/${group.key}';
-              return PosterTile(
-                group: group,
-                heroTag: tag,
-                onTap: () => onTap(group, tag),
-              );
-            },
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
           );
         },
       ),

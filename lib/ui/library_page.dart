@@ -17,7 +17,7 @@ class LibraryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(libraryProvider).value ?? const LibraryState();
     final history = library.titles;
-    final favorites = library.favorites;
+    final favorites = library.favoriteTitles;
     return Scaffold(
       appBar: AppBar(title: const Text('Моє')),
       body: favorites.isEmpty && history.isEmpty

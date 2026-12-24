@@ -25,6 +25,7 @@ TitleGroup titled(String title) => groupReleases([
 ]).single;
 
 Map<String, Object?> film(String title, String date, {String? path}) => {
+  'id': 1,
   'media_type': 'movie',
   'title': title,
   'original_title': title,
@@ -60,12 +61,13 @@ void main() {
           results([
             film('Dune', '1984-12-14', path: '/old.jpg'),
             {
+              'id': 2,
               'media_type': 'tv',
               'name': 'Dune',
               'first_air_date': '2021-01-01',
               'poster_path': '/tv.jpg',
             },
-            {'media_type': 'person', 'name': 'Dune'},
+            {'id': 3, 'media_type': 'person', 'name': 'Dune'},
             film('Dune', '2021-09-15', path: '/new.jpg'),
           ]),
         ),
@@ -108,6 +110,7 @@ void main() {
       final found = parseTmdbSearch(
         results([
           {
+            'id': 2,
             'media_type': 'tv',
             'name': 'The Institute',
             'first_air_date': '2023-07-13',
