@@ -60,15 +60,31 @@ class Artworks extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// Налаштування у JSON.
+class Preferences extends Table {
+  TextColumn get id => text()();
+  TextColumn get data => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
-  tables: [Favorites, WatchPositions, RecentQueries, CachedLists, Artworks],
+  tables: [
+    Favorites,
+    WatchPositions,
+    RecentQueries,
+    CachedLists,
+    Artworks,
+    Preferences,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'library'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -78,6 +94,7 @@ class AppDatabase extends _$AppDatabase {
         await m.deleteTable('posters');
         await m.createTable(artworks);
       }
+      if (from < 3) await m.createTable(preferences);
     },
   );
 }

@@ -7,6 +7,7 @@ import 'formatting.dart';
 import 'home_state.dart';
 import 'providers.dart';
 import 'search_state.dart';
+import 'subtitle_panel.dart';
 
 /// Налаштування: вхід у всі джерела, яким потрібен акаунт.
 class AccountsPage extends ConsumerWidget {
@@ -45,6 +46,22 @@ class AccountsPage extends ConsumerWidget {
               ),
             for (final source in accounts)
               AccountCard(key: ValueKey(source.id), source: source),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+              child: Text(
+                'Перегляд',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.subtitles_outlined),
+                title: const Text('Субтитри'),
+                subtitle: const Text('Розмір, висота, колір і фон'),
+                onTap: () => showSubtitlePanel(context),
+              ),
+            ),
             if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
           ],
         ),

@@ -5,16 +5,24 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../torrent/subtitle_tracks.dart';
 import 'formatting.dart';
 import 'player_controls.dart';
+import 'subtitle_overlay.dart';
 import 'theme.dart';
 
 /// Керування пультом: OK — пауза, ліворуч і праворуч — перемотування,
 /// вгору або вниз — звук, субтитри та швидкість, «Назад» ховає панель.
 class TvPlayerControls extends StatefulWidget {
-  const TvPlayerControls({super.key, required this.video, required this.title});
+  const TvPlayerControls({
+    super.key,
+    required this.video,
+    required this.subtitles,
+    required this.title,
+  });
 
   final VideoController video;
+  final PlayerSubtitles subtitles;
   final String title;
 
   @override
@@ -23,6 +31,7 @@ class TvPlayerControls extends StatefulWidget {
 
 class _TvPlayerControlsState extends State<TvPlayerControls> {
   static const _step = Duration(seconds: 10);
+  static const _controlsHeight = 120.0;
   static const _hideAfter = Duration(seconds: 5);
 
   final _videoFocus = FocusNode(debugLabel: 'video');
@@ -50,8 +59,11 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     if (!_visible) setState(() => _visible = true);
     _hideTimer?.cancel();
     _hideTimer = Timer(_hideAfter, () {
-      // На паузі або в меню панель лишається.
-      if (_player.state.playing && !_menuFocus.hasFocus) _hide();
+      if (!mounted) return;
+      // На паузі або в меню панель лишається. Відкрите меню — окремий
+      // маршрут: приховування забрало б у нього фокус.
+      final menuOpen = !(ModalRoute.isCurrentOf(context) ?? true);
+      if (_player.state.playing && !_menuFocus.hasFocus && !menuOpen) _hide();
     });
   }
 
@@ -111,7 +123,16 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Video(controller: widget.video, controls: NoVideoControls),
+          Video(
+            controller: widget.video,
+            controls: NoVideoControls,
+            subtitleViewConfiguration: hiddenSubtitleView,
+          ),
+          SubtitleOverlay(
+            player: _player,
+            subtitles: widget.subtitles,
+            lift: _visible ? _controlsHeight : 0,
+          ),
           if (_visible) _overlay(context),
         ],
       ),
@@ -177,7 +198,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 ).copyWith(focusColor: AppColors.accent.withValues(alpha: 0.5)),
                 child: Row(
                   children: [
-                    TracksMenu(player: _player),
+                    AudioMenu(player: _player),
+                    SubtitlesButton(subtitles: widget.subtitles),
                     SpeedMenu(player: _player),
                   ],
                 ),
@@ -204,8 +226,13 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
         _menuFocus.nextFocus();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.select || LogicalKeyboardKey.enter:
-        // Відкриває меню стандартна дія кнопки, не пауза.
-        return KeyEventResult.skipRemainingHandlers;
+        // Натискає кнопку сама: далі подія дійшла б до паузи, а зупинена
+        // не дійшла б до стандартної дії кнопки.
+        final button = FocusManager.instance.primaryFocus?.context;
+        if (event is KeyDownEvent && button != null) {
+          Actions.maybeInvoke(button, const ActivateIntent());
+        }
+        return KeyEventResult.handled;
       default:
         return KeyEventResult.ignored;
     }
