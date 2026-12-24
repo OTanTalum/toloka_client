@@ -34,6 +34,13 @@ jobs:
           cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build torrent engine
         run: gradle -p desktop_engine bundle
+      # Інакше Java не запуститься з теки, назва якої поза системним кодуванням,
+      # наприклад C:\Users\Олег на англійській Windows.
+      - name: Switch the engine to UTF-8 paths
+        run: |
+          mt=$(ls "/c/Program Files (x86)/Windows Kits/10/bin"/10.*/x64/mt.exe | tail -1)
+          MSYS_NO_PATHCONV=1 "$mt" -nologo -manifest desktop_engine/utf8.manifest \
+            "-updateresource:desktop_engine/build/engine/runtime/bin/javaw.exe;#1"
       - name: Build app
         run: flutter build windows --release
       # Чернетку релізу бачить лише той, хто може писати в репозиторій.
@@ -56,7 +63,8 @@ jobs:
           pip install -q pyautogui pillow libtorrent imageio-ffmpeg
           python .github/seed_smoke.py 20000 "$T" > "$SHOTS/seed.txt" 2>&1 &
           sleep 45
-          for i in 1 2; do timeout 100 python .github/engine_smoke.py "$(cygpath -m "$PWD")/build/windows/x64/runner/Release/engine" "$T/Тека рушія" "$T/demo.torrent" 2>&1 | tee -a "$SHOTS/engine.txt" || true; done
+          mkdir "$T/Олег"; cp -r build/windows/x64/runner/Release/engine "$T/Олег/engine"
+          for i in 1 2; do timeout 100 python .github/engine_smoke.py "$T/Олег/engine" "$T/Тека рушія" "$T/demo.torrent" 2>&1 | tee -a "$SHOTS/engine.txt" || true; done
           powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
           cp -r build/windows/x64/runner/Release "$RUNNER_TEMP/real"
           python - <<'P'
