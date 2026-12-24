@@ -7,22 +7,26 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../torrent/subtitle_tracks.dart';
 import 'formatting.dart';
+import 'next_episode.dart';
 import 'player_controls.dart';
 import 'subtitle_overlay.dart';
 import 'theme.dart';
 
 /// Керування пультом: OK — пауза, ліворуч і праворуч — перемотування,
-/// вгору або вниз — звук, субтитри та швидкість, «Назад» ховає панель.
+/// вгору або вниз — звук, субтитри та швидкість, «Назад» ховає панель або
+/// відмовляється від наступної серії.
 class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({
     super.key,
     required this.video,
     required this.subtitles,
+    required this.next,
     required this.title,
   });
 
   final VideoController video;
   final PlayerSubtitles subtitles;
+  final NextEpisode next;
   final String title;
 
   @override
@@ -36,6 +40,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
 
   final _videoFocus = FocusNode(debugLabel: 'video');
   final _menuFocus = FocusScopeNode(debugLabel: 'menu');
+  final _nextFocus = FocusScopeNode(debugLabel: 'next');
+  final _playNextFocus = FocusNode(debugLabel: 'play next');
+  NextEpisodeStatus _nextStatus = NextEpisodeStatus.hidden;
   Timer? _hideTimer;
   bool _visible = true;
 
@@ -44,14 +51,18 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   @override
   void initState() {
     super.initState();
+    widget.next.addListener(_onNext);
     _show();
   }
 
   @override
   void dispose() {
+    widget.next.removeListener(_onNext);
     _hideTimer?.cancel();
     _videoFocus.dispose();
     _menuFocus.dispose();
+    _playNextFocus.dispose();
+    _nextFocus.dispose();
     super.dispose();
   }
 
@@ -67,8 +78,25 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     });
   }
 
+  /// Картка забирає фокус у відео, але не у відкритого меню.
+  void _onNext() {
+    final status = widget.next.status;
+    if (status == _nextStatus) return;
+    final focused = _videoFocus.hasPrimaryFocus || _nextFocus.hasFocus;
+    setState(() => _nextStatus = status);
+    if (focused) _focusVideo();
+  }
+
+  void _focusVideo() {
+    if (!widget.next.offered) return _videoFocus.requestFocus();
+    // Кнопки з'являться лише в наступному кадрі.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.next.offered) _playNextFocus.requestFocus();
+    });
+  }
+
   void _hide() {
-    _videoFocus.requestFocus();
+    _focusVideo();
     if (mounted) setState(() => _visible = false);
   }
 
@@ -82,6 +110,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // Поки вмикається наступна серія, працює лише «Назад».
+    if (widget.next.loading) return KeyEventResult.ignored;
     final repeat = event is KeyRepeatEvent;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.mediaRewind:
@@ -112,9 +142,13 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_visible,
+    canPop:
+        _nextStatus == NextEpisodeStatus.loading ||
+        (!_visible && _nextStatus == NextEpisodeStatus.hidden),
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _hide();
+      if (didPop) return;
+      if (widget.next.offered) return widget.next.decline();
+      _hide();
     },
     child: Focus(
       focusNode: _videoFocus,
@@ -134,6 +168,22 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
             lift: _visible ? _controlsHeight : 0,
           ),
           if (_visible) _overlay(context),
+          Focus(
+            canRequestFocus: false,
+            onKeyEvent: (_, event) => _onButtonsKey(
+              _nextFocus,
+              event,
+              leave: _videoFocus.requestFocus,
+            ),
+            child: FocusScope(
+              node: _nextFocus,
+              child: NextEpisodeOverlay(
+                next: widget.next,
+                playFocus: _playNextFocus,
+                margin: const EdgeInsets.fromLTRB(48, 24, 48, 136),
+              ),
+            ),
+          ),
         ],
       ),
     ),
@@ -189,7 +239,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           const SizedBox(height: 8),
           Focus(
             canRequestFocus: false,
-            onKeyEvent: _onMenuKey,
+            onKeyEvent: (_, event) =>
+                _onButtonsKey(_menuFocus, event, leave: _focusVideo),
             child: FocusScope(
               node: _menuFocus,
               child: Theme(
@@ -211,19 +262,24 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     ),
   );
 
-  /// У меню стрілки ходять між кнопками, а не перемотують.
-  KeyEventResult _onMenuKey(FocusNode node, KeyEvent event) {
+  /// Серед кнопок стрілки ходять між ними, а не перемотують.
+  /// Вгору або вниз — [leave].
+  KeyEventResult _onButtonsKey(
+    FocusScopeNode buttons,
+    KeyEvent event, {
+    required VoidCallback leave,
+  }) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown:
-        _videoFocus.requestFocus();
+        leave();
         _show();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowLeft:
-        _menuFocus.previousFocus();
+        buttons.previousFocus();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowRight:
-        _menuFocus.nextFocus();
+        buttons.nextFocus();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.select || LogicalKeyboardKey.enter:
         // Натискає кнопку сама: далі подія дійшла б до паузи, а зупинена

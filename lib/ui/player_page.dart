@@ -8,13 +8,17 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../search/models.dart';
 import '../search/title_group.dart';
+import '../search/title_parser.dart';
 import '../sources/release_source.dart';
 import '../storage/library_store.dart';
+import '../torrent/episodes.dart';
 import '../torrent/subtitle_tracks.dart';
+import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
+import 'next_episode.dart';
 import 'player_controls.dart';
 import 'providers.dart';
 import 'subtitle_state.dart';
@@ -50,14 +54,25 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   late final TorrentPlayer _torrent;
   late final LibraryNotifier _library;
+  late final NextEpisode _next = NextEpisode(onPlay: _playNext);
+  late TorrentData _data;
+  List<TorrentVideo> _videos = const [];
   TorrentVideo? _file;
+
+  /// Попередню серію закрито, а наступну ще не відкрито.
+  bool _switching = false;
   int _polls = 0;
   Player? _player;
+  VideoController? _controller;
+
+  /// null — показувати ще нічого.
   VideoController? _video;
   PlayerSubtitles? _subtitles;
   StreamSubscription<Tracks>? _tracks;
   Timer? _statsTimer;
   StreamSubscription<String>? _errors;
+  StreamSubscription<Duration>? _positions;
+  StreamSubscription<bool>? _completed;
 
   List<TorrentVideo>? _choices;
   TorrentStats? _stats;
@@ -81,7 +96,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       Future.microtask(() => _library.saveEntry(entry));
     }
     _errors?.cancel();
+    _positions?.cancel();
+    _completed?.cancel();
     _tracks?.cancel();
+    _next.dispose();
     _subtitles?.dispose();
     _player?.dispose();
     _torrent.close();
@@ -91,39 +109,101 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Future<void> _start() => _guard(() async {
     final data = await ref.read(torrentLoaderProvider)(widget.release);
     if (!mounted) return;
+    _data = data;
     setState(() => _message = 'Читаємо список файлів…');
-    final videos = await _torrent.open(data);
+    final videos = _videos = await _torrent.open(data);
     if (!mounted) return;
     if (videos.length == 1) return _play(videos.single);
     if (videos.where((v) => v.name == widget.fileName).firstOrNull
         case final file?) {
       return _play(file);
     }
-    videos.sort((a, b) => a.name.compareTo(b.name));
+    videos.sort(compareEpisodes);
     setState(() => _choices = videos);
   });
 
-  Future<void> _play(TorrentVideo file) => _guard(() async {
+  Future<void> _play(TorrentVideo file) => _guard(() {
     setState(() {
       _choices = null;
       _message = 'Шукаємо учасників роздачі…';
     });
+    return _load(file);
+  });
+
+  /// Плеєр лишається той самий, тому повноекранний режим, швидкість і вибрані
+  /// доріжки зберігаються.
+  Future<void> _playNext(TorrentVideo file) => _guard(() async {
+    if (_entry(finished: true) case final entry?) {
+      unawaited(_library.saveEntry(entry));
+    }
+    _statsTimer?.cancel();
+    _switching = true;
+    setState(() => _stats = null);
+    await _player!.stop();
+    if (!mounted) return;
+    await _torrent.open(_data);
+    if (!mounted) return;
+    await _load(file);
+  });
+
+  Future<void> _load(TorrentVideo file) async {
     final url = await _torrent.stream(file.index);
     final library = await ref.read(libraryProvider.future);
     final store = ref.read(libraryStoreProvider);
     final subtitleDelay = await store.subtitleDelay(widget.release, file.name);
     if (!mounted) return;
     _file = file;
+    final player = _player ?? await _createPlayer();
+    await _subtitles?.restart(subtitleDelay);
+    if (!mounted) return;
+    _switching = false;
+    await player.open(
+      Media(
+        '$url',
+        start: library.positionOf(widget.release, file.name) ?? Duration.zero,
+      ),
+    );
+    if (!mounted) return;
+    _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
+    setState(() => _video = _controller);
+    if (player.state.duration == Duration.zero) {
+      await player.stream.duration.firstWhere(
+        (d) => d > Duration.zero,
+        orElse: () => Duration.zero,
+      );
+    }
+    if (mounted) _next.prepare(_after(file));
+  }
+
+  /// Кілька файлів фільму — це частини або доповнення, їх не чіпаємо.
+  TorrentVideo? _after(TorrentVideo file) =>
+      widget.group.kind == TitleKind.series ||
+          parseKind(file.name) == TitleKind.series
+      ? nextEpisode(_videos, file)
+      : null;
+
+  Future<Player> _createPlayer() async {
     final player = _player = Player(
       configuration: const PlayerConfiguration(bufferSize: _bufferBytes),
     );
-    final video = VideoController(player);
+    _controller = VideoController(player);
     _errors = player.stream.error.listen((message) {
       debugPrint('Player: $message');
       // Помилки окремих доріжок не зупиняють уже запущене відео.
-      if (player.state.duration == Duration.zero) {
+      if (!_switching && player.state.duration == Duration.zero) {
         _fail('Плеєр не зміг відкрити файл');
       }
+    });
+    void updateNext() => _next.update(
+      player.state.position,
+      player.state.duration,
+      player.state.rate,
+    );
+    _positions = player.stream.position.listen((_) => updateNext());
+    _completed = player.stream.completed.listen((completed) {
+      if (!completed) return;
+      updateNext();
+      _next.finish();
     });
     if (player.platform case final NativePlayer native) {
       await native.setProperty('alang', 'ukr,uk');
@@ -134,22 +214,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       await native.setProperty('cache-pause-wait', '2');
       // Рідкісна роздача може довго віддавати потрібну частину.
       await native.setProperty('network-timeout', '600');
+      final store = ref.read(libraryStoreProvider);
       final subtitles = _subtitles = PlayerSubtitles(
         MpvSubtitleEngine(player, native),
         onDelayChanged: (delay) =>
-            store.saveSubtitleDelay(widget.release, file.name, delay),
+            store.saveSubtitleDelay(widget.release, _file!.name, delay),
       );
-      await _showSubtitles(subtitles, subtitleDelay);
+      await _showSubtitles(subtitles);
     }
-    await player.open(
-      Media('$url', start: library.positionOf(widget.release, file.name)),
-    );
-    if (!mounted) return;
-    _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
-    setState(() => _video = video);
-  });
+    return player;
+  }
 
-  Future<void> _showSubtitles(PlayerSubtitles subtitles, Duration delay) async {
+  Future<void> _showSubtitles(PlayerSubtitles subtitles) async {
     var settings = await ref.read(subtitleSettingsProvider.future);
     if (!mounted) return;
     ref.listenManual(subtitleSettingsProvider, (_, next) {
@@ -160,10 +236,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     });
     _tracks = _player!.stream.tracks.listen((_) => subtitles.refresh(settings));
     await subtitles.applyStyle(settings);
-    if (delay != Duration.zero && mounted) await subtitles.setDelay(delay);
   }
 
-  WatchEntry? _entry() {
+  WatchEntry? _entry({bool finished = false}) {
     final file = _file;
     final state = _player?.state;
     if (file == null || state == null || state.position < _minWatched) {
@@ -173,7 +248,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       group: widget.group,
       release: widget.release,
       fileName: file.name,
-      position: state.position,
+      position: finished ? state.duration : state.position,
       duration: state.duration,
       watchedAt: DateTime.now(),
     );
@@ -218,6 +293,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     if (!mounted) return;
     _statsTimer?.cancel();
     _player?.stop();
+    // Повноекранне відео — окремий маршрут, він закрив би повідомлення.
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive && !route.isCurrent) {
+      Navigator.of(context).popUntil((r) => r == route);
+    }
     setState(() {
       _failed = true;
       _video = null;
@@ -236,6 +316,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         body: TvPlayerControls(
           video: video,
           subtitles: subtitles,
+          next: _next,
           title: widget.group.name,
         ),
       );
@@ -253,6 +334,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   : PlayerControls(
                       video: video,
                       subtitles: subtitles,
+                      next: _next,
                       title: widget.group.name,
                     ),
             ),

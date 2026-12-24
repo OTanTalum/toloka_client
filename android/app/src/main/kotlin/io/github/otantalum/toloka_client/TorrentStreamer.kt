@@ -60,7 +60,14 @@ class TorrentStreamer(private val directory: File, cache: File) {
         val files = params.torrentInfo.files()
         val videos = (0 until files.numFiles())
             .filter { files.fileName(it).substringAfterLast('.').lowercase() in VIDEO_EXTENSIONS }
-            .map { mapOf("index" to it, "name" to files.fileName(it), "size" to files.fileSize(it)) }
+            .map {
+                mapOf(
+                    "index" to it,
+                    "name" to files.fileName(it),
+                    "path" to files.filePath(it),
+                    "size" to files.fileSize(it),
+                )
+            }
         if (videos.isEmpty()) throw StreamException("no_video")
         return videos
     }

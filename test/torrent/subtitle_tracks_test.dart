@@ -63,6 +63,30 @@ void main() {
     expect(engine.selected, '1');
   });
 
+  test(
+    'у наступній серії вибір відновлюється знову, а затримка своя',
+    () async {
+      final engine = FakeSubtitleEngine([
+        subtitleTrack(1, lang: 'eng', selected: true),
+        subtitleTrack(2, lang: 'ukr'),
+      ]);
+      final saved = <Duration>[];
+      final subtitles = PlayerSubtitles(engine, onDelayChanged: saved.add);
+      addTearDown(subtitles.dispose);
+      const settings = SubtitleSettings(choice: SubtitleChoice(language: 'uk'));
+      await subtitles.refresh(settings);
+      await subtitles.setDelay(const Duration(seconds: 2));
+      await engine.select('1');
+
+      await subtitles.restart(Duration.zero);
+      expect(subtitles.options, isEmpty);
+      expect(engine.properties['sub-delay'], '0.0');
+      expect(saved, [const Duration(seconds: 2)]);
+      await subtitles.refresh(settings);
+      expect(engine.selected, '2');
+    },
+  );
+
   test('вимкнені субтитри лишаються вимкненими в наступному файлі', () async {
     final engine = FakeSubtitleEngine([
       subtitleTrack(1, lang: 'ukr', selected: true),
