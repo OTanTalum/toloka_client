@@ -10,12 +10,14 @@ import '../search/models.dart';
 import '../search/title_group.dart';
 import '../sources/release_source.dart';
 import '../storage/library_store.dart';
+import '../torrent/subtitle_tracks.dart';
 import '../torrent/torrent_player.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
 import 'player_controls.dart';
 import 'providers.dart';
+import 'subtitle_state.dart';
 import 'tv_player_controls.dart';
 
 /// Перегляд торента під час завантаження.
@@ -52,6 +54,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   int _polls = 0;
   Player? _player;
   VideoController? _video;
+  PlayerSubtitles? _subtitles;
+  StreamSubscription<Tracks>? _tracks;
   Timer? _statsTimer;
   StreamSubscription<String>? _errors;
 
@@ -77,6 +81,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       Future.microtask(() => _library.saveEntry(entry));
     }
     _errors?.cancel();
+    _tracks?.cancel();
+    _subtitles?.dispose();
     _player?.dispose();
     _torrent.close();
     super.dispose();
@@ -104,6 +110,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     });
     final url = await _torrent.stream(file.index);
     final library = await ref.read(libraryProvider.future);
+    final store = ref.read(libraryStoreProvider);
+    final subtitleDelay = await store.subtitleDelay(widget.release, file.name);
     if (!mounted) return;
     _file = file;
     final player = _player = Player(
@@ -126,6 +134,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       await native.setProperty('cache-pause-wait', '2');
       // Рідкісна роздача може довго віддавати потрібну частину.
       await native.setProperty('network-timeout', '600');
+      final subtitles = _subtitles = PlayerSubtitles(
+        MpvSubtitleEngine(player, native),
+        onDelayChanged: (delay) =>
+            store.saveSubtitleDelay(widget.release, file.name, delay),
+      );
+      await _showSubtitles(subtitles, subtitleDelay);
     }
     await player.open(
       Media('$url', start: library.positionOf(widget.release, file.name)),
@@ -134,6 +148,20 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
     setState(() => _video = video);
   });
+
+  Future<void> _showSubtitles(PlayerSubtitles subtitles, Duration delay) async {
+    var settings = await ref.read(subtitleSettingsProvider.future);
+    if (!mounted) return;
+    ref.listenManual(subtitleSettingsProvider, (_, next) {
+      if (next.value case final value?) {
+        settings = value;
+        subtitles.applyStyle(value);
+      }
+    });
+    _tracks = _player!.stream.tracks.listen((_) => subtitles.refresh(settings));
+    await subtitles.applyStyle(settings);
+    if (delay != Duration.zero && mounted) await subtitles.setDelay(delay);
+  }
 
   WatchEntry? _entry() {
     final file = _file;
@@ -201,10 +229,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Widget build(BuildContext context) {
     final video = _video;
     final stats = _stats;
-    if (video != null && ref.watch(isTvProvider)) {
+    final subtitles = _subtitles;
+    if (video != null && subtitles != null && ref.watch(isTvProvider)) {
       return Scaffold(
         backgroundColor: Colors.black,
-        body: TvPlayerControls(video: video, title: widget.group.name),
+        body: TvPlayerControls(
+          video: video,
+          subtitles: subtitles,
+          title: widget.group.name,
+        ),
       );
     }
     return Scaffold(
@@ -215,9 +248,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         child: Column(
           children: [
             Expanded(
-              child: video == null
+              child: video == null || subtitles == null
                   ? _waiting()
-                  : PlayerControls(video: video, title: widget.group.name),
+                  : PlayerControls(
+                      video: video,
+                      subtitles: subtitles,
+                      title: widget.group.name,
+                    ),
             ),
             if (video != null)
               Padding(
