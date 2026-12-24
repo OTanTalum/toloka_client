@@ -8,6 +8,7 @@ import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
 import 'database.dart';
 import 'release_json.dart';
+import 'subtitle_settings.dart';
 
 /// Незавершений або завершений перегляд одного відеофайлу.
 class WatchEntry {
@@ -49,6 +50,9 @@ class LibraryStore {
   static const _availabilityPrefix = 'available:';
   static const _availableAge = Duration(days: 14);
   static const _missingAge = Duration(days: 3);
+
+  static const _subtitles = 'subtitles';
+  static const _delayPrefix = 'subtitle-delay:';
 
   final AppDatabase _db;
 
@@ -96,7 +100,57 @@ class LibraryStore {
         ),
       );
 
-  Future<void> clearHistory() => _db.delete(_db.watchPositions).go();
+  /// Затримки субтитрів теж зберігають назви переглянутих файлів.
+  Future<void> clearHistory() => _db.transaction(() async {
+    await _db.delete(_db.watchPositions).go();
+    await (_db.delete(
+      _db.preferences,
+    )..where((t) => t.id.like('$_delayPrefix%'))).go();
+  });
+
+  Future<SubtitleSettings> subtitleSettings() async {
+    final json = await _preference(_subtitles);
+    return json is Map
+        ? SubtitleSettings.fromJson(json.cast())
+        : const SubtitleSettings();
+  }
+
+  Future<void> saveSubtitleSettings(SubtitleSettings settings) =>
+      _savePreference(_subtitles, settings.toJson());
+
+  /// Затримка виправляє розбіжність одного файлу, тому на інші не діє.
+  Future<Duration> subtitleDelay(Release release, String fileName) async {
+    final ms = await _preference(_delayId(release, fileName));
+    return ms is int ? Duration(milliseconds: ms) : Duration.zero;
+  }
+
+  Future<void> saveSubtitleDelay(
+    Release release,
+    String fileName,
+    Duration delay,
+  ) async {
+    final id = _delayId(release, fileName);
+    if (delay != Duration.zero) {
+      return _savePreference(id, delay.inMilliseconds);
+    }
+    await (_db.delete(_db.preferences)..where((t) => t.id.equals(id))).go();
+  }
+
+  static String _delayId(Release release, String fileName) =>
+      '$_delayPrefix${release.source}/${release.id}/$fileName';
+
+  Future<Object?> _preference(String id) async {
+    final row = await (_db.select(
+      _db.preferences,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    return row == null ? null : jsonDecode(row.data);
+  }
+
+  Future<void> _savePreference(String id, Object data) => _db
+      .into(_db.preferences)
+      .insertOnConflictUpdate(
+        PreferencesCompanion.insert(id: id, data: jsonEncode(data)),
+      );
 
   Future<List<String>> recentQueries() async {
     final rows =
