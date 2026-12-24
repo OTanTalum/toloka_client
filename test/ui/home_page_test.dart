@@ -168,6 +168,24 @@ void main() {
     expect(find.byType(TitlePage), findsOneWidget);
   });
 
+  testWidgets('на планшеті ряд скріншотів не заходить на постер', (
+    tester,
+  ) async {
+    for (final size in const [Size(800, 1280), Size(1280, 800)]) {
+      await pumpApp(tester, size: size, sources: [const FakeScreenshots()]);
+      await search(tester, 'dune 2021');
+      await tester.tap(find.byType(PosterTile).first);
+      await tester.pumpAndSettle();
+      final page = find.byType(TitlePage);
+      Rect rect(Type type) => tester.getRect(
+        find.descendant(of: page, matching: find.byType(type)).first,
+      );
+      final rail = rect(TileRail);
+      expect(rail.top, greaterThanOrEqualTo(rect(PosterImage).bottom));
+      expect((rail.left, rail.right), (0, size.width));
+    }
+  });
+
   testWidgets('без скріншотів блок не з’являється', (tester) async {
     await pumpApp(tester, sources: [const FakeScreenshots()]);
     await search(tester, 'sintel');
@@ -459,9 +477,11 @@ Tmdb fakeTmdb() {
         '/3/movie/1/credits' || '/3/movie/3/credits' => {
           'cast': [
             {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},
+            for (var i = 0; i < 6; i++)
+              {'id': 10 + i, 'name': 'Актор $i', 'character': 'Y'},
           ],
         },
-        '/3/person/7/combined_credits' => {
+        final path when path.startsWith('/3/person/') => {
           'cast': [dune, film(2, 'Вонка', 'Wonka', 2023)],
         },
         final path => throw StateError(path),

@@ -290,7 +290,25 @@ class WideTile extends StatelessWidget {
   }
 }
 
-/// Горизонтальний ряд плиток із заголовком.
+/// Збільшена під фокусом плитка виходить за межі ряду вгору та вниз,
+/// але прокручені плитки не мають накладатися на сусідів збоку.
+class _RailClipper extends CustomClipper<Rect> {
+  const _RailClipper();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    0,
+    -TileMetrics.gap,
+    size.width,
+    size.height + TileMetrics.gap,
+  );
+
+  @override
+  bool shouldReclip(_RailClipper oldClipper) => false;
+}
+
+/// Горизонтальний ряд плиток із заголовком, на всю ширину екрана:
+/// відступ від краю він додає сам.
 class TileRail extends ConsumerWidget {
   const TileRail({
     super.key,
@@ -322,15 +340,20 @@ class TileRail extends ConsumerWidget {
         ),
         SizedBox(
           height: itemHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            // Збільшена під фокусом плитка виходить за межі ряду.
-            clipBehavior: Clip.none,
-            padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-            itemCount: itemCount,
-            separatorBuilder: (_, _) => const SizedBox(width: TileMetrics.gap),
-            itemBuilder: (context, index) =>
-                SizedBox(width: itemWidth, child: itemBuilder(context, index)),
+          child: ClipRect(
+            clipper: const _RailClipper(),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+              itemCount: itemCount,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: TileMetrics.gap),
+              itemBuilder: (context, index) => SizedBox(
+                width: itemWidth,
+                child: itemBuilder(context, index),
+              ),
+            ),
           ),
         ),
       ],

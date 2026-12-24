@@ -22,33 +22,12 @@ class CastBlock extends ConsumerWidget {
     if (cast.isEmpty) return const SizedBox.shrink();
     final tv = ref.watch(isTvProvider);
     const width = 112.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 24, bottom: 12),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'Актори',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-        ),
-        SizedBox(
-          height: PosterTile.height(context, width, tv: tv),
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: cast.length,
-            separatorBuilder: (_, _) => const SizedBox(width: TileMetrics.gap),
-            itemBuilder: (context, index) => SizedBox(
-              width: width,
-              child: _ActorTile(actor: cast[index]),
-            ),
-          ),
-        ),
-      ],
+    return TileRail(
+      title: 'Актори',
+      itemCount: cast.length,
+      itemWidth: width,
+      itemHeight: PosterTile.height(context, width, tv: tv),
+      itemBuilder: (_, index) => _ActorTile(actor: cast[index]),
     );
   }
 }

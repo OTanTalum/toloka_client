@@ -27,48 +27,26 @@ class ScreenshotsBlock extends ConsumerWidget {
     final images = found.value ?? const <Screenshot>[];
     if (images.isEmpty && !found.isLoading) return const SizedBox.shrink();
     final width = TileMetrics.of(context, tv: ref.watch(isTvProvider)).wide;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 24, bottom: 12),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'Скріншоти',
-              style: Theme.of(context).textTheme.titleLarge,
+    return TileRail(
+      title: 'Скріншоти',
+      itemCount: images.isEmpty ? 3 : images.length,
+      itemWidth: width,
+      itemHeight: width * 9 / 16,
+      itemBuilder: (context, index) => images.isEmpty
+          ? const _Placeholder()
+          : FocusableTile(
+              label: 'Скріншот ${index + 1} з ${images.length}',
+              onTap: () => _open(context, images, index),
+              builder: (_, focused) => TileFrame(
+                focused: focused,
+                child: RemoteImage(
+                  url: images[index].thumbnail,
+                  cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+                  placeholder: const _Placeholder(),
+                ),
+              ),
             ),
-          ),
-        ),
-        SizedBox(
-          height: width * 9 / 16,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: images.isEmpty ? 3 : images.length,
-            separatorBuilder: (_, _) => const SizedBox(width: TileMetrics.gap),
-            itemBuilder: (context, index) => SizedBox(
-              width: width,
-              child: images.isEmpty
-                  ? const _Placeholder()
-                  : FocusableTile(
-                      label: 'Скріншот ${index + 1} з ${images.length}',
-                      onTap: () => _open(context, images, index),
-                      builder: (_, focused) => TileFrame(
-                        focused: focused,
-                        child: RemoteImage(
-                          url: images[index].thumbnail,
-                          cacheWidth:
-                              (width * MediaQuery.devicePixelRatioOf(context))
-                                  .round(),
-                          placeholder: const _Placeholder(),
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 

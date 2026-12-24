@@ -42,7 +42,8 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     final TitlePage(:group, :heroTag, :complete) = widget;
     final found = complete ? null : ref.watch(titleReleasesProvider(group));
     final current = found?.value ?? group;
-    final metrics = TileMetrics.of(context, tv: ref.watch(isTvProvider));
+    final tv = ref.watch(isTvProvider);
+    final metrics = TileMetrics.of(context, tv: tv);
     final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
     final seasons = current.kind == TitleKind.series
         ? current.seasonNumbers
@@ -77,31 +78,35 @@ class _TitlePageState extends ConsumerState<TitlePage> {
         ),
       ),
     );
-    final releases = [
-      if (seasons.length > 1)
-        Padding(
-          padding: const EdgeInsets.only(top: 20),
-          child: Wrap(
-            spacing: 8,
-            children: [
-              for (final number in seasons)
-                ChoiceChip(
-                  label: Text('Сезон $number'),
-                  selected: number == season,
-                  showCheckmark: false,
-                  labelStyle: TextStyle(
-                    color: number == season
-                        ? AppColors.background
-                        : AppColors.text,
-                    fontWeight: FontWeight.w700,
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Info(group: current, best: best),
+        if (seasons.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final number in seasons)
+                  ChoiceChip(
+                    label: Text('Сезон $number'),
+                    selected: number == season,
+                    showCheckmark: false,
+                    labelStyle: TextStyle(
+                      color: number == season
+                          ? AppColors.background
+                          : AppColors.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) => setState(() => _season = number),
                   ),
-                  onSelected: (_) => setState(() => _season = number),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ScreenshotsBlock(group: group),
-      CastBlock(group: group),
+      ],
+    );
+    final releases = [
       Padding(
         padding: const EdgeInsets.only(top: 24, bottom: 12),
         child: Semantics(
@@ -149,43 +154,48 @@ class _TitlePageState extends ConsumerState<TitlePage> {
           SafeArea(
             bottom: false,
             child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                metrics.edge,
-                // Висоту панелі вже враховує SafeArea.
-                8,
-                metrics.edge,
-                32,
-              ),
-              children: wide
-                  ? [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 32,
-                        children: [
-                          SizedBox(width: metrics.poster * 1.3, child: poster),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _Info(group: current, best: best),
-                                ...releases,
-                              ],
+              // Висоту панелі вже враховує SafeArea.
+              padding: const EdgeInsets.only(top: 8, bottom: 32),
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 32,
+                          children: [
+                            SizedBox(
+                              width: metrics.poster * (tv ? 1 : 1.3),
+                              child: poster,
                             ),
-                          ),
-                        ],
-                      ),
-                    ]
-                  : [
-                      Center(
-                        child: SizedBox(
-                          width: metrics.poster * 1.25,
-                          child: poster,
+                            Expanded(child: info),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 20,
+                          children: [
+                            Center(
+                              child: SizedBox(
+                                width: metrics.poster * 1.25,
+                                child: poster,
+                              ),
+                            ),
+                            info,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      _Info(group: current, best: best),
-                      ...releases,
-                    ],
+                ),
+                // Ряди гортаються від краю до краю екрана.
+                ScreenshotsBlock(group: group),
+                CastBlock(group: group),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: releases,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
