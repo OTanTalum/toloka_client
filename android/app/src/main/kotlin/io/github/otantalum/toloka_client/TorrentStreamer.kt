@@ -14,7 +14,8 @@ class StreamException(val code: String, val details: Any? = null) : Exception(co
  * Відкриває торент і віддає вибраний файл плеєру під час завантаження.
  * Публічні методи викликаються з одного потоку.
  */
-class TorrentStreamer(private val directory: File) {
+class TorrentStreamer(private val directory: File, cache: File) {
+    private val cache = VideoCache(cache)
     private var session: SessionManager? = null
     private var params: AddTorrentParams? = null
     private var store: PieceStore? = null
@@ -52,7 +53,7 @@ class TorrentStreamer(private val directory: File) {
         val session = session ?: throw StreamException("closed")
         val params = params ?: throw StreamException("closed")
         check(store == null) { "Only one file can be streamed per open()" }
-        val store = PieceStore(session, params, fileIndex, directory).also { store = it }
+        val store = PieceStore(session, params, fileIndex, directory, cache).also { store = it }
         return StreamServer(store).also { server = it }.url
     }
 
@@ -61,11 +62,12 @@ class TorrentStreamer(private val directory: File) {
     fun close() {
         server?.close()
         server = null
-        store?.close()
+        val finished = store?.apply { close() }
         store = null
         params = null
         session?.stop()
         session = null
+        finished?.keep()
         directory.deleteRecursively()
     }
 

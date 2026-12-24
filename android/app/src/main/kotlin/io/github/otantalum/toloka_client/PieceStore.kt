@@ -9,6 +9,7 @@ import org.libtorrent4j.TcpEndpoint
 import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentStatus
+import org.libtorrent4j.swig.bitfield
 import org.libtorrent4j.swig.error_code
 import java.io.File
 import java.util.BitSet
@@ -27,6 +28,7 @@ class PieceStore(
     private val params: AddTorrentParams,
     private val fileIndex: Int,
     private val root: File,
+    private val cache: VideoCache,
 ) {
     private class Segment(val from: Int, val to: Int, val wanted: BitSet, val directory: File) {
         val have = BitSet()
@@ -52,12 +54,23 @@ class PieceStore(
     private var position = firstPiece
     private var counter = 0
     private var urgentPiece = -1
+    private var lead = BitSet()
+    private var leadDeadline = 0L
     private var closed = false
     private var error: String? = null
+    private val cacheKey = "${params.torrentInfo.infoHash().toHex()}:$fileIndex"
+    private var resumed: BitSet? = null
 
     init {
+        val directory = segmentDirectory()
+        resumed = cache.take(cacheKey, directory)
+        val cached = (resumed?.cardinality() ?: 0) * pieceLength
+        chunked = root.usableSpace - SPARE_BYTES + cached < fileSize
+        if (chunked && resumed != null) {
+            directory.deleteRecursively()
+            resumed = null
+        }
         val free = (root.usableSpace - SPARE_BYTES).coerceAtLeast(0)
-        chunked = free < fileSize
         capacityPieces = (free / pieceLength).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (chunked && (free < MIN_CHUNKED_BYTES || capacityPieces < MIN_CHUNKED_PIECES)) {
             val needed = maxOf(MIN_CHUNKED_BYTES, MIN_CHUNKED_PIECES * pieceLength) + SPARE_BYTES
@@ -69,7 +82,7 @@ class PieceStore(
             else lastPiece - firstPiece + 1
         start(firstPiece, required = true)
         thread(isDaemon = true, name = "torrent-chunks") {
-            while (tick()) Thread.sleep(500)
+            while (tick()) Thread.sleep(200)
         }
     }
 
@@ -90,11 +103,14 @@ class PieceStore(
         position = piece
         if (fileWith(piece) == null && active?.wanted?.get(piece) != true) start(piece, required = true)
         val segment = active ?: return
+        if (!lead.isEmpty && !lead[piece] && !handle!!.havePiece(piece)) finishLead(segment)
         // Повторне встановлення відсувало б термін, і частина лишалася б за повільним учасником.
         if (piece == urgentPiece) return
         urgentPiece = piece
         for (i in 0 until deadlinePieces) {
             val next = piece + i
+            // Термін вмикає завантаження частини, тож решту до часу не чіпаємо.
+            if (!lead.isEmpty && !lead[next]) continue
             if (segment.wanted[next] && !handle!!.havePiece(next)) handle!!.setPieceDeadline(next, i * 500)
         }
     }
@@ -127,17 +143,33 @@ class PieceStore(
 
     @Synchronized
     fun close() {
+        if (closed) return
+        if (!chunked) freeze()
         closed = true
     }
+
+    /** Після зупинки сесії лишає файл у кеші, щоб не качати його знову. */
+    fun keep() {
+        val segment = stored.singleOrNull()?.takeIf { !chunked } ?: return
+        cache.put(cacheKey, segment.directory, segment.have)
+    }
+
+    private fun segmentDirectory() = File(root, "chunk-$counter")
 
     /** Готує наступний відрізок, щойно поточний докачано. */
     @Synchronized
     private fun tick(): Boolean {
         if (closed) return false
-        if (!chunked) return true
+        if (!chunked && lead.isEmpty) return true
         val segment = active
         if (segment != null) {
             val have = piecesOf(handle!!.status(TorrentHandle.QUERY_PIECES))
+            if (!lead.isEmpty) {
+                lead.andNot(have)
+                if (!lead.isEmpty && System.nanoTime() < leadDeadline) return true
+                finishLead(segment)
+            }
+            if (!chunked) return true
             val missing = (segment.wanted.clone() as BitSet).apply { andNot(have) }
             if (!missing.isEmpty) return true
         }
@@ -159,7 +191,14 @@ class PieceStore(
         freeze()
         if (!makeRoom(wanted.cardinality(), required)) return
 
-        val directory = File(root, "chunk-${counter++}").apply { mkdirs() }
+        val directory = segmentDirectory().apply { mkdirs() }
+        counter++
+        resumed?.let { have ->
+            val bits = bitfield(pieceCount)
+            for (piece in have.stream()) bits.set_bit(piece)
+            params.swig().set_have_pieces(bits)
+            resumed = null
+        }
         params.savePath = directory.path
         // Файли з пріоритетом 0 libtorrent пише у службовий .parts.
         params.filePriorities(
@@ -174,13 +213,37 @@ class PieceStore(
         }
         added.unsetFlags(TorrentFlags.AUTO_MANAGED)
         added.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
-        added.prioritizePieces(Array(pieceCount) { if (wanted[it]) Priority.DEFAULT else Priority.IGNORE })
+        lead = if (required) leadOf(from, wanted) else BitSet()
+        leadDeadline = System.nanoTime() + LEAD_TIMEOUT_NANOS
+        prioritize(added, if (lead.isEmpty) wanted else lead)
         for (piece in intArrayOf(from, lastPiece)) if (wanted[piece]) added.setPieceDeadline(piece, 0)
         added.resume()
         active = Segment(from, to, wanted, directory)
         handle = added
         urgentPiece = -1
     }
+
+    /**
+     * Без цих частин плеєр не почне відтворення. Поки їх немає, решту не качаємо:
+     * тоді ті самі блоки просять у кількох учасників і не чекають на повільного.
+     */
+    private fun leadOf(from: Int, wanted: BitSet): BitSet {
+        val count = (LEAD_BYTES / pieceLength).toInt().coerceAtLeast(1)
+        return BitSet().apply {
+            set(from, from + count)
+            if (from == firstPiece) set(maxOf(firstPiece, lastPiece - count + 1), lastPiece + 1)
+            and(wanted)
+        }
+    }
+
+    private fun finishLead(segment: Segment) {
+        lead.clear()
+        prioritize(handle!!, segment.wanted)
+        urgentPiece = -1
+    }
+
+    private fun prioritize(target: TorrentHandle, pieces: BitSet) =
+        target.prioritizePieces(Array(pieceCount) { if (pieces[it]) Priority.DEFAULT else Priority.IGNORE })
 
     /** Від'єднує поточний відрізок від libtorrent, лишаючи докачане на диску. */
     private fun freeze() {
@@ -228,5 +291,7 @@ class PieceStore(
         const val MAX_CHUNK_BYTES = 1024 * MB
         const val DEADLINE_BYTES = 32 * MB
         const val TAIL_BYTES = 8 * MB
+        const val LEAD_BYTES = 1 * MB
+        const val LEAD_TIMEOUT_NANOS = 10_000_000_000L
     }
 }

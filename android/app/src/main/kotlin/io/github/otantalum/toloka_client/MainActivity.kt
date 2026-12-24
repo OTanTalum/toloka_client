@@ -8,10 +8,12 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val streamer by lazy { TorrentStreamer(File(noBackupFilesDir, "torrents")) }
+    private val streamer by lazy { TorrentStreamer(File(noBackupFilesDir, "torrents"), File(cacheDir, "last-video")) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Прибирає залишки, якщо систему змусили закрити застосунок під час перегляду.
+        worker.execute { streamer.close() }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/torrent")
             .setMethodCallHandler { call, result ->
                 worker.execute {

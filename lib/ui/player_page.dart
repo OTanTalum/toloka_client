@@ -10,6 +10,7 @@ import '../search/models.dart';
 import '../sources/release_source.dart';
 import '../torrent/torrent_player.dart';
 import 'formatting.dart';
+import 'player_controls.dart';
 import 'providers.dart';
 
 /// Перегляд торента під час завантаження.
@@ -23,6 +24,9 @@ class PlayerPage extends ConsumerStatefulWidget {
 }
 
 class _PlayerPageState extends ConsumerState<PlayerPage> {
+  static const _bufferBytes = 96 * 1024 * 1024;
+  static const _backBufferBytes = 48 * 1024 * 1024;
+
   late final TorrentPlayer _torrent = ref.read(torrentPlayerProvider);
   Player? _player;
   VideoController? _video;
@@ -67,7 +71,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     });
     final url = await _torrent.stream(file.index);
     if (!mounted) return;
-    final player = _player = Player();
+    final player = _player = Player(
+      configuration: const PlayerConfiguration(bufferSize: _bufferBytes),
+    );
     final video = VideoController(player);
     _errors = player.stream.error.listen((message) {
       debugPrint('Player: $message');
@@ -78,6 +84,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     });
     if (player.platform case final NativePlayer native) {
       await native.setProperty('alang', 'ukr,uk');
+      // Файл і так на диску, друга копія лише навантажувала б пам'ять.
+      await native.setProperty('cache-on-disk', 'no');
+      await native.setProperty('demuxer-max-back-bytes', '$_backBufferBytes');
+      // Після паузи на буферизацію набрати запас, щоб не смикалося.
+      await native.setProperty('cache-pause-wait', '2');
       // Рідкісна роздача може довго віддавати потрібну частину.
       await native.setProperty('network-timeout', '600');
     }
@@ -137,13 +148,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.release.title, overflow: TextOverflow.ellipsis),
-        actions: [if (video != null) _tracks(video.player)],
       ),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
-              child: video == null ? _waiting() : Video(controller: video),
+              child: video == null
+                  ? _waiting()
+                  : PlayerControls(video: video, title: widget.release.title),
             ),
             if (video != null)
               Padding(
@@ -199,45 +211,5 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ),
       ),
     );
-  }
-
-  Widget _tracks(Player player) => StreamBuilder<Tracks>(
-    stream: player.stream.tracks,
-    initialData: player.state.tracks,
-    builder: (context, snapshot) {
-      final tracks = snapshot.data!;
-      return PopupMenuButton<VoidCallback>(
-        tooltip: 'Звук і субтитри',
-        icon: const Icon(Icons.subtitles_outlined),
-        onSelected: (select) => select(),
-        itemBuilder: (_) => [
-          const PopupMenuItem(enabled: false, child: Text('Звук')),
-          for (final t in tracks.audio.where((t) => int.tryParse(t.id) != null))
-            CheckedPopupMenuItem(
-              value: () => player.setAudioTrack(t),
-              checked: player.state.track.audio.id == t.id,
-              child: Text(_trackName(t.id, t.title, t.language)),
-            ),
-          const PopupMenuItem(enabled: false, child: Text('Субтитри')),
-          PopupMenuItem(
-            value: () => player.setSubtitleTrack(SubtitleTrack.no()),
-            child: const Text('Вимкнути'),
-          ),
-          for (final t in tracks.subtitle.where(
-            (t) => int.tryParse(t.id) != null,
-          ))
-            CheckedPopupMenuItem(
-              value: () => player.setSubtitleTrack(t),
-              checked: player.state.track.subtitle.id == t.id,
-              child: Text(_trackName(t.id, t.title, t.language)),
-            ),
-        ],
-      );
-    },
-  );
-
-  String _trackName(String id, String? title, String? language) {
-    final name = [?language, ?title].join(' · ');
-    return name.isEmpty ? 'Доріжка $id' : name;
   }
 }
