@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/ui/search_state.dart';
+import 'package:toloka_client/ui/tiles.dart';
+import 'package:toloka_client/ui/title_page.dart';
+
+import 'pump_app.dart';
+
+Future<void> openTile(WidgetTester tester, [int index = 0]) async {
+  await tester.tap(find.byType(PosterTile).at(index));
+  await tester.pumpAndSettle();
+}
+
+Future<void> openMenu(WidgetTester tester, String action) async {
+  await tester.tap(find.byTooltip('Інші дії').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('один фільм — одна плитка, роздачі всередині', (tester) async {
+    await pumpApp(tester);
+    await openTab(tester, 'Пошук');
+    expect(find.text('Введіть назву фільму або серіалу'), findsOneWidget);
+    await search(tester, 'дюна 2021');
+    expect(find.byType(PosterTile), findsOneWidget);
+
+    await openTile(tester);
+    expect(find.byType(ReleaseRow), findsNWidgets(4));
+    expect(find.textContaining('58,4 ГБ'), findsOneWidget);
+  });
+
+  testWidgets('фільтр якості з панелі та чип для скидання', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    expect(find.byType(PosterTile), findsNWidgets(3));
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'SD'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterTile), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Прибрати фільтр'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterTile), findsNWidgets(3));
+  });
+
+  testWidgets('фільтри року й сезону вибираються із сітки', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будь-який рік'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextButton, '1984'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(GridView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '1984'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Рік: 1984'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.byType(PosterTile), findsOneWidget);
+
+    // Повторно відкрита сітка показує вибране, «Будь-який рік» скидає.
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, '1984'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '1984'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Будь-який рік'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будь-який сезон'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '2'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Рік: 1984'), findsNothing);
+    expect(find.text('Сезон 2'), findsOneWidget);
+    expect(find.byType(PosterTile), findsNothing);
+  });
+
+  testWidgets('фільтр дати ховає невідому дату', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна 2021');
+    ProviderScope.containerOf(tester.element(find.byType(TextField)))
+        .read(searchProvider.notifier)
+        .setAddedFrom(DateTime(2026, 12, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Від 10.12.2026'), findsOneWidget);
+    expect(
+      ProviderScope.containerOf(tester.element(find.byType(TextField)))
+          .read(searchProvider)
+          .result!
+          .releases,
+      hasLength(2),
+    );
+  });
+
+  testWidgets('календар відкривається українською', (tester) async {
+    await pumpApp(tester);
+    await openTab(tester, 'Пошук');
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будь-яка дата'));
+    await tester.pumpAndSettle();
+    expect(find.text('Додано не раніше'), findsOneWidget);
+    expect(find.text('Скасувати'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Від '), findsWidgets);
+  });
+
+  testWidgets('порожня видача та останні запити', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'немає такого');
+    expect(find.text('Нічого не знайдено'), findsOneWidget);
+    await search(tester, '');
+    expect(find.text('Останні запити'), findsOneWidget);
+    await search(tester, 'sintel');
+    expect(find.byType(PosterTile), findsOneWidget);
+  });
+
+  testWidgets('колонок більше на ширшому екрані', (tester) async {
+    Future<int> columns(Size size) async {
+      await pumpApp(tester, size: size);
+      await search(tester, 'дюна');
+      return {
+        for (final e in find.byType(PosterTile).evaluate())
+          tester.getTopLeft(find.byWidget(e.widget)).dx,
+      }.length;
+    }
+
+    expect(await columns(const Size(1280, 800)), 3);
+    expect(await columns(const Size(360, 740)), 2);
+  });
+
+  testWidgets('збільшений шрифт на вузькому екрані без переповнення', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: const Size(320, 640), textScale: 2);
+    await search(tester, 'дюна');
+    await openTile(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('відкриває сторінку й повідомляє про невдачу', (tester) async {
+    final opened = <Uri>[];
+    await pumpApp(
+      tester,
+      opener: (uri) async {
+        opened.add(uri);
+        return false;
+      },
+    );
+    await search(tester, 'чорнобиль');
+    await openTile(tester);
+    await openMenu(tester, 'Відкрити сторінку');
+    expect(opened.single.path, '/releases/chernobyl-s1');
+    expect(find.textContaining('Не вдалося відкрити'), findsOneWidget);
+  });
+
+  testWidgets('magnet відкривається в торент-клієнті', (tester) async {
+    final opened = <Uri>[];
+    await pumpApp(
+      tester,
+      opener: (uri) async {
+        opened.add(uri);
+        return true;
+      },
+    );
+    await search(tester, 'sintel');
+    await openTile(tester);
+    await openMenu(tester, 'Magnet');
+    // Відкриті трекери ключа не мають.
+    expect(find.text('Не передавайте це посилання іншим'), findsNothing);
+    await tester.tap(find.text('Відкрити в торент-клієнті'));
+    await tester.pumpAndSettle();
+    expect(opened.single.scheme, 'magnet');
+  });
+
+  testWidgets('magnet із ключем трекера має попередження', (tester) async {
+    await pumpApp(tester, sources: const [KeyedMagnets()]);
+    await search(tester, 'sintel');
+    await openTile(tester);
+    await openMenu(tester, 'Magnet');
+    expect(find.text('Не передавайте це посилання іншим'), findsOneWidget);
+  });
+
+  testWidgets('без торента показує причину', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'чорнобиль');
+    await openTile(tester);
+    await openMenu(tester, 'Magnet');
+    expect(find.textContaining('Не вдалося отримати торент'), findsOneWidget);
+  });
+
+  testWidgets('серіал пропонує вибір серії, брак місця пояснено', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await search(tester, 'sintel');
+    await openTile(tester);
+    await tester.tap(find.text('Дивитися'));
+    await tester.pumpAndSettle();
+    final first = tester.getTopLeft(find.text('Сезон 1, серія 1')).dy;
+    expect(
+      first,
+      lessThan(tester.getTopLeft(find.text('Сезон 1, серія 2')).dy),
+    );
+
+    await tester.tap(find.text('Сезон 1, серія 1'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('потрібно 65,5 ГБ, вільно 4,7 ГБ'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('вхід у налаштуваннях оновлює пошук і головну', (tester) async {
+    await pumpApp(tester, sources: [FakeAccount()]);
+    expect(find.text('Тест: потрібен вхід'), findsOneWidget);
+    await search(tester, 'sintel');
+    expect(find.byType(PosterTile), findsNothing);
+    await tester.tap(find.text('Підключити'));
+    await tester.pumpAndSettle();
+    expect(find.text('Тест: потрібен вхід'), findsOneWidget);
+
+    Future<void> login(String password) async {
+      await tester.enterText(find.widgetWithText(TextField, 'Логін'), 'me');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Пароль'),
+        password,
+      );
+      await tester.tap(find.text('Увійти'));
+      await tester.pumpAndSettle();
+    }
+
+    await login('bad');
+    expect(find.text('Тест: логін або пароль не прийнято'), findsOneWidget);
+    await login('ok');
+    expect(find.text('Тест: вхід виконано'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Пароль'), findsNothing);
+
+    await openTab(tester, 'Пошук');
+    expect(find.byType(PosterTile), findsOneWidget);
+    await openTab(tester, 'Головна');
+    expect(find.text('Нові фільми'), findsOneWidget);
+  });
+
+  testWidgets('фільтр типу вибирає серед уже знайденого', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    expect(find.text('Знайдено: 3'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pumpAndSettle();
+    expect(find.text('Нічого не знайдено'), findsOneWidget);
+    await search(tester, 'чорнобиль');
+    expect(find.text('Знайдено: 1'), findsOneWidget);
+  });
+}

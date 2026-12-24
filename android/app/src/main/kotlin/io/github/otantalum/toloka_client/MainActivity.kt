@@ -1,0 +1,131 @@
+package io.github.otantalum.toloka_client
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val streamer by lazy { TorrentStreamer(File(noBackupFilesDir, "torrents"), File(cacheDir, "last-video")) }
+    private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+
+    /** Фільм, відкритий у плеєрі. */
+    private var film: OpenFilm? = null
+    private var visible = false
+
+    private inner class OpenFilm(override val title: String) : DownloadService.Film {
+        override var meteredAllowed = false
+
+        override fun check(run: Boolean, reply: (DownloadProgress?) -> Unit) = worker.execute {
+            val progress = runCatching {
+                if (run) streamer.resume() else streamer.pause()
+                streamer.saveCheckpoint()
+                streamer.progress()
+            }.getOrElse { DownloadProgress(error = "failed") }
+            runOnUiThread { reply(progress) }
+        }
+
+        override fun pause() = worker.execute { streamer.pause() }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        // Прибирає залишки, якщо систему змусили закрити застосунок під час перегляду.
+        worker.execute { streamer.recover() }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/device")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isTv" -> result.success(isTv)
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/torrent")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "open" -> {
+                        val previous = film
+                        film = OpenFilm(call.argument<String>("title")!!).also {
+                            // Наступна серія успадковує дозвіл попередньої.
+                            it.meteredAllowed = previous?.title == it.title && previous.meteredAllowed
+                            // Торент міг знайтися вже після згортання.
+                            if (!visible) DownloadService.start(this, it)
+                        }
+                        askForNotifications()
+                    }
+                    "close" -> {
+                        film = null
+                        DownloadService.stop(this)
+                    }
+                }
+                worker.execute {
+                    val outcome = runCatching<Any?> {
+                        when (call.method) {
+                            "open" -> streamer.open(call.argument("torrent"), call.argument("magnet"))
+                            "stream" -> streamer.stream(call.argument<Int>("index")!!, call.argument<List<Int>>("subtitles")!!)
+                            "subtitles" -> streamer.subtitles()
+                            "subtitle" -> streamer.subtitle(call.argument<Int>("index")!!)
+                            "stats" -> streamer.stats()
+                            "close" -> { streamer.close(); null }
+                            else -> error("Unknown method ${call.method}")
+                        }
+                    }
+                    runOnUiThread {
+                        outcome.fold(
+                            { result.success(it) },
+                            {
+                                val known = it as? StreamException
+                                result.error(known?.code ?: "failed", it.toString(), known?.details)
+                            },
+                        )
+                    }
+                }
+            }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        DownloadService.stop(this)
+        worker.execute { streamer.resume() }
+    }
+
+    override fun onStop() {
+        visible = false
+        if (!isFinishing && !isChangingConfigurations) continueInBackground()
+        super.onStop()
+    }
+
+    private fun continueInBackground() {
+        val film = film ?: return
+        // Коли все вже докачано, служба лише показала б зайве сповіщення.
+        if (streamer.busy) DownloadService.start(this, film) else film.pause()
+    }
+
+    /** Без дозволу служба працює, але сповіщення не видно. Питаємо один раз. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || isTv || !visible) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val preferences = getPreferences(MODE_PRIVATE)
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        if (preferences.getBoolean(NOTIFICATIONS_ASKED, false)) return
+        preferences.edit().putBoolean(NOTIFICATIONS_ASKED, true).apply()
+        requestPermissions(arrayOf(permission), 0)
+    }
+
+    override fun onDestroy() {
+        film = null
+        DownloadService.stop(this)
+        worker.execute { streamer.close() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val NOTIFICATIONS_ASKED = "notifications_asked"
+    }
+}

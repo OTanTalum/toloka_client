@@ -1,0 +1,173 @@
+package io.github.otantalum.toloka_client
+
+import org.libtorrent4j.AddTorrentParams
+import org.libtorrent4j.SessionManager
+import org.libtorrent4j.SessionParams
+import org.libtorrent4j.SettingsPack
+import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.swig.libtorrent
+import org.libtorrent4j.swig.settings_pack.bool_types
+import org.libtorrent4j.swig.settings_pack.int_types
+import java.io.File
+
+class StreamException(val code: String, val details: Any? = null) : Exception(code)
+
+/** [busy] — ще є що качати; [complete] — увесь файл на диску; [fraction] — від 0 до 1. */
+class DownloadProgress(
+    val busy: Boolean = false,
+    val complete: Boolean = false,
+    val chunked: Boolean = false,
+    val fraction: Double = 0.0,
+    val downloadRate: Int = 0,
+    val error: String? = null,
+)
+
+/**
+ * Відкриває торент і віддає вибраний файл плеєру під час завантаження.
+ * Публічні методи викликаються з одного потоку.
+ */
+class TorrentStreamer(
+    private val directory: File,
+    cache: File,
+    private val spareBytes: Long = 300L * 1024 * 1024,
+) {
+    private val cache = VideoCache(cache)
+    private var session: SessionManager? = null
+    private var params: AddTorrentParams? = null
+    private var store: PieceStore? = null
+    private var server: StreamServer? = null
+    private val checkpoint = File(directory, "checkpoint")
+
+    /** Чи було що качати під час останньої перевірки. Можна читати з будь-якого потоку. */
+    @Volatile var busy = false
+        private set
+
+    fun open(torrent: ByteArray?, magnet: String?): List<Map<String, Any>> {
+        close()
+        busy = true
+        directory.mkdirs()
+        val settings = SettingsPack.defaultSettings().apply {
+            // Коли вибрані частини докачано, libtorrent вважає торент готовим і відключає всіх
+            // роздавачів на хвилину. А ми вибираємо частини порціями, і решта ще попереду.
+            setBoolean(bool_types.close_redundant_connections.swigValue(), false)
+            // Після перемотування спершу доходить усе, що вже замовлено: типово це 3 с.
+            setInteger(int_types.request_queue_time.swigValue(), 1)
+            // Учасник без uTP забирав би 3 с на марну спробу. Згодом PieceStore вмикає і uTP.
+            // Для magnet метадані важливіші, тож там одразу пробуємо все.
+            setBoolean(bool_types.enable_outgoing_utp.swigValue(), torrent == null)
+        }
+        val sessionParams = SessionParams(settings).apply {
+            // Перевірену частину одразу видно у файлі, без буфера запису libtorrent.
+            setPosixDiskIO()
+        }
+        val session = SessionManager().also { session = it }
+        session.start(sessionParams)
+
+        // TorrentInfo не зберігає трекерів і вебджерел, тому тримаємо повні параметри.
+        val params = if (torrent != null) {
+            val file = File(directory, "source.torrent").apply { writeBytes(torrent) }
+            AddTorrentParams(libtorrent.load_torrent_file(file.path))
+        } else {
+            val metadata = session.fetchMagnet(magnet, METADATA_TIMEOUT_SECONDS, directory)
+                ?: throw StreamException("no_metadata")
+            AddTorrentParams.parseMagnetUri(magnet).apply { torrentInfo = TorrentInfo(metadata) }
+        }
+        this.params = params
+        if (!params.torrentInfo.isPrivate) {
+            // Інакше наступний трекер питають лише тоді, коли попередній не відповів за 10 с.
+            session.applySettings(SettingsPack().setBoolean(bool_types.announce_to_all_tiers.swigValue(), true))
+        }
+        return filesWith(VIDEO_EXTENSIONS).ifEmpty { throw StreamException("no_video") }
+    }
+
+    /** Текстові субтитри, що лежать у торенті окремими файлами. */
+    fun subtitles(): List<Map<String, Any>> =
+        filesWith(SUBTITLE_EXTENSIONS).filter { it["size"] as Long <= MAX_SUBTITLE_BYTES }
+
+    private fun filesWith(extensions: Set<String>): List<Map<String, Any>> {
+        val files = (params ?: throw StreamException("closed")).torrentInfo.files()
+        return (0 until files.numFiles())
+            .filter { files.fileName(it).substringAfterLast('.').lowercase() in extensions }
+            .map {
+                mapOf(
+                    "index" to it,
+                    "name" to files.fileName(it),
+                    "path" to files.filePath(it).replace(File.separatorChar, '/'),
+                    "size" to files.fileSize(it),
+                )
+            }
+    }
+
+    /** Разом із відео качаються й файли [subtitles]. */
+    fun stream(fileIndex: Int, subtitles: List<Int>): String {
+        val session = session ?: throw StreamException("closed")
+        val params = params ?: throw StreamException("closed")
+        check(store == null) { "Only one file can be streamed per open()" }
+        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes).also { store = it }
+        return StreamServer(store).also { server = it }.url
+    }
+
+    /** null — файл ще качається. */
+    fun subtitle(index: Int): ByteArray? = (store ?: throw StreamException("closed")).sideFile(index)
+
+    fun stats(): Map<String, Any?> {
+        val store = store ?: throw StreamException("closed")
+        busy = store.busy()
+        return store.stats()
+    }
+
+    /** null — файл ще не вибрано. */
+    fun progress(): DownloadProgress? {
+        if (store == null) return null
+        val stats = stats()
+        return DownloadProgress(
+            busy = busy,
+            complete = stats["progress"] == 1.0,
+            chunked = stats["chunked"] as Boolean,
+            fraction = stats["progress"] as Double,
+            downloadRate = stats["downloadRate"] as Int,
+            error = stats["error"] as String?,
+        )
+    }
+
+    /** Зупиняє обмін, лишаючи файл доступним плеєру. */
+    fun pause() {
+        session?.pause()
+    }
+
+    fun resume() {
+        session?.resume()
+    }
+
+    /** Запам'ятовує докачане на випадок, якщо система завершить застосунок у фоні. */
+    fun saveCheckpoint() {
+        store?.checkpoint(checkpoint)
+    }
+
+    /** Після такого завершення переносить докачане в кеш і прибирає решту. */
+    fun recover() {
+        cache.recover(checkpoint)
+        close()
+    }
+
+    fun close() {
+        server?.close()
+        server = null
+        val finished = store?.apply { close() }
+        store = null
+        params = null
+        busy = false
+        session?.stop()
+        session = null
+        finished?.keep()
+        directory.deleteRecursively()
+    }
+
+    private companion object {
+        const val METADATA_TIMEOUT_SECONDS = 45
+        val VIDEO_EXTENSIONS =
+            setOf("mkv", "mp4", "avi", "m4v", "mov", "ts", "m2ts", "webm", "wmv", "mpg", "mpeg", "vob")
+        val SUBTITLE_EXTENSIONS = setOf("srt", "ass", "ssa", "vtt")
+        const val MAX_SUBTITLE_BYTES = 10L * 1024 * 1024
+    }
+}

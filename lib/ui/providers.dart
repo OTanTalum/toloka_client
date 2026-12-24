@@ -1,0 +1,252 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show ImageProvider;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../search/models.dart';
+import '../search/search_service.dart';
+import '../search/title_group.dart';
+import '../sources/artwork_finder.dart';
+import '../sources/availability.dart';
+import '../sources/demo_source.dart';
+import '../sources/mazepa_source.dart';
+import '../sources/release_source.dart';
+import '../sources/site_client.dart';
+import '../sources/tmdb.dart';
+import '../sources/toloka_source.dart';
+import '../sources/utp_source.dart';
+import '../storage/credentials.dart';
+import '../storage/cookie_session.dart';
+import '../storage/database.dart';
+import '../storage/library_store.dart';
+import '../torrent/torrent_data.dart';
+import '../torrent/torrent_player.dart';
+import 'wide_image.dart';
+
+/// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
+const _demo = bool.fromEnvironment('DEMO');
+
+final dioProvider = Provider<Dio>(
+  (ref) => Dio(BaseOptions(connectTimeout: const Duration(seconds: 10))),
+);
+final torrentPlayerProvider = Provider((ref) => const TorrentPlayer());
+
+SiteClient _site(Ref ref, Uri base, String storageKey) => SiteClient(
+  ref.watch(dioProvider),
+  CookieSession(SecureTokenStore(storageKey)),
+  base,
+);
+
+final sourcesProvider = Provider<List<ReleaseSource>>(
+  (ref) => _demo
+      ? const [DemoSource()]
+      : [
+          UtpSource(_site(ref, utpBase, 'utp_cookies')),
+          TolokaSource(_site(ref, tolokaBase, 'toloka_cookies')),
+          MazepaSource(_site(ref, mazepaBase, 'mazepa_cookies')),
+        ],
+);
+
+final searchServiceProvider = Provider(
+  (ref) => SearchService(ref.watch(sourcesProvider)),
+);
+
+final databaseProvider = Provider<AppDatabase>((ref) {
+  final database = AppDatabase();
+  ref.onDispose(database.close);
+  return database;
+});
+
+final libraryStoreProvider = Provider(
+  (ref) => LibraryStore(ref.watch(databaseProvider)),
+);
+
+/// Усі роздачі фільму. Збережене й новинки знають лише частину з них.
+final titleReleasesProvider = StreamProvider.autoDispose
+    .family<TitleGroup, TitleGroup>(
+      (ref, group) => ref
+          .watch(searchServiceProvider)
+          .search(SearchQuery(title: group.name))
+          .map(
+            // Свіжі дані стоять останніми й замінюють збережені.
+            (result) =>
+                groupReleases([...group.releases, ...result.releases])
+                    .firstWhere(group.isSameTitle),
+          ),
+      retry: (_, _) => null,
+    );
+
+/// Ключ каталогу TMDB, спільний для всієї збірки. Без нього зображення
+/// беруться лише зі сторінок роздач.
+final tmdbKeyProvider = Provider(
+  (ref) => const String.fromEnvironment('TMDB_API_KEY'),
+);
+
+final tmdbProvider = Provider<Tmdb?>((ref) {
+  final key = ref.watch(tmdbKeyProvider);
+  return key.isEmpty ? null : Tmdb(ref.watch(dioProvider), key);
+});
+
+final artworkFinderProvider = Provider(
+  (ref) => ArtworkFinder(ref.watch(libraryStoreProvider), {
+    for (final s in ref.watch(sourcesProvider).whereType<ArtworkSource>())
+      s.id: s,
+  }, ref.watch(tmdbProvider)),
+);
+
+/// Під час пошуку групи створюються заново, тому порівнюються ключі.
+class ArtworkRequest {
+  const ArtworkRequest(this.group, {this.wide = false});
+
+  final TitleGroup group;
+  final bool wide;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ArtworkRequest &&
+      other.group.key == group.key &&
+      other.wide == wide;
+
+  @override
+  int get hashCode => Object.hash(group.key, wide);
+}
+
+/// Зображення фільму. Шукає, доки плитка на екрані; після збою пробує ще.
+final artworkProvider = FutureProvider.autoDispose
+    .family<Artwork, ArtworkRequest>(
+      (ref, request) async {
+        final cancel = CancelSignal();
+        ref.onDispose(cancel.cancel);
+        final found = await ref
+            .watch(artworkFinderProvider)
+            .find(request.group, wide: request.wide, cancel: cancel);
+        if (ref.mounted) ref.keepAlive();
+        return found;
+      },
+      // Довше за паузу черги, інакше повтор одразу отримає відмову.
+      retry: (count, _) => count < 3 ? Duration(seconds: 70 << count) : null,
+    );
+
+/// Широке зображення, уже завантажене й справді горизонтальне: скріншотом
+/// в описі може виявитися і вертикальна картинка.
+final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
+  ref,
+  group,
+) async {
+  final request = artworkProvider(ArtworkRequest(group, wide: true));
+  final url = (await ref.watch(request.future)).wide;
+  if (url == null || !ref.mounted) return null;
+  return await isWideImage(ref.watch(imageLoaderProvider)(url)) ? url : null;
+}, retry: (_, _) => null);
+
+/// Опис і жанри. null — ще шукаємо, немає в каталозі або немає ключа.
+final detailsProvider = FutureProvider.autoDispose
+    .family<TmdbDetails?, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.findDetails(group, cancel: cancel);
+    }, retry: (_, _) => null);
+
+final castProvider = FutureProvider.autoDispose
+    .family<List<TmdbActor>, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.findCast(group, cancel: cancel) ??
+          const [];
+    }, retry: (_, _) => null);
+
+final filmographyProvider = FutureProvider.autoDispose
+    .family<List<TmdbRole>, int>((ref, person) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+              .watch(tmdbProvider)
+              ?.filmography(person, cancel: cancel) ??
+          const [];
+    }, retry: (_, _) => null);
+
+final availabilityFinderProvider = Provider(
+  (ref) => AvailabilityFinder(
+    ref.watch(libraryStoreProvider),
+    ref.watch(sourcesProvider),
+  ),
+);
+
+/// Записи порівнюють множини й вкладені поля за посиланням, а не за вмістом.
+class CatalogRequest {
+  const CatalogRequest(this.title);
+
+  final TmdbTitle title;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CatalogRequest &&
+      other.title.kind == title.kind &&
+      other.title.id == title.id;
+
+  @override
+  int get hashCode => Object.hash(title.kind, title.id);
+}
+
+/// Роздачі фільму з каталогу; null — їх немає. Помилка — невідомо.
+/// Перевіряє, лише доки плитка на екрані.
+final availabilityProvider = FutureProvider.autoDispose
+    .family<TitleGroup?, CatalogRequest>((ref, request) {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return ref
+          .watch(availabilityFinderProvider)
+          .find(request.title, cancel: cancel);
+    }, retry: (_, _) => null);
+
+/// Скріншоти першої з кількох роздач, у якій вони є.
+final screenshotsProvider = FutureProvider.autoDispose
+    .family<List<Screenshot>, TitleGroup>((ref, group) async {
+      const attempts = 3;
+      final sources = {
+        for (final s
+            in ref.watch(sourcesProvider).whereType<ScreenshotSource>())
+          s.id: s,
+      };
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final releases = group.releases.where(
+        (r) => sources.containsKey(r.source),
+      );
+      for (final release in releases.take(attempts)) {
+        final found = await sources[release.source]!.findScreenshots(
+          release,
+          cancel: cancel,
+        );
+        if (found.isNotEmpty || cancel.isCancelled) return found;
+      }
+      return const [];
+    }, retry: (_, _) => null);
+
+/// Зображення з мережі з кешем на диску.
+final imageLoaderProvider = Provider<ImageProvider Function(Uri url)>(
+  (ref) =>
+      (url) => CachedNetworkImageProvider('$url'),
+);
+
+typedef TorrentLoader = Future<TorrentData> Function(Release release);
+
+final torrentLoaderProvider = Provider<TorrentLoader>((ref) {
+  final sources = ref.watch(sourcesProvider);
+  return (release) => sources
+      .whereType<TorrentSource>()
+      .firstWhere(
+        (s) => s.id == release.source,
+        orElse: () => throw const SourceException(SourceStatus.failed),
+      )
+      .loadTorrent(release, cancel: CancelSignal());
+});
+
+/// Повертає false, якщо сторінку не вдалося відкрити.
+typedef LinkOpener = Future<bool> Function(Uri uri);
+
+final linkOpenerProvider = Provider<LinkOpener>(
+  (ref) =>
+      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);

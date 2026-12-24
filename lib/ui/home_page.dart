@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'accounts_page.dart';
+import 'device.dart';
+import 'home_state.dart';
+import 'library_page.dart';
+import 'search_page.dart';
+import 'start_page.dart';
+import 'theme.dart';
+import 'tv_layout.dart';
+
+enum HomeTab {
+  home('Головна', Icons.home_outlined, Icons.home),
+  search('Пошук', Icons.search, Icons.search),
+  library('Моє', Icons.bookmark_border, Icons.bookmark),
+  settings('Налаштування', Icons.settings_outlined, Icons.settings);
+
+  const HomeTab(this.label, this.icon, this.selectedIcon);
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
+
+final homeTabProvider = NotifierProvider<HomeTabNotifier, HomeTab>(
+  HomeTabNotifier.new,
+);
+
+class HomeTabNotifier extends Notifier<HomeTab> {
+  @override
+  HomeTab build() => HomeTab.home;
+
+  void open(HomeTab tab) => state = tab;
+}
+
+/// Меню: знизу на телефоні, збоку на планшеті й телевізорі.
+class HomePage extends ConsumerStatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage>
+    with SingleTickerProviderStateMixin {
+  /// Відкриті розділи лишаються в пам'яті разом із прокручуванням.
+  final _visited = <HomeTab>{};
+  late final _switch = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+
+  @override
+  void dispose() {
+    _switch.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = ref.watch(homeTabProvider);
+    final tv = ref.watch(isTvProvider);
+    _visited.add(tab);
+    ref.listen(homeTabProvider, (_, _) {
+      if (!MediaQuery.disableAnimationsOf(context)) _switch.forward(from: 0);
+    });
+    void open(int index) =>
+        ref.read(homeTabProvider.notifier).open(HomeTab.values[index]);
+    final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
+    final body = FadeTransition(
+      opacity: _switch.drive(CurveTween(curve: Curves.easeOut)),
+      child: IndexedStack(
+        index: tab.index,
+        children: [
+          for (final t in HomeTab.values)
+            ExcludeFocus(
+              excluding: t != tab,
+              // У схованих розділах анімації стоять.
+              child: TickerMode(
+                enabled: t == tab,
+                child: _visited.contains(t)
+                    ? _page(t)
+                    : const SizedBox.shrink(),
+              ),
+            ),
+        ],
+      ),
+    );
+    return PopScope(
+      canPop: tab == HomeTab.home,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) open(HomeTab.home.index);
+      },
+      child: tv
+          ? TvShell(selected: tab, onSelected: open, child: body)
+          : Scaffold(
+              body: Row(
+                children: [
+                  if (wide)
+                    SafeArea(
+                      right: false,
+                      child: NavigationRail(
+                        // Телефон боком нижчий за меню з великим шрифтом.
+                        scrollable: true,
+                        selectedIndex: tab.index,
+                        onDestinationSelected: open,
+                        labelType: NavigationRailLabelType.all,
+                        // Мишею не потягнеш сторінку вниз, щоб оновити.
+                        trailing: ref.watch(isDesktopProvider)
+                            ? IconButton(
+                                tooltip: 'Оновити новинки (F5)',
+                                icon: const Icon(Icons.refresh),
+                                onPressed: ref
+                                    .read(homeProvider.notifier)
+                                    .refresh,
+                              )
+                            : null,
+                        destinations: [
+                          for (final t in HomeTab.values)
+                            NavigationRailDestination(
+                              icon: Icon(t.icon),
+                              selectedIcon: Icon(t.selectedIcon),
+                              label: Text(t.label),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Expanded(child: body),
+                ],
+              ),
+              bottomNavigationBar: wide
+                  ? null
+                  : MediaQuery.withClampedTextScaling(
+                      // «Налаштування» має вміститися в чверть екрана.
+                      maxScaleFactor: MediaQuery.sizeOf(context).width / 360,
+                      child: NavigationBar(
+                        selectedIndex: tab.index,
+                        onDestinationSelected: open,
+                        destinations: [
+                          for (final t in HomeTab.values)
+                            NavigationDestination(
+                              icon: Icon(t.icon),
+                              selectedIcon: Icon(t.selectedIcon),
+                              label: t.label,
+                            ),
+                        ],
+                      ),
+                    ),
+            ),
+    );
+  }
+
+  Widget _page(HomeTab tab) => switch (tab) {
+    HomeTab.home => const StartPage(),
+    HomeTab.search => const SearchPage(),
+    HomeTab.library => const LibraryPage(),
+    HomeTab.settings => const AccountsPage(),
+  };
+}
