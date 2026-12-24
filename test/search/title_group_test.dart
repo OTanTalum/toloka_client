@@ -60,6 +60,37 @@ void main() {
     );
   });
 
+  test('сезони й серії одного серіалу — одна група', () {
+    final [show, film] = groupReleases([
+      release('1', 'Тіні (Сезон 1) / Shadows (Season 1) (2019) 1080p'),
+      release('2', 'Shadows S03E05 2023 1080p', source: 'b'),
+      release('3', 'Тіні. 2 сезон (2021) 720p'),
+      release('4', 'Тіні / Shadows (Сезони 1-3) (2019-2023) 1080p'),
+      release('5', 'Тіні. Серії 1-4 (2024)'),
+      release('film', 'Тіні / Shadows (1999) 1080p'),
+    ]);
+    expect({for (final r in show.releases) r.id}, {'1', '2', '3', '4', '5'});
+    expect(film.releases.single.id, 'film');
+    expect(show.year, 2019);
+    expect(show.seasons, (first: 1, last: 3));
+    expect(show.seasonNumbers, [1, 2, 3]);
+    expect({for (final r in show.releasesOf(2)) r.id}, {'3', '4'});
+  });
+
+  test('серіали з однією назвою, але різними номерами не зливаються', () {
+    expect(
+      ids([
+        release('1', 'Shogun S01 (1980)', titleId: 'x:1'),
+        release('2', 'Shogun S01 (2024)', titleId: 'x:2'),
+        release('3', 'Shogun S01 (2024) 1080p'),
+      ]),
+      [
+        {'1'},
+        {'2', '3'},
+      ],
+    );
+  });
+
   test('роздача без року не приєднується за назвою', () {
     expect(
       ids([release('1', 'Дюна (2021)'), release('2', 'Дюна 1080p')]),

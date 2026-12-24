@@ -22,6 +22,15 @@ enum Ukrainian {
   final String badge;
 }
 
+enum TitleKind {
+  film('Фільм', 'Фільми'),
+  series('Серіал', 'Серіали');
+
+  const TitleKind(this.label, this.plural);
+  final String label;
+  final String plural;
+}
+
 /// Сезони включно з межами: один сезон або діапазон на зразок «Сезони 1–3».
 typedef Seasons = ({int first, int last});
 
@@ -44,8 +53,10 @@ class Release {
     this.previewUrl,
     this.torrentUrl,
     this.titleId,
+    TitleKind? kind,
     DateTime? addedOn,
-  }) : addedOn = addedOn == null ? null : calendarDate(addedOn);
+  }) : kind = kind ?? (seasons == null ? TitleKind.film : TitleKind.series),
+       addedOn = addedOn == null ? null : calendarDate(addedOn);
 
   /// Унікальний у межах [source].
   final String id;
@@ -56,6 +67,7 @@ class Release {
   /// Рік виходу фільму, не дата роздачі.
   final int? year;
   final Seasons? seasons;
+  final TitleKind kind;
   final Quality? quality;
 
   /// null — у назві немає позначки українського звуку чи субтитрів.
@@ -86,7 +98,7 @@ class SearchQuery {
     this.qualities = const {},
     this.ukrainianAudio = false,
     DateTime? addedFrom,
-    this.limit = 100,
+    this.limit = 2000,
   }) : addedFrom = addedFrom == null ? null : calendarDate(addedFrom);
 
   final String title;

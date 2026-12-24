@@ -10,6 +10,8 @@ class SearchFilters {
     this.qualities = const {},
     this.sources = const {},
     this.ukrainianAudio = false,
+    this.year,
+    this.season,
     this.addedFrom,
   });
 
@@ -18,24 +20,50 @@ class SearchFilters {
   /// Порожня множина — усі джерела.
   final Set<String> sources;
   final bool ukrainianAudio;
+  final int? year;
+  final int? season;
   final DateTime? addedFrom;
 
   bool get isEmpty =>
       qualities.isEmpty &&
       sources.isEmpty &&
       !ukrainianAudio &&
+      year == null &&
+      season == null &&
       addedFrom == null;
+
+  /// Поля, які можна скинути до null, передаються функцією.
+  SearchFilters copyWith({
+    Set<Quality>? qualities,
+    Set<String>? sources,
+    bool? ukrainianAudio,
+    int? Function()? year,
+    int? Function()? season,
+    DateTime? Function()? addedFrom,
+  }) => SearchFilters(
+    qualities: qualities ?? this.qualities,
+    sources: sources ?? this.sources,
+    ukrainianAudio: ukrainianAudio ?? this.ukrainianAudio,
+    year: year == null ? this.year : year(),
+    season: season == null ? this.season : season(),
+    addedFrom: addedFrom == null ? this.addedFrom : addedFrom(),
+  );
 }
 
 class SearchState {
   const SearchState({
     this.title = '',
     this.filters = const SearchFilters(),
+    this.kind,
     this.result,
   });
 
   final String title;
   final SearchFilters filters;
+
+  /// null — і фільми, і серіали. Вибирає серед уже знайденого: ознаку
+  /// серіалу може мати лише одна з роздач, тому її видно тільки у групі.
+  final TitleKind? kind;
 
   /// null — пошук ще не запускали.
   final SearchResult? result;
@@ -54,55 +82,56 @@ class SearchNotifier extends Notifier<SearchState> {
     return const SearchState();
   }
 
-  void submit(String title) => _run(title.trim(), state.filters);
+  void submit(String title) => _run(title.trim(), state.filters, fresh: true);
 
   /// Повторює пошук, наприклад після підключення джерела.
-  void refresh() => _run(state.title, state.filters);
+  void refresh() => _run(state.title, state.filters, fresh: true);
 
-  void toggleQuality(Quality quality) =>
-      _filter(qualities: _toggle(state.filters.qualities, quality));
+  void toggleQuality(Quality quality) => _filter(
+    state.filters.copyWith(
+      qualities: _toggle(state.filters.qualities, quality),
+    ),
+  );
 
-  void toggleSource(String id) =>
-      _filter(sources: _toggle(state.filters.sources, id));
+  void toggleSource(String id) => _filter(
+    state.filters.copyWith(sources: _toggle(state.filters.sources, id)),
+  );
 
   void setUkrainianAudio({required bool value}) =>
-      _filter(ukrainianAudio: value);
+      _filter(state.filters.copyWith(ukrainianAudio: value));
 
-  void setAddedFrom(DateTime? date) => _run(
-    state.title,
-    SearchFilters(
-      qualities: state.filters.qualities,
-      sources: state.filters.sources,
-      ukrainianAudio: state.filters.ukrainianAudio,
-      addedFrom: date,
-    ),
+  void setYear(int? year) => _filter(state.filters.copyWith(year: () => year));
+
+  void setSeason(int? season) =>
+      _filter(state.filters.copyWith(season: () => season));
+
+  void setAddedFrom(DateTime? date) =>
+      _filter(state.filters.copyWith(addedFrom: () => date));
+
+  void setKind(TitleKind? kind) => state = SearchState(
+    title: state.title,
+    filters: state.filters,
+    kind: kind,
+    result: state.result,
   );
 
-  void clearFilters() => _run(state.title, const SearchFilters());
+  void clearFilters() => _filter(const SearchFilters());
 
-  void _filter({
-    Set<Quality>? qualities,
-    Set<String>? sources,
-    bool? ukrainianAudio,
-  }) => _run(
-    state.title,
-    SearchFilters(
-      qualities: qualities ?? state.filters.qualities,
-      sources: sources ?? state.filters.sources,
-      ukrainianAudio: ukrainianAudio ?? state.filters.ukrainianAudio,
-      addedFrom: state.filters.addedFrom,
-    ),
-  );
+  void _filter(SearchFilters filters) => _run(state.title, filters);
 
   static Set<T> _toggle<T>(Set<T> values, T value) =>
       values.contains(value) ? values.difference({value}) : {...values, value};
 
-  void _run(String title, SearchFilters filters) {
+  void _run(String title, SearchFilters filters, {bool fresh = false}) {
     _subscription?.cancel();
     _subscription = null;
 
-    void show(SearchResult? result) =>
-        state = SearchState(title: title, filters: filters, result: result);
+    void show(SearchResult? result) => state = SearchState(
+      title: title,
+      filters: filters,
+      kind: state.kind,
+      result: result,
+    );
 
     show(null);
     if (title.isEmpty) return;
@@ -114,8 +143,11 @@ class SearchNotifier extends Notifier<SearchState> {
             qualities: filters.qualities,
             sources: filters.sources.isEmpty ? null : filters.sources,
             ukrainianAudio: filters.ukrainianAudio,
+            year: filters.year,
+            season: filters.season,
             addedFrom: filters.addedFrom,
           ),
+          fresh: fresh,
         )
         .listen(show);
   }

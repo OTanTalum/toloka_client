@@ -83,6 +83,9 @@ Uri? imageUrl(String? raw, {Uri? base}) {
   return uri.isScheme('https') && uri.host.isNotEmpty ? uri : null;
 }
 
+/// Усе, що дає сторінка роздачі.
+typedef ReleaseImages = ({Artwork artwork, List<Screenshot> screenshots});
+
 final _imageFile = RegExp(r'\.(?:jpe?g|png|webp|avif)$', caseSensitive: false);
 final _siteDesign = RegExp('^/(?:templates|images)/');
 final _notScreenshot = RegExp(

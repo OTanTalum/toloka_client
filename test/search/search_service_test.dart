@@ -40,6 +40,40 @@ Release dune(String source, String id) => Release(
   sourceUrl: Uri.parse('https://example.com'),
 );
 
+/// Сторінка номер N має адресу «N» і релізи з [pages].
+class PagedSource implements ReleaseSource {
+  PagedSource(this.pages, {this.failAt});
+
+  final List<List<Release>> pages;
+  int? failAt;
+  final requested = <String?>[];
+
+  @override
+  String get id => 's';
+  @override
+  String get displayName => id;
+  @override
+  Duration get timeout => const Duration(seconds: 5);
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    requested.add(cursor);
+    final index = int.parse(cursor ?? '0');
+    if (index == failAt) throw const SourceException(SourceStatus.rateLimited);
+    return SourcePage(
+      pages[index],
+      nextCursor: index + 1 < pages.length ? '${index + 1}' : null,
+    );
+  }
+}
+
+SearchService paged(ReleaseSource source, {int maxPages = 20}) =>
+    SearchService([source], maxPages: maxPages, pageGap: Duration.zero);
+
 final query = SearchQuery(title: 'дюна');
 
 void main() {
@@ -110,7 +144,7 @@ void main() {
           dune('s', '2'),
         ], nextCursor: 'page-2'),
       ),
-    ]);
+    ], maxPages: 1);
     final full = await service.search(query).last;
     expect(full.releases, hasLength(2));
     expect(full.truncated, isFalse);
@@ -121,6 +155,96 @@ void main() {
         .last;
     expect(limited.releases, hasLength(1));
     expect(limited.truncated, isTrue);
+  });
+
+  test('довантажує всі сторінки й показує їх поступово', () async {
+    final source = PagedSource([
+      for (var i = 0; i < 3; i++) [dune('s', '$i')],
+    ]);
+    final results = await paged(source).search(query).toList();
+    expect(results.map((r) => r.releases.length), [0, 1, 2, 3]);
+    expect(results.map((r) => r.isComplete), [false, false, false, true]);
+    expect(results.last.isPartial, isFalse);
+    expect(source.requested, [null, '1', '2']);
+  });
+
+  test('знаходить реліз на наступній сторінці за роком і сезоном', () async {
+    final wanted = Release(
+      id: 'x',
+      source: 's',
+      title: 'Дюна',
+      year: 2024,
+      seasons: (first: 1, last: 3),
+      sourceUrl: Uri.parse('https://example.com'),
+    );
+    final result = await paged(
+      PagedSource([
+        [dune('s', '1')],
+        [wanted],
+      ]),
+    ).search(SearchQuery(title: 'дюна', year: 2024, season: 2)).last;
+    expect(result.releases.single.id, 'x');
+    expect(result.sources.single.status, SourceStatus.ok);
+  });
+
+  test('зупиняється на межі сторінок і на повторі сторінки', () async {
+    final many = PagedSource([
+      for (var i = 0; i < 5; i++) [dune('s', '$i')],
+    ]);
+    final capped = await paged(many, maxPages: 2).search(query).last;
+    expect(many.requested, hasLength(2));
+    expect(capped.sources.single.hasMore, isTrue);
+
+    final same = PagedSource([
+      for (var i = 0; i < 5; i++) [dune('s', '1')],
+    ]);
+    final repeated = await paged(same).search(query).last;
+    expect(same.requested, hasLength(2));
+    expect(repeated.releases, hasLength(1));
+    expect(repeated.isPartial, isTrue);
+  });
+
+  test('збій наступної сторінки не губить попередніх', () async {
+    final source = PagedSource([
+      [dune('s', '1')],
+      [dune('s', '2')],
+    ], failAt: 1);
+    final service = paged(source);
+    final failed = await service.search(query).last;
+    expect(failed.releases, hasLength(1));
+    expect(failed.sources.single.status, SourceStatus.rateLimited);
+    expect(failed.isPartial, isTrue);
+
+    // Повтор бере першу сторінку зі збережених і пробує лише другу.
+    source.failAt = null;
+    expect((await service.search(query).last).releases, hasLength(2));
+    expect(source.requested, [null, '1', '1']);
+  });
+
+  test('зміна фільтра не повторює запитів, новий пошук повторює', () async {
+    final source = PagedSource([
+      [dune('s', '1')],
+      [dune('s', '2')],
+    ]);
+    final service = paged(source);
+    await service.search(query).last;
+    await service.search(SearchQuery(title: 'дюна', year: 2021)).last;
+    expect(source.requested, hasLength(2));
+    await service.search(query, fresh: true).last;
+    expect(source.requested, hasLength(4));
+  });
+
+  test('скасування між сторінками зупиняє довантаження', () async {
+    final source = PagedSource([
+      [dune('s', '1')],
+      [dune('s', '2')],
+    ]);
+    final service = SearchService([
+      source,
+    ], pageGap: const Duration(milliseconds: 20));
+    await service.search(query).firstWhere((r) => r.releases.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(source.requested, hasLength(1));
   });
 
   test('опитує лише вибрані джерела', () async {

@@ -7,13 +7,24 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:volume_controller/volume_controller.dart';
 
+import '../storage/subtitle_settings.dart';
+import '../torrent/subtitle_tracks.dart';
+import 'subtitle_overlay.dart';
+import 'subtitle_panel.dart';
+
 /// Готові елементи керування media_kit із жестами: подвійний дотик і
 /// горизонтальний рух перемотують, вертикальний змінює яскравість (ліворуч)
 /// та гучність (праворуч), довге натискання вмикає швидкість 2×.
 class PlayerControls extends StatefulWidget {
-  const PlayerControls({super.key, required this.video, required this.title});
+  const PlayerControls({
+    super.key,
+    required this.video,
+    required this.subtitles,
+    required this.title,
+  });
 
   final VideoController video;
+  final PlayerSubtitles subtitles;
   final String title;
 
   @override
@@ -110,7 +121,8 @@ class _PlayerControlsState extends State<PlayerControls> {
           else
             const Spacer(),
           SpeedMenu(player: _player),
-          TracksMenu(player: _player),
+          AudioMenu(player: _player),
+          SubtitlesButton(subtitles: widget.subtitles),
         ],
         primaryButtonBar: [
           const Spacer(flex: 2),
@@ -142,7 +154,17 @@ class _PlayerControlsState extends State<PlayerControls> {
     return MaterialVideoControlsTheme(
       normal: _theme(fullscreen: false),
       fullscreen: _theme(fullscreen: true),
-      child: Video(controller: widget.video, controls: MaterialVideoControls),
+      child: Video(
+        controller: widget.video,
+        subtitleViewConfiguration: hiddenSubtitleView,
+        controls: (state) => Stack(
+          fit: StackFit.expand,
+          children: [
+            SubtitleOverlay(player: _player, subtitles: widget.subtitles),
+            MaterialVideoControls(state),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -168,8 +190,8 @@ class SpeedMenu extends StatelessWidget {
   );
 }
 
-class TracksMenu extends StatelessWidget {
-  const TracksMenu({super.key, required this.player});
+class AudioMenu extends StatelessWidget {
+  const AudioMenu({super.key, required this.player});
 
   final Player player;
 
@@ -177,40 +199,38 @@ class TracksMenu extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<Tracks>(
     stream: player.stream.tracks,
     initialData: player.state.tracks,
-    builder: (context, snapshot) {
-      final tracks = snapshot.data!;
-      return PopupMenuButton<VoidCallback>(
-        tooltip: 'Звук і субтитри',
-        icon: const Icon(Icons.subtitles_outlined, color: Colors.white),
-        onSelected: (select) => select(),
-        itemBuilder: (_) => [
-          const PopupMenuItem(enabled: false, child: Text('Звук')),
-          for (final t in tracks.audio.where((t) => int.tryParse(t.id) != null))
-            CheckedPopupMenuItem(
-              value: () => player.setAudioTrack(t),
-              checked: player.state.track.audio.id == t.id,
-              child: Text(_trackName(t.id, t.title, t.language)),
-            ),
-          const PopupMenuItem(enabled: false, child: Text('Субтитри')),
-          PopupMenuItem(
-            value: () => player.setSubtitleTrack(SubtitleTrack.no()),
-            child: const Text('Вимкнути'),
+    builder: (context, snapshot) => PopupMenuButton<AudioTrack>(
+      tooltip: 'Звук',
+      icon: const Icon(Icons.audiotrack_outlined, color: Colors.white),
+      onSelected: player.setAudioTrack,
+      itemBuilder: (_) => [
+        for (final t in snapshot.data!.audio.where(
+          (t) => int.tryParse(t.id) != null,
+        ))
+          CheckedPopupMenuItem(
+            value: t,
+            checked: player.state.track.audio.id == t.id,
+            child: Text(_trackName(t)),
           ),
-          for (final t in tracks.subtitle.where(
-            (t) => int.tryParse(t.id) != null,
-          ))
-            CheckedPopupMenuItem(
-              value: () => player.setSubtitleTrack(t),
-              checked: player.state.track.subtitle.id == t.id,
-              child: Text(_trackName(t.id, t.title, t.language)),
-            ),
-        ],
-      );
-    },
+      ],
+    ),
   );
 
-  String _trackName(String id, String? title, String? language) {
-    final name = [?language, ?title].join(' · ');
-    return name.isEmpty ? 'Доріжка $id' : name;
+  String _trackName(AudioTrack track) {
+    final name = [?languageName(track.language), ?track.title].join(' · ');
+    return name.isEmpty ? 'Доріжка ${track.id}' : name;
   }
+}
+
+class SubtitlesButton extends StatelessWidget {
+  const SubtitlesButton({super.key, required this.subtitles});
+
+  final PlayerSubtitles subtitles;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Субтитри',
+    icon: const Icon(Icons.subtitles_outlined, color: Colors.white),
+    onPressed: () => showSubtitlePanel(context, subtitles: subtitles),
+  );
 }

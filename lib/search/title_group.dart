@@ -20,8 +20,38 @@ class TitleGroup {
   String get key => keys.first;
   String get name => names.first;
   String? get originalName => names.length > 1 ? names.last : null;
-  int? get year => _first((r) => r.year);
-  Seasons? get seasons => _first((r) => r.seasons);
+
+  /// Рік серіалу — найраніший: кожен сезон може мати свій.
+  int? get year => kind == TitleKind.series
+      ? releases
+            .map((r) => r.year)
+            .nonNulls
+            .fold(null, (first, y) => first == null || y < first ? y : first)
+      : _first((r) => r.year);
+
+  /// Від першого до останнього сезону, які є в роздачах.
+  Seasons? get seasons {
+    final numbers = seasonNumbers;
+    return numbers.isEmpty ? null : (first: numbers.first, last: numbers.last);
+  }
+
+  /// Сезони, для яких є роздачі, за зростанням.
+  List<int> get seasonNumbers => {
+    for (final r in releases)
+      if (r.seasons case final s?)
+        for (var n = s.first; n <= s.last; n++) n,
+  }.toList()..sort();
+
+  /// Роздачі сезону, зокрема збірки з кількох сезонів.
+  List<Release> releasesOf(int season) => [
+    for (final r in releases)
+      if (r.seasons case final s? when s.first <= season && season <= s.last) r,
+  ];
+
+  /// Досить однієї роздачі з ознакою серіалу: решта могла її не вказати.
+  TitleKind get kind => releases.any((r) => r.kind == TitleKind.series)
+      ? TitleKind.series
+      : TitleKind.film;
 
   Quality? get quality => _best((r) => r.quality);
   Ukrainian? get ukrainian => _best((r) => r.ukrainian);
@@ -43,8 +73,11 @@ class TitleGroup {
       .fold(null, (best, v) => best == null || v.index > best.index ? v : best);
 }
 
+typedef _Draft = ({int order, List<Release> releases, Set<String> keys});
+
 /// Групує роздачі за номером фільму на сайті або за назвою та роком.
 /// Без року й номера роздача лишається сама: однакові назви мають і ремейки.
+/// Серіал збирається за самою назвою, бо роки сезонів різні.
 List<TitleGroup> groupReleases(Iterable<Release> releases) {
   final unique = {for (final r in releases) (r.source, r.id): r}.values;
   final idsByName = <String, Set<String>>{};
@@ -56,7 +89,8 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
     }
   }
 
-  final groups = <({List<Release> releases, Set<String> keys})>[];
+  final groups = <_Draft>{};
+  final byKey = <String, _Draft>{};
   for (final release in unique) {
     final keys = {
       ?release.titleId,
@@ -65,12 +99,11 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
         if ((idsByName[name]?.length ?? 0) < 2) name,
       'release:${release.source}:${release.id}',
     };
-    final same = groups.where((g) => g.keys.any(keys.contains)).toList();
-    if (same.isEmpty) {
-      groups.add((releases: [release], keys: keys));
-      continue;
-    }
-    final target = same.first;
+    final same = {for (final key in keys) ?byKey[key]}.toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
+    final target =
+        same.firstOrNull ?? (order: byKey.length, releases: [], keys: {});
+    groups.add(target);
     for (final other in same.skip(1)) {
       target.releases.addAll(other.releases);
       target.keys.addAll(other.keys);
@@ -78,6 +111,9 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
     }
     target.releases.add(release);
     target.keys.addAll(keys);
+    for (final key in same.length > 1 ? target.keys : keys) {
+      byKey[key] = target;
+    }
   }
   return [
     for (final g in groups)
@@ -90,10 +126,11 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
 
 Iterable<String> _nameKeys(Release release) sync* {
   final year = release.year;
-  if (year == null) return;
   for (final name in parseNames(release.title)) {
-    final words = tokenize(name);
-    if (words.isNotEmpty) yield 'name:${words.join(' ')}|$year';
+    final words = normalName(name);
+    if (words.isEmpty) continue;
+    if (release.kind == TitleKind.series) yield 'series:$words';
+    if (year != null) yield 'name:$words|$year';
   }
 }
 

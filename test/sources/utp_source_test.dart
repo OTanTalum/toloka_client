@@ -10,10 +10,16 @@ import 'package:toloka_client/torrent/torrent_data.dart';
 import 'fake_http.dart';
 
 // Скорочений рядок шаблону components/torrent/row.blade.php з UNIT3D.
-String row(String id, {String poster = '', String magnet = ''}) =>
+String row(
+  String id, {
+  String poster = '',
+  String magnet = '',
+  String category = 'Фільми',
+}) =>
     '''
 <tr data-torrent-id="$id"><td><a href="/torrents/similar/1.2">
 <img src="$poster" class="torrent-search--list__poster-img"></a></td>
+<td class="torrent-search--list__category"><i title="$category"></i></td>
 <td><span class="torrent-search--list__resolution"> 1080p </span></td>
 <td><a class="torrent-search--list__name" href="https://utp.to/torrents/$id">
   The Fountain  2006 BDRip Ukr </a></td>
@@ -35,6 +41,7 @@ UtpSource source(Dio dio, [MemoryStore? store]) => UtpSource(
     CookieSession(store ?? MemoryStore('{"laravel_session":"s"}')),
     utpBase,
   ),
+  pageGap: Duration.zero,
 );
 
 void main() {
@@ -64,6 +71,40 @@ void main() {
     expect(second.torrentUrl!.scheme, 'magnet');
   });
 
+  test('серіал видно з категорії', () {
+    final [film, series, mixed] = parseUtpSearch(
+      list(
+        row('1') +
+            row('2', category: 'Серіали') +
+            row('3', category: 'Фільми та серіали'),
+      ),
+    ).releases;
+    expect(film.kind, TitleKind.film);
+    expect(series.kind, TitleKind.series);
+    expect(mixed.kind, TitleKind.film);
+  });
+
+  test('зображення сторінки: шапка TMDB, без неї — опис', () {
+    const description =
+        '<div class="panel__body bbcode-rendered">'
+        '<img src="https://a.test/1.jpg"><img src="https://a.test/2.jpg"></div>';
+    final full = parseUtpImages(
+      '<img class="meta__backdrop" src="https://image.tmdb.org/t/p/w1280/b.jpg">'
+      '<img class="meta__poster" src="https://image.tmdb.org/t/p/w500/p.jpg">'
+      '$description',
+    );
+    expect('${full.artwork.poster}', 'https://image.tmdb.org/t/p/w500/p.jpg');
+    expect('${full.artwork.wide}', 'https://image.tmdb.org/t/p/w1280/b.jpg');
+    final plain = parseUtpImages(
+      '<img class="meta__poster" src="https://via.placeholder.com/400x600">'
+      '$description',
+    );
+    expect('${plain.artwork.poster}', 'https://a.test/1.jpg');
+    expect('${plain.artwork.wide}', 'https://a.test/2.jpg');
+    expect(plain.screenshots, hasLength(2));
+    expect(parseUtpImages('').artwork, noArtwork);
+  });
+
   test('розрізняє порожній список, вхід і незнайому сторінку', () {
     expect(parseUtpSearch(list('')).releases, isEmpty);
     expect(
@@ -74,6 +115,21 @@ void main() {
       () => parseUtpSearch('<p>?</p>'),
       failsWith(SourceStatus.parseError),
     );
+  });
+
+  test('кнопка «Далі» веде на сторінку після поточної', () async {
+    final body =
+        '${list(row('42'))}<nav class="pagination">'
+        '<button rel="next">Далі</button></nav>';
+    final (dio, seen) = fakeDio((_) => reply(body));
+    Future<String?> next(String? cursor) async => (await source(dio).search(
+      SearchQuery(title: 'a'),
+      cursor: cursor,
+      cancel: CancelSignal(),
+    )).nextCursor;
+    expect(await next(null), '2');
+    expect(await next('2'), '3');
+    expect(seen.last.uri.queryParameters['page'], '2');
   });
 
   test('вхід передає CSRF-токен і зберігає лише cookies', () async {
@@ -186,12 +242,12 @@ void main() {
         '</details><img src="https://utp.to/img/own.png"></div>';
     expect(
       [
-        for (final s in parseUtpScreenshots('$description$comment'))
+        for (final s in parseUtpImages('$description$comment').screenshots)
           ('${s.thumbnail}', '${s.full}'),
       ],
       [('https://a.test/1.jpg', 'https://a.test/full.png')],
     );
-    expect(parseUtpScreenshots(comment), isEmpty);
+    expect(parseUtpImages(comment).screenshots, isEmpty);
     // Збій сторінки не має ламати екран фільму.
     final (dio, _) = fakeDio((_) => reply('', status: 500));
     final [release] = parseUtpSearch(list(row('42'))).releases;

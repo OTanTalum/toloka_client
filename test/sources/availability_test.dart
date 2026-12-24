@@ -1,0 +1,214 @@
+import 'dart:convert';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/search/title_parser.dart';
+import 'package:toloka_client/sources/availability.dart';
+import 'package:toloka_client/sources/demo_source.dart';
+import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/sources/tmdb.dart';
+import 'package:toloka_client/storage/database.dart';
+import 'package:toloka_client/storage/library_store.dart';
+
+TmdbTitle catalog(
+  String title,
+  String? date, {
+  String? original,
+  bool series = false,
+}) => parseTmdbSearch(
+  jsonEncode({
+    'results': [
+      {
+        'id': title.length,
+        'media_type': series ? 'tv' : 'movie',
+        'title': title,
+        'original_title': original ?? title,
+        'release_date': date,
+      },
+    ],
+  }),
+).single;
+
+class FakeSite extends DemoSource {
+  FakeSite(this.id, this.titles, {this.next});
+
+  @override
+  final String id;
+  List<String> titles;
+  final String? next;
+  SourceStatus? failure;
+  final queries = <String>[];
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    queries.add(query.title);
+    if (failure case final status?) throw SourceException(status);
+    return SourcePage([
+      for (final (i, title) in titles.indexed)
+        describeRelease(
+          id: '$i',
+          source: id,
+          title: title,
+          sourceUrl: Uri.https('a.test'),
+        ),
+    ], nextCursor: next);
+  }
+}
+
+Matcher failsWith(SourceStatus status) =>
+    throwsA(isA<SourceException>().having((e) => e.status, 'status', status));
+
+void main() {
+  late AppDatabase db;
+  setUp(() => db = AppDatabase(NativeDatabase.memory()));
+  tearDown(() => db.close());
+
+  AvailabilityFinder finder(List<ReleaseSource> sources) =>
+      AvailabilityFinder(LibraryStore(db), sources, gap: Duration.zero);
+  Future<Set<String>?> find(AvailabilityFinder finder, TmdbTitle title) async =>
+      (await finder.find(
+        title,
+        cancel: CancelSignal(),
+      ))?.releases.map((r) => r.title).toSet();
+
+  final dune = catalog(
+    'Дюна: Частина друга',
+    '2024-02-27',
+    original: 'Dune: Part Two',
+  );
+
+  test('знайдене на першому сайті не шукається на другому', () async {
+    final a = FakeSite('a', ['Дюна: Частина друга / Dune Part Two (2024) 4K']);
+    final b = FakeSite('b', []);
+    expect(await find(finder([a, b]), dune), hasLength(1));
+    expect(a.queries, ['Dune Part Two']);
+    expect(b.queries, isEmpty);
+    // Відповідь збережено, новий запуск не питає сайтів.
+    expect(await find(finder([a, b]), dune), hasLength(1));
+    expect(a.queries, hasLength(1));
+  });
+
+  test('книжка, інший рік, інший тип і схожа назва не підходять', () async {
+    final site = FakeSite('a', [
+      'Dune: Part Two (2024) FB2',
+      'Dune: Part Two (1984) 1080p',
+      'Dune: Part Two S01 (2024) 1080p',
+      'Dune: Part Two Making Of (2024) 1080p',
+    ]);
+    expect(await find(finder([site]), dune), isNull);
+    expect(await find(finder([site]), dune), isNull);
+    expect(site.queries, hasLength(1));
+  });
+
+  test('серіал упізнається й за пізнім сезоном', () async {
+    final show = catalog('Shadows', '2019-01-01', series: true);
+    final site = FakeSite('a', ['Shadows S03 2023 1080p']);
+    expect(await find(finder([site]), show), hasLength(1));
+    final remake = FakeSite('b', ['Shadows S01 2023 1080p']);
+    await LibraryStore(db).clearAvailability();
+    expect(await find(finder([remake]), show), isNull);
+  });
+
+  test('збій і неповна видача — невідомо, а не «немає»', () async {
+    final empty = FakeSite('a', []);
+    final broken = FakeSite('b', [])..failure = SourceStatus.timeout;
+    await expectLater(
+      find(finder([empty, broken]), dune),
+      failsWith(SourceStatus.timeout),
+    );
+    await expectLater(
+      find(finder([FakeSite('a', [], next: '2')]), dune),
+      failsWith(SourceStatus.failed),
+    );
+    // Відповідь не збережено, тому після відновлення фільм знайдеться.
+    broken
+      ..failure = null
+      ..titles = ['Dune: Part Two (2024) 1080p'];
+    expect(await find(finder([empty, broken]), dune), hasLength(1));
+  });
+
+  test('непідключене джерело не заважає, без жодного — невідомо', () async {
+    final guest = FakeSite('a', [])..failure = SourceStatus.authRequired;
+    await expectLater(
+      find(finder([guest]), dune),
+      failsWith(SourceStatus.authRequired),
+    );
+    expect(await find(finder([guest, FakeSite('b', [])]), dune), isNull);
+  });
+
+  test('анонсоване не шукається', () async {
+    final site = FakeSite('a', []);
+    expect(await find(finder([site]), catalog('X', '2999-01-01')), isNull);
+    expect(await find(finder([site]), catalog('Y', null)), isNull);
+    expect(site.queries, isEmpty);
+  });
+
+  test('назва кирилицею йде до трекера, якщо оригінал не латиницею', () {
+    expect(
+      trackerQuery(catalog('Сім самураїв', '1954-04-26', original: '七人の侍')),
+      'Сім самураїв',
+    );
+    expect(
+      trackerQuery(catalog("Ocean's Eleven", '2001-12-07')),
+      "Ocean's Eleven",
+    );
+  });
+
+  test('актори фільму й серіалу мають різний формат ролей', () {
+    final [first, second, third] = parseTmdbCast(
+      jsonEncode({
+        'cast': [
+          {'id': 1, 'name': 'A', 'character': 'Paul', 'profile_path': '/a.jpg'},
+          {
+            'id': 2,
+            'name': 'B',
+            'roles': [
+              {'character': 'Chani'},
+            ],
+          },
+          {'id': 3, 'name': 'C', 'character': '', 'profile_path': null},
+          {'name': 'без номера'},
+        ],
+      }),
+    );
+    expect((first.name, first.character), ('A', 'Paul'));
+    expect('${first.photo}', 'https://image.tmdb.org/t/p/h632/a.jpg');
+    expect(second.character, 'Chani');
+    expect((third.character, third.photo), (null, null));
+  });
+
+  test('фільмографія без повторів, ток-шоу й появ у ролі себе', () {
+    Map<String, Object?> role(
+      int id,
+      String title,
+      int votes, {
+      String character = 'X',
+      List<int> genres = const [],
+    }) => {
+      'id': id,
+      'media_type': 'movie',
+      'title': title,
+      'release_date': '2020-01-01',
+      'vote_count': votes,
+      'character': character,
+      'genre_ids': genres,
+    };
+    final roles = parseTmdbFilmography(
+      jsonEncode({
+        'cast': [
+          role(1, 'Small', 5),
+          role(2, 'Big', 900),
+          role(2, 'Big', 900, character: 'Y'),
+          role(3, 'Show', 999, genres: [10767]),
+          role(4, 'Awards', 999, character: 'Self - Host'),
+        ],
+      }),
+    );
+    expect([for (final r in roles) r.title.title], ['Big', 'Small']);
+  });
+}

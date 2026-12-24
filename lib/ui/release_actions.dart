@@ -21,11 +21,17 @@ extension ReleaseActions on WidgetRef {
       read(sourcesProvider)
           .any((s) => s is TorrentSource && s.id == release.source);
 
-  /// Роздача, яку вмикає кнопка «Дивитися».
-  Release? pickRelease(TitleGroup group) => bestForWatching(
-    group.releases.where(canWatch),
-    metered: watch(meteredProvider).value ?? false,
-  );
+  /// Роздача, яку вмикає кнопка «Дивитися». Серіал починається
+  /// з першого наявного сезону, якщо [season] не вибрано.
+  Release? pickRelease(TitleGroup group, {int? season}) {
+    final number = season ?? group.seasons?.first;
+    return bestForWatching(
+      (number == null ? group.releases : group.releasesOf(number)).where(
+        canWatch,
+      ),
+      metered: watch(meteredProvider).value ?? false,
+    );
+  }
 
   Future<void> openTitle(
     TitleGroup group, {

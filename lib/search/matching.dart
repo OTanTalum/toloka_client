@@ -10,6 +10,9 @@ List<String> tokenize(String text) => text
     .where((t) => t.isNotEmpty)
     .toList();
 
+/// Назва без регістру й розділових знаків, для порівняння.
+String normalName(String name) => tokenize(name).join(' ');
+
 /// Кожне слово запиту має бути в назві або збігатися з роком.
 /// Останнє слово може бути початком слова з назви.
 bool matchesTitle(Release release, String queryTitle) {

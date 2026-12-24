@@ -49,6 +49,48 @@ void main() {
     expect(find.byType(PosterTile), findsNWidgets(3));
   });
 
+  testWidgets('фільтри року й сезону вибираються із сітки', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будь-який рік'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextButton, '1984'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(GridView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '1984'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Рік: 1984'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.byType(PosterTile), findsOneWidget);
+
+    // Повторно відкрита сітка показує вибране, «Будь-який рік» скидає.
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, '1984'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '1984'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Будь-який рік'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будь-який сезон'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '2'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Рік: 1984'), findsNothing);
+    expect(find.text('Сезон 2'), findsOneWidget);
+    expect(find.byType(PosterTile), findsNothing);
+  });
+
   testWidgets('фільтр дати ховає невідому дату', (tester) async {
     await pumpApp(tester);
     await search(tester, 'дюна 2021');
@@ -201,6 +243,17 @@ void main() {
     await openTab(tester, 'Пошук');
     expect(find.byType(PosterTile), findsOneWidget);
     await openTab(tester, 'Головна');
-    expect(find.text('Новинки'), findsOneWidget);
+    expect(find.text('Нові фільми'), findsOneWidget);
+  });
+
+  testWidgets('фільтр типу вибирає серед уже знайденого', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    expect(find.text('Знайдено: 3'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pumpAndSettle();
+    expect(find.text('Нічого не знайдено'), findsOneWidget);
+    await search(tester, 'чорнобиль');
+    expect(find.text('Знайдено: 1'), findsOneWidget);
   });
 }

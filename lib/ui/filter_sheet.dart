@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
+import 'device.dart';
 import 'formatting.dart';
 import 'providers.dart';
 import 'search_state.dart';
@@ -79,6 +80,41 @@ class FilterSheet extends ConsumerWidget {
                     notifier.setUkrainianAudio(value: !filters.ukrainianAudio),
               ),
             ),
+            _heading(context, 'Рік виходу'),
+            _choice(
+              icon: Icons.movie_outlined,
+              label: filters.year?.toString() ?? 'Будь-який рік',
+              onPressed: () async {
+                final picked = await _pickNumber(
+                  context,
+                  title: 'Рік виходу',
+                  any: 'Будь-який рік',
+                  // Наступний рік: релізи анонсованих фільмів.
+                  values: [
+                    for (var y = DateTime.now().year + 1; y >= 1900; y--) y,
+                  ],
+                  selected: filters.year,
+                );
+                if (picked != null) notifier.setYear(picked.value);
+              },
+            ),
+            _heading(context, 'Сезон'),
+            _choice(
+              icon: Icons.video_library_outlined,
+              label: filters.season == null
+                  ? 'Будь-який сезон'
+                  : 'Сезон ${filters.season}',
+              onPressed: () async {
+                final picked = await _pickNumber(
+                  context,
+                  title: 'Сезон',
+                  any: 'Будь-який сезон',
+                  values: [for (var s = 1; s <= 50; s++) s],
+                  selected: filters.season,
+                );
+                if (picked != null) notifier.setSeason(picked.value);
+              },
+            ),
             if (sources.length > 1) ...[
               _heading(context, 'Джерело'),
               Wrap(
@@ -94,17 +130,12 @@ class FilterSheet extends ConsumerWidget {
               ),
             ],
             _heading(context, 'Дата додавання'),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ActionChip(
-                avatar: const Icon(Icons.calendar_today, size: 18),
-                label: Text(
-                  filters.addedFrom == null
-                      ? 'Будь-яка дата'
-                      : 'Від ${formatDate(filters.addedFrom)}',
-                ),
-                onPressed: pickDate,
-              ),
+            _choice(
+              icon: Icons.calendar_today,
+              label: filters.addedFrom == null
+                  ? 'Будь-яка дата'
+                  : 'Від ${formatDate(filters.addedFrom)}',
+              onPressed: pickDate,
             ),
           ],
         ),
@@ -115,6 +146,19 @@ class FilterSheet extends ConsumerWidget {
   Widget _heading(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.only(top: 16, bottom: 8),
     child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  );
+
+  Widget _choice({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) => Align(
+    alignment: Alignment.centerLeft,
+    child: ActionChip(
+      avatar: Icon(icon, size: 18),
+      label: Text(label),
+      onPressed: onPressed,
+    ),
   );
 
   Widget _chip(
@@ -130,5 +174,105 @@ class FilterSheet extends ConsumerWidget {
         : null,
     selected: selected,
     onSelected: (_) => onTap(),
+  );
+}
+
+/// Вибір числа із сітки, зручний і для пульта. null — вікно закрито без
+/// вибору, value: null — вибрано [any].
+Future<({int? value})?> _pickNumber(
+  BuildContext context, {
+  required String title,
+  required String any,
+  required List<int> values,
+  required int? selected,
+}) => showDialog<({int? value})>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(title),
+    contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+    content: SizedBox(
+      width: 400,
+      height: 360,
+      child: _NumberGrid(values: values, selected: selected),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, (value: null)),
+        child: Text(any),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Скасувати'),
+      ),
+    ],
+  ),
+);
+
+class _NumberGrid extends ConsumerStatefulWidget {
+  const _NumberGrid({required this.values, required this.selected});
+
+  final List<int> values;
+  final int? selected;
+
+  @override
+  ConsumerState<_NumberGrid> createState() => _NumberGridState();
+}
+
+class _NumberGridState extends ConsumerState<_NumberGrid> {
+  static const _gap = 8.0;
+  static const _compact = ButtonStyle(
+    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+  );
+
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      // На телефоні рамка фокуса виглядала б як вибране число.
+      final tv = ref.watch(isTvProvider);
+      final values = widget.values;
+      final selected = widget.selected;
+      final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final columns = (constraints.maxWidth / (80 * scale)).floor().clamp(2, 5);
+      final height = 48.0 * (scale < 1 ? 1 : scale);
+      final index = selected == null ? 0 : values.indexOf(selected);
+      return GridView.builder(
+        // Вибране число має бути видно й отримати фокус.
+        controller: _scroll ??= ScrollController(
+          initialScrollOffset: (index ~/ columns) * (height + _gap),
+        ),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: _gap,
+          mainAxisSpacing: _gap,
+          mainAxisExtent: height,
+        ),
+        itemCount: values.length,
+        itemBuilder: (context, i) {
+          final value = values[i];
+          void choose() => Navigator.pop(context, (value: value));
+          return value == selected
+              ? FilledButton(
+                  autofocus: tv,
+                  style: _compact,
+                  onPressed: choose,
+                  child: Text('$value'),
+                )
+              : TextButton(
+                  autofocus: tv && selected == null && i == 0,
+                  style: _compact,
+                  onPressed: choose,
+                  child: Text('$value'),
+                );
+        },
+      );
+    },
   );
 }

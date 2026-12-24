@@ -7,6 +7,7 @@ import '../search/title_group.dart';
 import 'device.dart';
 import 'filter_sheet.dart';
 import 'formatting.dart';
+import 'kind_chips.dart';
 import 'library_state.dart';
 import 'providers.dart';
 import 'release_actions.dart';
@@ -24,10 +25,12 @@ class SearchPage extends ConsumerStatefulWidget {
 
 class _SearchPageState extends ConsumerState<SearchPage> {
   final _text = TextEditingController();
+  final _filtersFocus = FocusNode();
 
   @override
   void dispose() {
     _text.dispose();
+    _filtersFocus.dispose();
     super.dispose();
   }
 
@@ -101,14 +104,22 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
         ),
         const SizedBox(height: 12),
+        KindChips(selected: state.kind, onSelected: notifier.setKind),
+        const SizedBox(height: 4),
         Wrap(
           spacing: 8,
           runSpacing: 4,
           children: [
             ActionChip(
+              focusNode: _filtersFocus,
               avatar: const Icon(Icons.tune, size: 18),
               label: const Text('Фільтри'),
-              onPressed: () => showFilters(context),
+              onPressed: () {
+                // Інакше після закриття панелі фокус отримує поле вводу
+                // й з'являється клавіатура.
+                _filtersFocus.requestFocus();
+                showFilters(context);
+              },
             ),
             for (final quality in state.filters.qualities)
               _active(quality.label, () => notifier.toggleQuality(quality)),
@@ -117,6 +128,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 'Українська',
                 () => notifier.setUkrainianAudio(value: false),
               ),
+            if (state.filters.year case final year?)
+              _active('Рік: $year', () => notifier.setYear(null)),
+            if (state.filters.season case final season?)
+              _active('Сезон $season', () => notifier.setSeason(null)),
             if (state.filters.addedFrom case final date?)
               _active(
                 'Від ${formatDate(date)}',
@@ -147,7 +162,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   List<Widget> _results(SearchState state, double edge) {
     final result = state.result;
     if (result == null) return [_recent(edge)];
-    final groups = groupReleases(result.releases);
+    final groups = [
+      for (final group in groupReleases(result.releases))
+        if (state.kind == null || group.kind == state.kind) group,
+    ];
     return [
       for (final report in result.sources)
         if (report.status.isError)
@@ -163,6 +181,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 'Знайдено: ${groups.length}',
                 if (!result.isComplete)
                   'шукаємо далі…'
+                else if (result.truncated ||
+                    result.sources.any((s) => s.hasMore && !s.status.isError))
+                  'показано не всі результати, уточніть назву'
                 else if (result.isPartial)
                   'показано не всі результати',
               ].join(' · '),
@@ -176,8 +197,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           onTap: (group, tag) => ref.openTitle(
             group,
             heroTag: tag,
-            // Фільтри й повільні джерела могли сховати частину роздач.
-            complete: result.isComplete && state.filters.isEmpty,
+            // Фільтри, збої джерел і незавантажені сторінки могли сховати
+            // частину роздач.
+            complete:
+                result.isComplete && !result.isPartial && state.filters.isEmpty,
           ),
         ),
       ],

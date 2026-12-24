@@ -4,8 +4,11 @@ import 'package:drift/drift.dart';
 
 import '../search/models.dart';
 import '../search/title_group.dart';
+import '../sources/release_source.dart';
+import '../sources/tmdb.dart';
 import 'database.dart';
 import 'release_json.dart';
+import 'subtitle_settings.dart';
 
 /// Незавершений або завершений перегляд одного відеофайлу.
 class WatchEntry {
@@ -40,6 +43,17 @@ class LibraryStore {
   static const _historyLimit = 100;
   static const _queryLimit = 10;
 
+  /// Дані TMDB не можна зберігати довше пів року.
+  static const _artworkAge = Duration(days: 90);
+  static const _retryArtworkAge = Duration(days: 3);
+
+  static const _availabilityPrefix = 'available:';
+  static const _availableAge = Duration(days: 14);
+  static const _missingAge = Duration(days: 3);
+
+  static const _subtitles = 'subtitles';
+  static const _delayPrefix = 'subtitle-delay:';
+
   final AppDatabase _db;
 
   Future<List<TitleGroup>> favorites() async {
@@ -60,7 +74,7 @@ class LibraryStore {
       );
 
   Future<void> removeFavorite(TitleGroup group) =>
-      (_db.delete(_db.favorites)..where((t) => t.key.equals(group.key))).go();
+      (_db.delete(_db.favorites)..where((t) => t.key.isIn(group.keys))).go();
 
   /// Від останнього переглянутого.
   Future<List<WatchEntry>> history() async {
@@ -86,7 +100,57 @@ class LibraryStore {
         ),
       );
 
-  Future<void> clearHistory() => _db.delete(_db.watchPositions).go();
+  /// Затримки субтитрів теж зберігають назви переглянутих файлів.
+  Future<void> clearHistory() => _db.transaction(() async {
+    await _db.delete(_db.watchPositions).go();
+    await (_db.delete(
+      _db.preferences,
+    )..where((t) => t.id.like('$_delayPrefix%'))).go();
+  });
+
+  Future<SubtitleSettings> subtitleSettings() async {
+    final json = await _preference(_subtitles);
+    return json is Map
+        ? SubtitleSettings.fromJson(json.cast())
+        : const SubtitleSettings();
+  }
+
+  Future<void> saveSubtitleSettings(SubtitleSettings settings) =>
+      _savePreference(_subtitles, settings.toJson());
+
+  /// Затримка виправляє розбіжність одного файлу, тому на інші не діє.
+  Future<Duration> subtitleDelay(Release release, String fileName) async {
+    final ms = await _preference(_delayId(release, fileName));
+    return ms is int ? Duration(milliseconds: ms) : Duration.zero;
+  }
+
+  Future<void> saveSubtitleDelay(
+    Release release,
+    String fileName,
+    Duration delay,
+  ) async {
+    final id = _delayId(release, fileName);
+    if (delay != Duration.zero) {
+      return _savePreference(id, delay.inMilliseconds);
+    }
+    await (_db.delete(_db.preferences)..where((t) => t.id.equals(id))).go();
+  }
+
+  static String _delayId(Release release, String fileName) =>
+      '$_delayPrefix${release.source}/${release.id}/$fileName';
+
+  Future<Object?> _preference(String id) async {
+    final row = await (_db.select(
+      _db.preferences,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    return row == null ? null : jsonDecode(row.data);
+  }
+
+  Future<void> _savePreference(String id, Object data) => _db
+      .into(_db.preferences)
+      .insertOnConflictUpdate(
+        PreferencesCompanion.insert(id: id, data: jsonEncode(data)),
+      );
 
   Future<List<String>> recentQueries() async {
     final rows =
@@ -126,24 +190,58 @@ class LibraryStore {
         ),
       );
 
-  Future<Uri?> poster(Release release) async {
-    final row =
-        await (_db.select(_db.posters)..where(
-              (t) =>
-                  t.source.equals(release.source) &
-                  t.releaseId.equals(release.id),
-            ))
-            .getSingleOrNull();
-    return row == null ? null : Uri.tryParse(row.url);
+  /// Роздачі фільму з каталогу, порожній список — їх немає.
+  /// null — ще не перевіряли або час перевірити знову.
+  Future<List<Release>?> availability(TmdbTitle title) async {
+    final saved = await cachedList(_availabilityId(title));
+    if (saved == null) return null;
+    final age = DateTime.now().difference(saved.fetchedAt);
+    final limit = saved.releases.isEmpty ? _missingAge : _availableAge;
+    return age > limit ? null : saved.releases;
   }
 
-  Future<void> savePoster(Release release, Uri url) => _db
-      .into(_db.posters)
+  Future<void> saveAvailability(TmdbTitle title, List<Release> releases) =>
+      cacheList(_availabilityId(title), releases);
+
+  /// Після підключення джерела відсутнє могло з'явитися.
+  Future<void> clearAvailability() => (_db.delete(
+    _db.cachedLists,
+  )..where((t) => t.id.like('$_availabilityPrefix%'))).go();
+
+  static String _availabilityId(TmdbTitle title) =>
+      '$_availabilityPrefix${title.kind.name}:${title.id}';
+
+  /// null — ще не шукали або час пошукати знову.
+  Future<Artwork?> artwork(TitleGroup group, {required bool tmdb}) async {
+    final rows =
+        await (_db.select(_db.artworks)
+              ..where((t) => t.key.isIn(group.keys))
+              ..orderBy([(t) => OrderingTerm.desc(t.checkedAt)])
+              ..limit(1))
+            .get();
+    final row = rows.firstOrNull;
+    if (row == null) return null;
+    final complete = row.poster != null && row.wide != null;
+    if (!complete && tmdb && !row.tmdb) return null;
+    final age = DateTime.now().difference(row.checkedAt);
+    if (age > (complete ? _artworkAge : _retryArtworkAge)) return null;
+    Uri? uri(String? value) => value == null ? null : Uri.tryParse(value);
+    return (poster: uri(row.poster), wide: uri(row.wide));
+  }
+
+  Future<void> saveArtwork(
+    TitleGroup group,
+    Artwork artwork, {
+    required bool tmdb,
+  }) => _db
+      .into(_db.artworks)
       .insertOnConflictUpdate(
-        PostersCompanion.insert(
-          source: release.source,
-          releaseId: release.id,
-          url: '$url',
+        ArtworksCompanion.insert(
+          key: group.key,
+          poster: Value(artwork.poster?.toString()),
+          wide: Value(artwork.wide?.toString()),
+          tmdb: tmdb,
+          checkedAt: DateTime.now(),
         ),
       );
 

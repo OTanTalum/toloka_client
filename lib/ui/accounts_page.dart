@@ -7,6 +7,7 @@ import 'formatting.dart';
 import 'home_state.dart';
 import 'providers.dart';
 import 'search_state.dart';
+import 'subtitle_panel.dart';
 
 /// Налаштування: вхід у всі джерела, яким потрібен акаунт.
 class AccountsPage extends ConsumerWidget {
@@ -45,11 +46,50 @@ class AccountsPage extends ConsumerWidget {
               ),
             for (final source in accounts)
               AccountCard(key: ValueKey(source.id), source: source),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+              child: Text(
+                'Перегляд',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.subtitles_outlined),
+                title: const Text('Субтитри'),
+                subtitle: const Text('Розмір, висота, колір і фон'),
+                onTap: () => showSubtitlePanel(context),
+              ),
+            ),
+            if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
           ],
         ),
       ),
     );
   }
+}
+
+/// Без цього повідомлення TMDB не дозволяє користуватися каталогом.
+class _TmdbNotice extends StatelessWidget {
+  const _TmdbNotice();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text('Про застосунок', style: Theme.of(context).textTheme.titleLarge),
+        const Text(
+          'Частина зображень — з каталогу TMDB.\n'
+          'This product uses the TMDB API but is not endorsed or certified '
+          'by TMDB.',
+        ),
+      ],
+    ),
+  );
 }
 
 class AccountCard extends ConsumerStatefulWidget {
@@ -121,6 +161,8 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     if (!mounted) return;
     _password.clear();
     if (!_signedIn) return;
+    await ref.read(libraryStoreProvider).clearAvailability();
+    if (!mounted) return;
     ref.read(searchProvider.notifier).refresh();
     await ref.read(homeProvider.notifier).refresh();
   }
