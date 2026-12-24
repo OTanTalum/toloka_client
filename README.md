@@ -58,7 +58,7 @@ gradle -p desktop_engine bundle    # торент-рушій із власною
 flutter build windows --release    # build/windows/x64/runner/Release
 ```
 
-Те саме робить GitHub Actions (`.github/workflows/windows.yml`): архів `toloka-windows-x64.zip` лежить у чернетці релізу, яку видно лише тим, хто може писати в репозиторій.
+Те саме робить GitHub Actions (`.github/workflows/windows.yml`): архів `toloka-windows-x64` можна завантажити внизу сторінки запуску в розділі Artifacts.
 
 Ключа TMDB в цьому архіві немає, бо репозиторій публічний. Покладіть його поруч із `toloka_client.exe` у файлі `tmdb.key`. Інсталятор складається й на Linux, з розпакованого архіву разом із ключем:
 

@@ -6,7 +6,7 @@ on:
     branches: ["feature/search-and-p2p-player"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -43,13 +43,7 @@ jobs:
             "-updateresource:desktop_engine/build/engine/runtime/bin/javaw.exe;#1"
       - name: Build app
         run: flutter build windows --release
-      # Чернетку релізу бачить лише той, хто може писати в репозиторій.
-      - name: Upload to draft release
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE: windows-${{ github.event.pull_request.number || 'latest' }}
-        run: |
-          (cd build/windows/x64/runner/Release && 7z a -bso0 "$RUNNER_TEMP/toloka-windows-x64.zip" .)
-          gh release delete "$RELEASE" --yes || true
-          gh release create "$RELEASE" --draft --title "$RELEASE" --notes "${{ github.sha }}" "$RUNNER_TEMP/toloka-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toloka-windows-x64
+          path: build/windows/x64/runner/Release
