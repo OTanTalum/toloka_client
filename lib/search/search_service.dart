@@ -5,14 +5,43 @@ import 'matching.dart';
 import 'models.dart';
 import 'ranking.dart';
 
+/// Усе, що джерело враховує у запиті. Решта фільтрів діє вже на пристрої.
+typedef _PageKey = (
+  String source,
+  String title,
+  DateTime? addedFrom,
+  String? cursor,
+);
+
 class SearchService {
-  const SearchService(this.sources);
+  SearchService(
+    this.sources, {
+    this.maxPages = 20,
+    this.pageGap = const Duration(milliseconds: 500),
+  });
+
+  static const _cacheAge = Duration(minutes: 5);
 
   final List<ReleaseSource> sources;
 
-  /// Одразу видає стан очікування, далі — оновлення після кожного джерела.
+  /// Найбільше сторінок з одного джерела за пошук.
+  final int maxPages;
+
+  /// Пауза між сторінками, щоб не навантажувати сайт.
+  final Duration pageGap;
+
+  /// Завдяки збереженим сторінкам зміна фільтра не повторює запитів.
+  final _pages = <_PageKey, ({DateTime loadedAt, SourcePage page})>{};
+
+  /// Одразу видає стан очікування, далі — оновлення після кожної сторінки.
   /// Скасування підписки скасовує незавершені запити.
-  Stream<SearchResult> search(SearchQuery query) {
+  /// [fresh] — не брати сторінок, збережених попереднім пошуком.
+  Stream<SearchResult> search(SearchQuery query, {bool fresh = false}) {
+    _pages.removeWhere(
+      (key, saved) =>
+          (fresh && key.$2 == query.title) ||
+          DateTime.now().difference(saved.loadedAt) > _cacheAge,
+    );
     final selected = [
       for (final s in sources)
         if (query.sources?.contains(s.id) ?? true) s,
@@ -37,31 +66,43 @@ class SearchService {
 
     Future<void> run(ReleaseSource source) async {
       final cancel = signals[source.id]!;
-      SourceReport report;
+      final seen = <String>{};
+      var matched = false;
+      String? cursor;
+      SourceStatus? failure;
       try {
-        final page = await source
-            .search(query, cancel: cancel)
-            .timeout(source.timeout);
-        final matching = page.releases.where((r) => passesFilters(r, query));
-        for (final release in matching) {
-          found.putIfAbsent((release.source, release.id), () => release);
+        for (var count = 1; ; count++) {
+          final page = await _page(source, query, cursor, cancel);
+          if (cancel.isCancelled) return;
+          final before = seen.length;
+          for (final release in page.releases) {
+            seen.add(release.id);
+            if (!passesFilters(release, query)) continue;
+            matched = true;
+            found.putIfAbsent((release.source, release.id), () => release);
+          }
+          cursor = page.nextCursor;
+          // Сторінка без нових роздач означає, що сайт не зважає на номер.
+          if (cursor == null || count >= maxPages || seen.length == before) {
+            break;
+          }
+          emit();
         }
-        report = _report(
-          source,
-          matching.isEmpty ? SourceStatus.empty : SourceStatus.ok,
-          hasMore: page.nextCursor != null,
-        );
       } on TimeoutException {
         cancel.cancel();
-        report = _report(source, SourceStatus.timeout);
+        failure = SourceStatus.timeout;
       } on SourceException catch (e) {
-        report = _report(source, e.status);
+        failure = e.status;
       } catch (_) {
         // Збій одного адаптера не має ховати результати інших.
-        report = _report(source, SourceStatus.failed);
+        failure = SourceStatus.failed;
       }
       if (controller.isClosed || !controller.hasListener) return;
-      reports[source.id] = report;
+      reports[source.id] = _report(
+        source,
+        failure ?? (matched ? SourceStatus.ok : SourceStatus.empty),
+        hasMore: cursor != null,
+      );
       emit();
     }
 
@@ -78,6 +119,25 @@ class SearchService {
       },
     );
     return controller.stream;
+  }
+
+  Future<SourcePage> _page(
+    ReleaseSource source,
+    SearchQuery query,
+    String? cursor,
+    CancelSignal cancel,
+  ) async {
+    final key = (source.id, query.title, query.addedFrom, cursor);
+    if (_pages[key] case final saved?) return saved.page;
+    if (cursor != null) {
+      await Future.any([Future<void>.delayed(pageGap), cancel.whenCancelled]);
+      if (cancel.isCancelled) return const SourcePage([]);
+    }
+    final page = await source
+        .search(query, cursor: cursor, cancel: cancel)
+        .timeout(source.timeout);
+    _pages[key] = (loadedAt: DateTime.now(), page: page);
+    return page;
   }
 
   SourceReport _report(

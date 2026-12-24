@@ -86,7 +86,7 @@ class SearchQuery {
     this.qualities = const {},
     this.ukrainianAudio = false,
     DateTime? addedFrom,
-    this.limit = 100,
+    this.limit = 2000,
   }) : addedFrom = addedFrom == null ? null : calendarDate(addedFrom);
 
   final String title;

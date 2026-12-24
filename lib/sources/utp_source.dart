@@ -65,13 +65,14 @@ class UtpSource
   Future<SourcePage> _list(
     Map<String, String> parameters,
     CancelSignal cancel,
-  ) async => compute(
-    parseUtpSearch,
-    await _site.page(
+  ) async {
+    final body = await _site.page(
       Uri(path: 'torrents', queryParameters: parameters),
       cancel,
-    ),
-  );
+    );
+    final number = int.tryParse(parameters['page'] ?? '') ?? 1;
+    return compute(_parseNumbered, (body, number));
+  }
 
   @override
   Future<void> login(String username, String password) async {
@@ -149,7 +150,11 @@ void ensureUtpSignedIn(Document page) {
   }
 }
 
-SourcePage parseUtpSearch(String body) {
+SourcePage _parseNumbered((String, int) input) =>
+    parseUtpSearch(input.$1, number: input.$2);
+
+/// [number] — номер цієї сторінки: кнопка «Далі» не містить адреси.
+SourcePage parseUtpSearch(String body, {int number = 1}) {
   final page = html.parse(body);
   ensureUtpSignedIn(page);
   final releases = [
@@ -165,7 +170,7 @@ SourcePage parseUtpSearch(String body) {
   return SourcePage(
     releases,
     nextCursor: next == null
-        ? (button == null ? null : '2')
+        ? (button == null ? null : '${number + 1}')
         : Uri.tryParse(next.attributes['href'] ?? '')?.queryParameters['page'],
   );
 }

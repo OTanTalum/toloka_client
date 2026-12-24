@@ -9,7 +9,7 @@ void main() {
   });
 
   test('різні варіанти одного фільму лишаються окремими', () async {
-    final result = await const SearchService([DemoSource()])
+    final result = await SearchService([DemoSource()])
         .search(SearchQuery(title: 'дюна', year: 2021))
         .last;
     expect(result.releases.map((r) => r.id), [

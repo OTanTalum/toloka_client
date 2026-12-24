@@ -43,6 +43,8 @@ class TitleGroup {
       .fold(null, (best, v) => best == null || v.index > best.index ? v : best);
 }
 
+typedef _Draft = ({int order, List<Release> releases, Set<String> keys});
+
 /// Групує роздачі за номером фільму на сайті або за назвою та роком.
 /// Без року й номера роздача лишається сама: однакові назви мають і ремейки.
 List<TitleGroup> groupReleases(Iterable<Release> releases) {
@@ -56,7 +58,8 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
     }
   }
 
-  final groups = <({List<Release> releases, Set<String> keys})>[];
+  final groups = <_Draft>{};
+  final byKey = <String, _Draft>{};
   for (final release in unique) {
     final keys = {
       ?release.titleId,
@@ -65,12 +68,11 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
         if ((idsByName[name]?.length ?? 0) < 2) name,
       'release:${release.source}:${release.id}',
     };
-    final same = groups.where((g) => g.keys.any(keys.contains)).toList();
-    if (same.isEmpty) {
-      groups.add((releases: [release], keys: keys));
-      continue;
-    }
-    final target = same.first;
+    final same = {for (final key in keys) ?byKey[key]}.toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
+    final target =
+        same.firstOrNull ?? (order: byKey.length, releases: [], keys: {});
+    groups.add(target);
     for (final other in same.skip(1)) {
       target.releases.addAll(other.releases);
       target.keys.addAll(other.keys);
@@ -78,6 +80,9 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
     }
     target.releases.add(release);
     target.keys.addAll(keys);
+    for (final key in same.length > 1 ? target.keys : keys) {
+      byKey[key] = target;
+    }
   }
   return [
     for (final g in groups)

@@ -76,6 +76,21 @@ void main() {
     );
   });
 
+  test('кнопка «Далі» веде на сторінку після поточної', () async {
+    final body =
+        '${list(row('42'))}<nav class="pagination">'
+        '<button rel="next">Далі</button></nav>';
+    final (dio, seen) = fakeDio((_) => reply(body));
+    Future<String?> next(String? cursor) async => (await source(dio).search(
+      SearchQuery(title: 'a'),
+      cursor: cursor,
+      cancel: CancelSignal(),
+    )).nextCursor;
+    expect(await next(null), '2');
+    expect(await next('2'), '3');
+    expect(seen.last.uri.queryParameters['page'], '2');
+  });
+
   test('вхід передає CSRF-токен і зберігає лише cookies', () async {
     final store = MemoryStore();
     final (dio, seen) = fakeDio(
