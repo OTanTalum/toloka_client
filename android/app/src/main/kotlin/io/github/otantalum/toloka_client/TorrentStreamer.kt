@@ -92,7 +92,7 @@ class TorrentStreamer(
                 mapOf(
                     "index" to it,
                     "name" to files.fileName(it),
-                    "path" to files.filePath(it),
+                    "path" to files.filePath(it).replace(File.separatorChar, '/'),
                     "size" to files.fileSize(it),
                 )
             }

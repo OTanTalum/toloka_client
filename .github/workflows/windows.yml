@@ -73,8 +73,9 @@ jobs:
           s="import 'dart:io';\n"+s.replace("return MagnetData(url);","return TorrentFileData.parse(File('"+os.environ['T']+"/demo.torrent').readAsBytesSync());")
           open(f,'w').write(s)
           P
+          choco install nsis -y --no-progress > /dev/null
           "/c/Program Files (x86)/NSIS/makensis.exe" -V2 "-DAPP=$T/real" "-DOUT=$T/setup.exe" windows/installer.nsi | tee "$SHOTS/nsis.txt" || true
           flutter build windows --release --dart-define=DEMO=true
           PYTHONIOENCODING=utf-8 python .github/app_smoke.py "$(cygpath -m "$RUNNER_TEMP")/real/toloka_client.exe" "$(cygpath -m "$PWD")/build/windows/x64/runner/Release/toloka_client.exe" "$T/setup.exe" 2>&1 | tee "$SHOTS/app.txt" || true
-          (cd "$SHOTS" && 7z a -bso0 "$RUNNER_TEMP/shots.zip" .)
+          (cd "$SHOTS" && 7z a -bso0 "$RUNNER_TEMP/shots.zip" "-x!seed.txt" .) || true
           gh release upload windows-latest "$RUNNER_TEMP/shots.zip" --clobber

@@ -6,7 +6,7 @@ def ps():
     r=subprocess.run('tasklist',capture_output=True).stdout.decode(errors='replace'); return [l[:80] for l in r.splitlines() if 'toloka' in l or 'javaw' in l]
 print(g.size())
 real=subprocess.Popen([sys.argv[1]]);time.sleep(10);shot('1-real')
-g.click(18+53,41+240);time.sleep(3);shot('1b-real-settings');print(ps())
+g.click(18+53,41+240);time.sleep(3);shot('1b-real-settings');g.click(18+53,41+112);time.sleep(1);g.write('dune');g.press('enter');time.sleep(6);shot('1c-real-search');print(ps())
 g.hotkey('alt','f4');time.sleep(3);print('real exit',real.poll())
 demo=subprocess.Popen([sys.argv[2]]);time.sleep(8);shot('2-demo')
 second=subprocess.Popen([sys.argv[2]]);time.sleep(3);print('second instance exit',second.poll())
