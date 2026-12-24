@@ -79,18 +79,17 @@ class StreamServer(private val store: PieceStore) {
 
         latest = client
         store.seek()
-        client.soTimeout = 100
+        client.soTimeout = 1
         val buffer = ByteArray(64 * 1024)
         var position = start
         while (position <= end) {
-            val piece = ((store.fileOffset + position) / store.pieceLength).toInt()
-            val file = waitForPiece(client, piece) ?: return
-            val stop = minOf(end + 1, (piece + 1) * store.pieceLength - store.fileOffset)
-            RandomAccessFile(file, "r").use { input ->
+            val available = waitFor(client, position) ?: return
+            val stop = minOf(end + 1, available.end)
+            RandomAccessFile(available.file, "r").use { input ->
                 input.seek(position)
                 while (position < stop) {
                     val count = input.read(buffer, 0, minOf(buffer.size.toLong(), stop - position).toInt())
-                    if (count < 0) throw IOException("Piece $piece is missing on disk")
+                    if (count < 0) throw IOException("Data at $position is missing on disk")
                     out.write(buffer, 0, count)
                     position += count
                 }
@@ -99,11 +98,10 @@ class StreamServer(private val store: PieceStore) {
     }
 
     /** null — плеєр від'єднався, перемотав або відтворення зупинено. */
-    private fun waitForPiece(client: Socket, piece: Int): File? {
+    private fun waitFor(client: Socket, position: Long): PieceStore.Available? {
         while (latest === client) {
-            store.demand(piece)
-            store.fileWith(piece)?.let { return it }
-            // Очікування читанням одночасно помічає закрите з'єднання.
+            store.await(position, WAIT_MILLIS)?.let { return it }
+            // Читання одразу помічає закрите з'єднання.
             try {
                 if (client.getInputStream().read() < 0) return null
             } catch (_: SocketTimeoutException) {
@@ -114,6 +112,7 @@ class StreamServer(private val store: PieceStore) {
     }
 
     private companion object {
+        const val WAIT_MILLIS = 100L
         val RANGE = Regex("bytes=(\\d*)-(\\d*)")
     }
 }
