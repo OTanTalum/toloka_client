@@ -11,7 +11,7 @@ import 'source_http.dart';
 
 final _api = Uri.https('api.themoviedb.org', '/3/');
 
-/// Каталог TMDB: зображення, актори та їхні фільми.
+/// Каталог TMDB: зображення, описи, жанри, актори та їхні фільми.
 class Tmdb {
   Tmdb(Dio dio, String key, {Duration gap = const Duration(milliseconds: 150)})
     : _queue = RequestQueue(
@@ -37,17 +37,49 @@ class Tmdb {
   }) async {
     final title = await _find(group, cancel, urgent: true);
     if (title == null) return const [];
-    return parseTmdbCast(
-      await _get(
-        title.kind == TitleKind.series
-            ? 'tv/${title.id}/aggregate_credits'
-            : 'movie/${title.id}/credits',
-        const {},
-        cancel,
-        urgent: true,
-      ),
-    );
+    return parseTmdbCast(await _page(title, cancel));
   }
+
+  /// Жанри й опис українською. Якщо українського опису немає — англійський.
+  /// null — фільму немає або збіг непевний.
+  Future<TmdbDetails?> findDetails(
+    TitleGroup group, {
+    required CancelSignal cancel,
+  }) async {
+    final title = await _find(group, cancel, urgent: true);
+    if (title == null) return null;
+    final found = parseTmdbDetails(await _page(title, cancel));
+    if (found.overview != null) return found;
+    String? english;
+    try {
+      english = parseTmdbDetails(
+        await _get(
+          _path(title),
+          const {},
+          cancel,
+          language: 'en-US',
+          urgent: true,
+        ),
+      ).overview;
+    } on SourceException {
+      // Жанри вже є, показати їх варто й без опису.
+    }
+    return (genres: found.genres, overview: english, translated: false);
+  }
+
+  /// Опис, жанри й актори однією відповіддю; черга її пам'ятає.
+  Future<String> _page(TmdbTitle title, CancelSignal cancel) => _get(
+    _path(title),
+    {'append_to_response': _credits(title.kind)},
+    cancel,
+    urgent: true,
+  );
+
+  static String _path(TmdbTitle title) =>
+      '${title.kind == TitleKind.series ? 'tv' : 'movie'}/${title.id}';
+
+  static String _credits(TitleKind kind) =>
+      kind == TitleKind.series ? 'aggregate_credits' : 'credits';
 
   Future<List<TmdbRole>> filmography(
     int person, {
@@ -85,9 +117,10 @@ class Tmdb {
     String path,
     Map<String, String> parameters,
     CancelSignal cancel, {
+    String language = 'uk-UA',
     bool urgent = false,
   }) => _queue.get(
-    '${Uri(path: path, queryParameters: {...parameters, 'language': 'uk-UA'})}',
+    '${Uri(path: path, queryParameters: {...parameters, 'language': language})}',
     cancel,
     urgent: urgent,
   );
@@ -136,15 +169,45 @@ typedef TmdbTitle = ({
   Artwork artwork,
 });
 
+/// [translated] — опис українською.
+typedef TmdbDetails = ({
+  List<String> genres,
+  String? overview,
+  bool translated,
+});
+
 typedef TmdbActor = ({int id, String name, String? character, Uri? photo});
 
 typedef TmdbRole = ({TmdbTitle title, String? character});
 
 List<TmdbTitle> parseTmdbSearch(String body) => _parse(body, 'results', _title);
 
+TmdbDetails parseTmdbDetails(String body) {
+  final genres = _parse(
+    body,
+    'genres',
+    (m) => switch (m['name']) {
+      final String name when name.isNotEmpty => name,
+      _ => null,
+    },
+  );
+  final overview = switch ((jsonDecode(body) as Map)['overview']) {
+    final String text => text.trim(),
+    _ => '',
+  };
+  return (
+    genres: genres,
+    overview: overview.isEmpty ? null : overview,
+    translated: overview.isNotEmpty,
+  );
+}
+
+/// Актори зі сторінки фільму або серіалу.
 List<TmdbActor> parseTmdbCast(String body) {
   const limit = 20;
-  return _parse(body, 'cast', (m) {
+  return _parse(body, 'cast', within: const ['credits', 'aggregate_credits'], (
+    m,
+  ) {
     if (m case {'id': final int id, 'name': final String name}) {
       final character = switch (m) {
         {'character': final String value} => value,
@@ -188,13 +251,19 @@ List<TmdbRole> parseTmdbFilmography(String body) {
 }
 
 /// Елементи списку [field]; ті, з яких [read] нічого не взяв, пропускаються.
+/// Список лежить у першому наявному з об'єктів [within], якщо їх указано.
 List<T> _parse<T extends Object>(
   String body,
   String field,
-  T? Function(Map<String, Object?> item) read,
-) {
+  T? Function(Map<String, Object?> item) read, {
+  List<String> within = const [],
+}) {
   try {
-    final items = (jsonDecode(body) as Map)[field] as List;
+    final root = jsonDecode(body) as Map;
+    final parent = within.isEmpty
+        ? root
+        : within.map((name) => root[name]).nonNulls.first as Map;
+    final items = parent[field] as List;
     return [
       for (final item in items)
         if (item is Map<String, Object?>) ?read(item),
@@ -202,6 +271,8 @@ List<T> _parse<T extends Object>(
   } on FormatException {
     throw const SourceException(SourceStatus.parseError);
   } on TypeError {
+    throw const SourceException(SourceStatus.parseError);
+  } on StateError {
     throw const SourceException(SourceStatus.parseError);
   }
 }

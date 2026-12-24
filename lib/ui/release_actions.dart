@@ -66,12 +66,11 @@ extension ReleaseActions on WidgetRef {
   Future<void> _play(PlayerPage page) =>
       Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
 
-  Future<void> openSourcePage(Release release) async {
+  Future<void> openSourcePage(Release release) => openPage(release.sourceUrl);
+
+  Future<void> openPage(Uri url) async {
     if (!read(isTvProvider)) {
-      return _launch(
-        release.sourceUrl,
-        'Не вдалося відкрити ${release.sourceUrl}',
-      );
+      return _launch(url, 'Не вдалося відкрити $url');
     }
     // На телевізорі зазвичай немає браузера.
     await showDialog<void>(
@@ -82,9 +81,9 @@ extension ReleaseActions on WidgetRef {
           width: 240,
           height: 240,
           child: QrImageView(
-            data: '${release.sourceUrl}',
+            data: '$url',
             backgroundColor: Colors.white,
-            semanticsLabel: 'QR-код: ${release.sourceUrl}',
+            semanticsLabel: 'QR-код: $url',
           ),
         ),
         actions: [

@@ -162,18 +162,25 @@ void main() {
   test('актори фільму й серіалу мають різний формат ролей', () {
     final [first, second, third] = parseTmdbCast(
       jsonEncode({
-        'cast': [
-          {'id': 1, 'name': 'A', 'character': 'Paul', 'profile_path': '/a.jpg'},
-          {
-            'id': 2,
-            'name': 'B',
-            'roles': [
-              {'character': 'Chani'},
-            ],
-          },
-          {'id': 3, 'name': 'C', 'character': '', 'profile_path': null},
-          {'name': 'без номера'},
-        ],
+        'aggregate_credits': {
+          'cast': [
+            {
+              'id': 1,
+              'name': 'A',
+              'character': 'Paul',
+              'profile_path': '/a.jpg',
+            },
+            {
+              'id': 2,
+              'name': 'B',
+              'roles': [
+                {'character': 'Chani'},
+              ],
+            },
+            {'id': 3, 'name': 'C', 'character': '', 'profile_path': null},
+            {'name': 'без номера'},
+          ],
+        },
       }),
     );
     expect((first.name, first.character), ('A', 'Paul'));

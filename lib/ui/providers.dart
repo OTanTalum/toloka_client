@@ -135,6 +135,14 @@ final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
   return await isWideImage(ref.watch(imageLoaderProvider)(url)) ? url : null;
 }, retry: (_, _) => null);
 
+/// Опис і жанри. null — ще шукаємо, немає в каталозі або немає ключа.
+final detailsProvider = FutureProvider.autoDispose
+    .family<TmdbDetails?, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.findDetails(group, cancel: cancel);
+    }, retry: (_, _) => null);
+
 final castProvider = FutureProvider.autoDispose
     .family<List<TmdbActor>, TitleGroup>((ref, group) async {
       final cancel = CancelSignal();

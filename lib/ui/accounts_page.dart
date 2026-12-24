@@ -6,6 +6,7 @@ import '../sources/release_source.dart';
 import 'formatting.dart';
 import 'home_state.dart';
 import 'providers.dart';
+import 'release_actions.dart';
 import 'search_state.dart';
 import 'subtitle_panel.dart';
 
@@ -71,11 +72,11 @@ class AccountsPage extends ConsumerWidget {
 }
 
 /// Без цього повідомлення TMDB не дозволяє користуватися каталогом.
-class _TmdbNotice extends StatelessWidget {
+class _TmdbNotice extends ConsumerWidget {
   const _TmdbNotice();
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,9 +84,14 @@ class _TmdbNotice extends StatelessWidget {
       children: [
         Text('Про застосунок', style: Theme.of(context).textTheme.titleLarge),
         const Text(
-          'Частина зображень — з каталогу TMDB.\n'
+          'Описи, жанри, дані про акторів і частина зображень — '
+          'з каталогу TMDB.\n'
           'This product uses the TMDB API but is not endorsed or certified '
           'by TMDB.',
+        ),
+        TextButton(
+          onPressed: () => ref.openPage(Uri.https('www.themoviedb.org')),
+          child: const Text('themoviedb.org'),
         ),
       ],
     ),

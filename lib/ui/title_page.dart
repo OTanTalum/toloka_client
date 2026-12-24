@@ -7,6 +7,7 @@ import 'cast_block.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
+import 'overview_block.dart';
 import 'poster_image.dart';
 import 'providers.dart';
 import 'release_actions.dart';
@@ -81,7 +82,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Info(group: current, best: best),
+        _Info(group: current, catalog: group, best: best),
         if (seasons.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -205,9 +206,13 @@ class _TitlePageState extends ConsumerState<TitlePage> {
 }
 
 class _Info extends ConsumerWidget {
-  const _Info({required this.group, required this.best});
+  const _Info({required this.group, required this.catalog, required this.best});
 
   final TitleGroup group;
+
+  /// Група, з якою відкрито сторінку. На відміну від [group], вона не
+  /// змінюється під час пошуку роздач, тож опис не запитується знову.
+  final TitleGroup catalog;
   final Release? best;
 
   @override
@@ -236,6 +241,7 @@ class _Info extends ConsumerWidget {
           groupMeta(group),
           style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
         ),
+        GenresLine(group: catalog),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
@@ -276,6 +282,7 @@ class _Info extends ConsumerWidget {
               style: TextStyle(color: AppColors.textSecondary),
             ),
           ),
+        OverviewBlock(group: catalog),
       ],
     );
   }
