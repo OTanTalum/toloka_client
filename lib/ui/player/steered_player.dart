@@ -44,8 +44,13 @@ class PlayerRoomVideo implements RoomVideo {
 
   final PlatformPlayer _platform;
 
+  /// На самому початку mpv може показувати час трохи менший за нуль.
   @override
-  Duration get position => _platform.state.position;
+  Duration get position {
+    final position = _platform.state.position;
+    return position.isNegative ? Duration.zero : position;
+  }
+
   @override
   Duration get duration => _platform.state.duration;
   @override

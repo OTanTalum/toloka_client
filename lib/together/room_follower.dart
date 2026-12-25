@@ -346,6 +346,7 @@ class RoomFollower {
 
   Future<void> seek(Duration position) async {
     if (_alone) return _video?.seek(position);
+    if (position.isNegative) position = Duration.zero;
     _start?.cancel();
     _userSeek?.cancel();
     _userSeek = Timer(_seekDelay, () {
