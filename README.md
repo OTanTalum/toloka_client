@@ -1,6 +1,6 @@
 # toloka_client
 
-Flutter-застосунок для пошуку релізів на Android-планшеті й телефоні. Працює також на Android TV з пульта та на Windows. Показує новинки й шукає на Утопії (utp.to), Толоці (toloka.to) та Мазепі (mazepa.to), групує роздачі за фільмом, пам'ятає обране та місце, де зупинився перегляд, радить схожі фільми за кількома вибраними, вибирає випадковий за настроєм, дає magnet-посилання та програє відео через P2P, поки файл послідовно завантажується. Рішення й подальші етапи описані в [ARCHITECTURE.md](ARCHITECTURE.md).
+Flutter-застосунок для пошуку релізів на Android-планшеті й телефоні. Працює також на Android TV з пульта, на Windows і Linux. Показує новинки й шукає на Утопії (utp.to), Толоці (toloka.to) та Мазепі (mazepa.to), групує роздачі за фільмом, пам'ятає обране та місце, де зупинився перегляд, радить схожі фільми за кількома вибраними, вибирає випадковий за настроєм, дає magnet-посилання та програє відео через P2P, поки файл послідовно завантажується. Рішення й подальші етапи описані в [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Запуск
 
@@ -78,11 +78,32 @@ makensis -DAPP="$PWD/app" -DOUT="$PWD/toloka-setup.exe" windows/installer.nsi
 
 Маленьке вікно можна тягнути за будь-яке місце відео й змінювати за краї та кути; подвійний клік повертає звичайне.
 
+У Linux клавіші й маленьке вікно ті самі.
+
 На інших екранах Esc, Alt+← і бокова кнопка миші повертають назад, F5 оновлює новинки, Ctrl+F відкриває пошук.
+
+## Linux
+
+Застосунок — один файл `toloka-linux.AppImage` для 64-розрядних Intel та AMD: Ubuntu 24.04, Debian 13, Fedora 40, Linux Mint 22, Arch або новіші. Встановлювати нічого не треба:
+
+```sh
+chmod +x toloka-linux.AppImage
+./toloka-linux.AppImage
+```
+
+Входи в трекери зберігає сховище ключів системи: GNOME Keyring або KWallet. Без нього входити доведеться після кожного запуску. Відео й база лежать у `~/.cache/io.github.otantalum.toloka_client` і `~/.local/share/io.github.otantalum.toloka_client`.
+
+Для складання потрібні JDK 21, Gradle 8.14+ і бібліотеки з `.github/workflows/linux.yml`:
+
+```sh
+gradle -p desktop_engine bundle                       # торент-рушій
+flutter build linux --release                         # build/linux/x64/release/bundle
+linux/appimage/build.sh dist/toloka-linux.AppImage    # один файл з усіма бібліотеками
+```
 
 ## Нова версія
 
-Кнопка «Оновити застосунок» у «Налаштуваннях» бере найновіший [реліз на GitHub](https://github.com/OTanTalum/toloka_client/releases). Щоб випустити його, збільште `version` у `pubspec.yaml` (обидві частини, наприклад `1.2.0+3`) і злийте зміни в `main`. `.github/workflows/release.yml` складе APK та інсталятор і опублікує реліз `v1.2.0`. Якщо версія не змінилася, нового релізу не буде.
+Кнопка «Оновити застосунок» у «Налаштуваннях» бере найновіший [реліз на GitHub](https://github.com/OTanTalum/toloka_client/releases). Щоб випустити його, збільште `version` у `pubspec.yaml` (обидві частини, наприклад `1.2.0+3`) і злийте зміни в `main`. `.github/workflows/release.yml` складе APK, інсталятор та AppImage і опублікує реліз `v1.2.0`. Якщо версія не змінилася, нового релізу не буде.
 
 ## Підпис APK
 

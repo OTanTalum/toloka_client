@@ -24,11 +24,16 @@ typedef Update = ({String version, String name, Uri url, String sha256});
 /// Назва файлу в релізі для цього пристрою; null — оновлень для нього немає.
 /// Ті самі назви задає `.github/workflows/release.yml`.
 String? get updateAsset => switch (Abi.current()) {
+  // Розпаковану збірку замінити одним файлом не можна.
+  Abi.linuxX64 when _appImage != null => 'toloka-linux.AppImage',
   Abi.windowsX64 => 'toloka-setup.exe',
   Abi.androidArm64 => 'toloka-arm64.apk',
   Abi.androidArm => 'toloka-arm32.apk',
   _ => null,
 };
+
+/// Файл AppImage, з якого запущено застосунок.
+String? get _appImage => Platform.environment['APPIMAGE'];
 
 /// Нові версії з публічних релізів на GitHub.
 class Updater {
@@ -96,7 +101,7 @@ class Updater {
     return file;
   }
 
-  /// На Windows закриває застосунок, на Android відкриває системний запит.
+  /// На комп'ютері закриває застосунок, на Android відкриває системний запит.
   Future<void> install(File file) => _install(file);
 
   Future<void> clear() async {
@@ -157,6 +162,19 @@ Future<void> _runInstaller(File file) async {
         .invokeMethod<void>('install', file.path);
     return;
   }
+  if (Platform.isLinux) {
+    await replaceAppImage(file, _appImage!);
+    // Нова версія не відкриється, доки працює ця: вікно може бути лише одне.
+    await Process.start('/bin/sh', [
+      '-c',
+      r'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2"',
+      'sh',
+      '$pid',
+      _appImage!,
+    ], mode: ProcessStartMode.detached);
+    await ServicesBinding.instance.exitApplication(AppExitType.required);
+    return;
+  }
   // Інсталятор чекає, доки застосунок закриється, оновлює саме цю теку
   // й запускає нову версію. Див. windows/installer.nsi.
   await Process.start(
@@ -166,4 +184,19 @@ Future<void> _runInstaller(File file) async {
     mode: ProcessStartMode.detached,
   );
   await ServicesBinding.instance.exitApplication(AppExitType.required);
+}
+
+/// Ставить [file] на місце [target]. Запущений файл не можна змінювати, лише
+/// підмінити, а перейменування діє тільки в межах одного диска.
+Future<void> replaceAppImage(File file, String target) async {
+  final fresh = File('$target.new');
+  try {
+    await file.copy(fresh.path);
+    final chmod = await Process.run('chmod', ['755', fresh.path]);
+    if (chmod.exitCode != 0) throw FileSystemException('chmod', fresh.path);
+    await fresh.rename(target);
+  } on IOException {
+    if (await fresh.exists()) await fresh.delete();
+    throw const SourceException(SourceStatus.failed);
+  }
 }

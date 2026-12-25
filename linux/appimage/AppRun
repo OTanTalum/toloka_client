@@ -1,0 +1,36 @@
+#!/bin/sh
+# Запускає застосунок з AppImage.
+app=$(dirname "$(readlink -f "$0")")
+
+# Апаратне декодування і звук краще працюють із бібліотеками системи; власні
+# потрібні лише там, де її бібліотек немає. Інших змін у LD_LIBRARY_PATH не
+# робимо: їх успадкував би браузер, відкритий із застосунку.
+installed=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null)
+for library in "$app"/fallback/*; do
+  case $installed in
+    *"${library##*/} "*) ;;
+    *) LD_LIBRARY_PATH=$library${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+       export LD_LIBRARY_PATH ;;
+  esac
+done
+
+# Інакше плеєр спершу взяв би libmpv із системи.
+export LIBMPV_LIBRARY_PATH="$app/lib/libmpv.so.2"
+
+"$app/toloka_client" "$@"
+status=$?
+
+# Рушій закривається на кілька секунд пізніше за вікно, бо переносить відео в
+# кеш. Доки працює цей скрипт, AppImage лишається змонтованим.
+engine_runs() {
+  for process in /proc/[0-9]*/exe; do
+    [ "$(readlink "$process" 2>/dev/null)" = "$app/engine/runtime/bin/java" ] && return 0
+  done
+  return 1
+}
+waited=0
+while [ $waited -lt 60 ] && engine_runs; do
+  sleep 0.5
+  waited=$((waited + 1))
+done
+exit $status

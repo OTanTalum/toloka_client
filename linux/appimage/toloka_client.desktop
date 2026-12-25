@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Пошук релізів
+Exec=toloka_client
+Icon=toloka_client
+Categories=AudioVideo;Video;
+StartupWMClass=io.github.otantalum.toloka_client
+Terminal=false

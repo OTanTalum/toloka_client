@@ -92,6 +92,25 @@ void main() {
     expect(directory.existsSync(), isFalse);
   });
 
+  test('AppImage замінюється новим і лишається запускним', () async {
+    final target = File('${directory.path}/мій toloka.AppImage')
+      ..writeAsStringSync('старий');
+    final file = File('${directory.path}/new')..writeAsBytesSync(apk);
+    await replaceAppImage(file, target.path);
+    expect(target.readAsBytesSync(), apk);
+    expect(target.statSync().mode & 0x49, 0x49);
+    expect(directory.listSync(), hasLength(2));
+  }, testOn: 'linux');
+
+  test('без права запису старий AppImage лишається', () async {
+    final file = File('${directory.path}/new')..writeAsBytesSync(apk);
+    await expectLater(
+      replaceAppImage(file, '${directory.path}/немає/toloka.AppImage'),
+      _fails(SourceStatus.failed),
+    );
+    expect(file.existsSync(), isTrue);
+  }, testOn: 'linux');
+
   test('пошкоджений файл не встановлюється', () async {
     final (source, _) = updater(
       (r) => reply(r.uri.host == 'github.test' ? 'інше' : _release(apk)),
