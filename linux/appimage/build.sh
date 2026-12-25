@@ -16,7 +16,7 @@ runtime_url=https://github.com/AppImage/type2-runtime/releases/download/20251108
 runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 
 if [ ! -x "$bundle/engine/runtime/bin/java" ]; then
-  echo "Спершу складіть рушій і застосунок, див. README.md" >&2
+  echo "Спершу складіть рушій і застосунок, див. DEVELOPMENT.md" >&2
   exit 1
 fi
 
@@ -55,6 +55,23 @@ while read -r name path; do
   cp -L "$path" "$target"
   chmod 755 "$target"
 done < <(awk '$2 == "=>" && $3 ~ /^\// { print $1, $3 }' <<< "$libraries" | sort -u)
+
+# GPL та інші ліцензії вимагають передавати свій текст разом із бібліотеками.
+# Версії потрібні, щоб знайти відповідний початковий код.
+mkdir -p "$app/licenses"
+cp "$root/LICENSE" "$root/THIRD_PARTY_LICENSES.md" "$app/licenses/"
+while read -r name path; do
+  [ -e "$app/lib/$name" ] || [ -e "$app/fallback/$name" ] || continue
+  # Пакунок може знати файл за шляхом /lib або /usr/lib.
+  real=$(realpath "$path")
+  package=$(dpkg -S "$real" "${real#/usr}" 2>/dev/null | grep -v '^local diversion\|^diversion' |
+    head -1 | cut -d: -f1 || true)
+  # Бібліотеки самого застосунку не з пакунків.
+  [ -n "$package" ] || continue
+  cp -L "/usr/share/doc/$package/copyright" "$app/licenses/$package.txt"
+  dpkg-query -W -f '${source:Package} ${source:Version} ${Package}\n' "$package"
+done < <(awk '$2 == "=>" && $3 ~ /^\// { print $1, $3 }' <<< "$libraries" | sort -u) |
+  sort -u > "$app/licenses/packages.txt"
 
 # Кожна бібліотека шукає інші поруч із собою, а не там, де її складали.
 for library in "$app"/lib/*.so*; do
