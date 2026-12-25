@@ -28,7 +28,7 @@ flutter analyze
 flutter test
 ```
 
-Те саме GitHub Actions (`.github/workflows/test.yml`) запускає для кожного pull request і перед релізом: якщо щось не пройшло, реліз не вийде.
+Те саме GitHub Actions (`.github/workflows/test.yml`) запускає для кожного pull request і перед релізом: якщо щось не пройшло, реліз не вийде. Коли змінено `android/` або залежності, `android.yml` ще до злиття перевіряє, чи складається APK.
 
 Після зміни таблиць у `lib/storage/database.dart` оновіть згенерований код:
 
