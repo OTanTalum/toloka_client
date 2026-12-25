@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -25,6 +27,14 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "toloka_client/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        OnWindowCall(call, std::move(result));
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -39,7 +49,27 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::OnWindowCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const std::string& method = call.method_name();
+  if (method == "openMini") {
+    const auto* aspect = std::get_if<double>(call.arguments());
+    mini_window_.Open(GetHandle(), aspect ? *aspect : 16.0 / 9);
+  } else if (method == "closeMini") {
+    mini_window_.Close();
+  } else if (method == "dragMini") {
+    const auto* hit = std::get_if<int32_t>(call.arguments());
+    mini_window_.Drag(hit ? *hit : HTCAPTION);
+  } else {
+    result->NotImplemented();
+    return;
+  }
+  result->Success();
+}
+
 void FlutterWindow::OnDestroy() {
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -51,6 +81,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (auto result = mini_window_.HandleMessage(hwnd, message, wparam, lparam)) {
+    return *result;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
