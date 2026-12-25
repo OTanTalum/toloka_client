@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:toloka_client/storage/subtitle_settings.dart';
 import 'package:toloka_client/torrent/subtitle_tracks.dart';
 import 'package:toloka_client/ui/desktop_player_controls.dart';
+import 'package:toloka_client/ui/mini_window.dart';
 import 'package:toloka_client/ui/next_episode.dart';
 import 'package:toloka_client/ui/player_controls.dart';
 import 'package:toloka_client/ui/providers.dart';
@@ -182,6 +183,133 @@ void main() {
       expect(player.state.rate, 1.5);
       expect(player.state.playing, isTrue);
       await close(tester);
+    });
+
+    group('маленьке вікно', () {
+      const mini = Size(480, 270);
+      late List<(String, Object?)> calls;
+
+      // Вікно зменшує Windows, тут це робить заглушка.
+      void mockWindow(WidgetTester tester) {
+        calls = [];
+        const channel = MethodChannel('toloka_client/window');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add((call.method, call.arguments));
+          // Відповідь Windows надходить згодом, а не посеред побудови кадру.
+          await Future<void>.delayed(Duration.zero);
+          if (call.method == 'openMini') tester.view.physicalSize = mini;
+          if (call.method == 'closeMini') tester.view.physicalSize = window;
+          return null;
+        });
+        // Без відповіді media_kit не закінчив би перехід на весь екран.
+        const video = MethodChannel('com.alexmercerind/media_kit_video');
+        messenger.setMockMethodCallHandler(video, (_) async => null);
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(channel, null);
+          messenger.setMockMethodCallHandler(video, null);
+        });
+      }
+
+      testWidgets('кнопка відкриває, Esc повертає у плеєр', (tester) async {
+        mockWindow(tester);
+        await show(tester);
+        await tester.tap(find.byTooltip('Поверх усіх вікон'));
+        await wait(tester);
+        expect(calls, [('openMini', 1920 / 1080)]);
+        expect(tester.getSize(find.byType(Video)), mini);
+        expect(find.byType(MiniControls), findsOne);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(player.state.playing, isFalse);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await wait(tester);
+        expect(calls.last.$1, 'closeMini');
+        expect(find.byType(MiniControls), findsNothing);
+        expect(find.byType(DesktopPlayerControls), findsOne);
+
+        // Клавіші діють і після повернення.
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(player.state.playing, isTrue);
+        await close(tester);
+      });
+
+      testWidgets('з повного екрана і назад', (tester) async {
+        mockWindow(tester);
+        await show(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await wait(tester);
+        expect(find.byType(Video), findsOne);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await wait(tester);
+        expect(find.byType(MiniControls), findsOne);
+        expect(
+          tester.state<VideoState>(find.byType(Video)).isFullscreen(),
+          isFalse,
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await wait(tester);
+        expect(find.byType(MiniControls), findsNothing);
+        expect(
+          tester.state<VideoState>(find.byType(Video)).isFullscreen(),
+          isTrue,
+        );
+        await close(tester);
+      });
+
+      testWidgets('відео тягне вікно, а краї змінюють розмір', (tester) async {
+        mockWindow(tester);
+        await show(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await wait(tester);
+        calls.clear();
+        await tester.dragFrom(
+          const Offset(100, 100),
+          const Offset(40, 0),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.tapAt(
+          const Offset(478, 268),
+          kind: PointerDeviceKind.mouse,
+        );
+        await wait(tester);
+        expect(calls, [
+          ('dragMini', WindowHit.caption.code),
+          ('dragMini', WindowHit.bottomRight.code),
+        ]);
+        expect(player.state.playing, isTrue);
+        await close(tester);
+      });
+
+      testWidgets('кнопки ховаються, клік ставить паузу', (tester) async {
+        mockWindow(tester);
+        await show(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await wait(tester);
+        expect(find.byTooltip('Повернути вікно'), findsOne);
+        await wait(tester, 3000);
+        expect(find.byTooltip('Повернути вікно'), findsNothing);
+        await tester.tapAt(const Offset(100, 100));
+        await wait(tester);
+        expect(player.state.playing, isFalse);
+        await tester.tap(find.byTooltip('Повернути вікно'));
+        await wait(tester);
+        expect(find.byType(MiniControls), findsNothing);
+        await close(tester);
+      });
+
+      testWidgets('закритий плеєр повертає звичайне вікно', (tester) async {
+        mockWindow(tester);
+        await show(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await wait(tester);
+        await close(tester);
+        expect(calls.last.$1, 'closeMini');
+      });
     });
   });
 }
