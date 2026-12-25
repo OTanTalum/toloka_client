@@ -28,6 +28,8 @@ flutter analyze
 flutter test
 ```
 
+Те саме GitHub Actions (`.github/workflows/test.yml`) запускає для кожного pull request і перед релізом: якщо щось не пройшло, реліз не вийде.
+
 Після зміни таблиць у `lib/storage/database.dart` оновіть згенерований код:
 
 ```sh

@@ -10,6 +10,9 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   windows:
     uses: ./.github/workflows/windows.yml
     secrets:
@@ -21,7 +24,7 @@ jobs:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
 
   release:
-    needs: [windows, linux]
+    needs: [test, windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
