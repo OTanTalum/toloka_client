@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../search/models.dart';
-import 'theme.dart';
 
 /// Перемикач «Усе / Фільми / Серіали». null — усе.
 class KindChips extends StatelessWidget {
@@ -27,10 +26,6 @@ class KindChips extends StatelessWidget {
           label: Text(kind?.plural ?? 'Усе'),
           selected: kind == selected,
           showCheckmark: false,
-          labelStyle: TextStyle(
-            color: kind == selected ? AppColors.background : AppColors.text,
-            fontWeight: FontWeight.w700,
-          ),
           onSelected: (_) => onSelected(kind),
         ),
     ],

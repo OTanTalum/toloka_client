@@ -8,6 +8,7 @@ import '../search/models.dart';
 import '../sources/release_source.dart';
 import '../update/updater.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'home_page.dart';
 import 'home_state.dart';
@@ -117,11 +118,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               ),
               Card(
                 clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: const Icon(Icons.subtitles_outlined),
-                  title: const Text('Субтитри'),
-                  subtitle: const Text('Розмір, висота, колір і фон'),
-                  onTap: () => showSubtitlePanel(context),
+                child: FocusFrame(
+                  child: ListTile(
+                    leading: const Icon(Icons.subtitles_outlined),
+                    title: const Text('Субтитри'),
+                    subtitle: const Text('Розмір, висота, колір і фон'),
+                    onTap: () => showSubtitlePanel(context),
+                  ),
                 ),
               ),
               Padding(
@@ -213,12 +216,14 @@ class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
-    child: ListTile(
-      leading: const Icon(Icons.delete_outline),
-      title: const Text('Очистити кеш'),
-      subtitle: Text(_busy ? 'Очищуємо…' : 'Останнє відео та зображення'),
-      // Вимкнений рядок загубив би фокус пульта.
-      onTap: _clear,
+    child: FocusFrame(
+      child: ListTile(
+        leading: const Icon(Icons.delete_outline),
+        title: const Text('Очистити кеш'),
+        subtitle: Text(_busy ? 'Очищуємо…' : 'Останнє відео та зображення'),
+        // Вимкнений рядок загубив би фокус пульта.
+        onTap: _clear,
+      ),
     ),
   );
 }
@@ -301,14 +306,16 @@ class _UpdateCardState extends ConsumerState<_UpdateCard> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          ListTile(
-            leading: const Icon(Icons.system_update_alt),
-            title: const Text('Оновити застосунок'),
-            subtitle: Text(
-              _message ?? (version == null ? '' : 'Версія $version'),
+          FocusFrame(
+            child: ListTile(
+              leading: const Icon(Icons.system_update_alt),
+              title: const Text('Оновити застосунок'),
+              subtitle: Text(
+                _message ?? (version == null ? '' : 'Версія $version'),
+              ),
+              // Вимкнений рядок загубив би фокус пульта.
+              onTap: _update,
             ),
-            // Вимкнений рядок загубив би фокус пульта.
-            onTap: _update,
           ),
           if (_busy) LinearProgressIndicator(value: _progress),
         ],

@@ -7,6 +7,7 @@ import '../sources/catalog.dart';
 import '../sources/tmdb.dart';
 import 'catalog_page.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'motion.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -103,7 +104,7 @@ class _KeywordsBlockState extends ConsumerState<KeywordsBlock> {
               if (!expanded)
                 ActionChip(
                   key: const ValueKey(_collapsed),
-                  avatar: const Icon(Icons.expand_more, size: 18),
+                  avatar: const ChipIcon(Icons.expand_more),
                   label: Text('Ще ${all.length - _collapsed}'),
                   onPressed: () => setState(() => _expanded = true),
                 ),

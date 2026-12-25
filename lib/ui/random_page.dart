@@ -178,12 +178,6 @@ class _Choice extends ConsumerWidget {
                   label: Text(mood?.label ?? 'Будь-який'),
                   selected: mood == state.mood,
                   showCheckmark: false,
-                  labelStyle: TextStyle(
-                    color: mood == state.mood
-                        ? AppColors.background
-                        : AppColors.text,
-                    fontWeight: FontWeight.w700,
-                  ),
                   onSelected: (_) => notifier.setMood(mood),
                 ),
             ],

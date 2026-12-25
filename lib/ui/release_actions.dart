@@ -9,6 +9,7 @@ import '../sources/release_source.dart';
 import '../storage/library_store.dart';
 import '../torrent/torrent_data.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'motion.dart';
 import 'player_page.dart';
@@ -113,22 +114,26 @@ extension ReleaseActions on WidgetRef {
                   title: Text('Не передавайте це посилання іншим'),
                   subtitle: Text('Воно може містити ваш ключ трекера.'),
                 ),
-              ListTile(
-                autofocus: true,
-                leading: const Icon(Icons.download),
-                title: const Text('Відкрити в торент-клієнті'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _launch(torrent.magnet, 'Не знайдено торент-клієнта');
-                },
+              FocusFrame(
+                child: ListTile(
+                  autofocus: true,
+                  leading: const Icon(Icons.download),
+                  title: const Text('Відкрити в торент-клієнті'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _launch(torrent.magnet, 'Не знайдено торент-клієнта');
+                  },
+                ),
               ),
-              ListTile(
-                leading: const Icon(Icons.copy),
-                title: const Text('Копіювати magnet'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Clipboard.setData(ClipboardData(text: '${torrent.magnet}'));
-                },
+              FocusFrame(
+                child: ListTile(
+                  leading: const Icon(Icons.copy),
+                  title: const Text('Копіювати magnet'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Clipboard.setData(ClipboardData(text: '${torrent.magnet}'));
+                  },
+                ),
               ),
             ],
           ),

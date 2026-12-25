@@ -9,7 +9,6 @@ import 'formatting.dart';
 import 'next_episode.dart';
 import 'player_controls.dart';
 import 'subtitle_overlay.dart';
-import 'theme.dart';
 
 /// Керування пультом: OK — пауза, ліворуч і праворуч — перемотування,
 /// вгору або вниз — звук, субтитри та швидкість, «Назад» ховає панель або
@@ -237,17 +236,12 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 _onButtonsKey(_menuFocus, event, leave: _focusVideo),
             child: FocusScope(
               node: _menuFocus,
-              child: Theme(
-                data: Theme.of(
-                  context,
-                ).copyWith(focusColor: AppColors.accent.withValues(alpha: 0.5)),
-                child: Row(
-                  children: [
-                    AudioMenu(player: _player),
-                    SubtitlesButton(subtitles: widget.subtitles),
-                    SpeedMenu(player: _player),
-                  ],
-                ),
+              child: Row(
+                children: [
+                  AudioMenu(player: _player),
+                  SubtitlesButton(subtitles: widget.subtitles),
+                  SpeedMenu(player: _player),
+                ],
               ),
             ),
           ),

@@ -19,6 +19,7 @@ import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
 import 'desktop_player_controls.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'library_state.dart';
 import 'next_episode.dart';
@@ -466,21 +467,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         padding: EdgeInsets.fromLTRB(edge, 0, edge, 16),
         children: [
           for (final file in choices)
-            ListTile(
-              autofocus: file == choices.first,
-              focusColor: AppColors.surfaceHigh,
-              shape: const RoundedRectangleBorder(borderRadius: tileRadius),
-              leading: const Icon(Icons.play_circle_outline),
-              title: Text(episodeLabel(file.name)),
-              subtitle: Text(
-                [
-                  formatSize(file.size),
-                  if (episodeLabel(file.name) != file.name) file.name,
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+            FocusFrame(
+              child: ListTile(
+                autofocus: file == choices.first,
+                shape: const RoundedRectangleBorder(borderRadius: tileRadius),
+                leading: const Icon(Icons.play_circle_outline),
+                title: Text(episodeLabel(file.name)),
+                subtitle: Text(
+                  [
+                    formatSize(file.size),
+                    if (episodeLabel(file.name) != file.name) file.name,
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => _play(file),
               ),
-              onTap: () => _play(file),
             ),
         ],
       );
