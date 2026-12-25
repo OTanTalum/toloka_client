@@ -22,8 +22,22 @@ dependencies {
     val libtorrent = "2.1.0-39"
     implementation("org.libtorrent4j:libtorrent4j:$libtorrent")
     implementation("org.json:json:20250517")
+    testImplementation(kotlin("test"))
     natives("org.libtorrent4j:libtorrent4j-windows:$libtorrent")
     natives("org.libtorrent4j:libtorrent4j-linux:$libtorrent")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // Справжній libtorrent: тести качають файл від роздавача в цьому ж процесі.
+    val library = layout.buildDirectory.dir("test-native").get().asFile
+    val archives = natives
+    val binary = if (windows) "lib/x86_64/libtorrent4j.dll" else "lib/x86_64/libtorrent4j.so"
+    doFirst { copy { from(archives.map { zipTree(it) }) { include(binary); eachFile { path = name } }; into(library) } }
+    systemProperty("libtorrent4j.jni.path", "$library/${binary.substringAfterLast('/')}")
+    // Без цього Java в контейнері без локалі псує кирилицю в іменах файлів.
+    if (!windows) environment("LC_ALL", "C.UTF-8")
+    testLogging { events("passed", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show ImageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -35,6 +36,12 @@ final dioProvider = Provider<Dio>(
   (ref) => Dio(BaseOptions(connectTimeout: const Duration(seconds: 10))),
 );
 final torrentPlayerProvider = Provider((ref) => const TorrentPlayer());
+
+/// Замінюється в тестах, де немає libmpv.
+final playerFactoryProvider = Provider<Player Function(PlayerConfiguration)>(
+  (ref) =>
+      (configuration) => Player(configuration: configuration),
+);
 
 SiteClient _site(Ref ref, Uri base, String storageKey) => SiteClient(
   ref.watch(dioProvider),

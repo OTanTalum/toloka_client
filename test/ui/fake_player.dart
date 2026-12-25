@@ -29,6 +29,38 @@ Player fakePlayer({
     ),
 );
 
+/// Плеєр, станом якого керує тест; запам'ятовує, що й звідки відкривали.
+class ScriptedPlayer {
+  final _platform = _ScriptedPlatform();
+  late final player = Player(platformPlayer: _platform);
+
+  List<Media> get opened => _platform.opened;
+  List<bool> get played => _platform.played;
+
+  void at(Duration position, {required bool playing}) => _platform.state =
+      _platform.state.copyWith(position: position, playing: playing);
+}
+
+class _ScriptedPlatform extends _Platform {
+  final opened = <Media>[];
+  final played = <bool>[];
+
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {
+    final media = playable as Media;
+    opened.add(media);
+    played.add(play);
+    state = state.copyWith(
+      position: media.start ?? Duration.zero,
+      duration: const Duration(hours: 2),
+      playing: play,
+    );
+  }
+
+  @override
+  Future<void> stop() async => state = const PlayerState();
+}
+
 class _Platform extends PlatformPlayer {
   _Platform() : super(configuration: const PlayerConfiguration());
 
