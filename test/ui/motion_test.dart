@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/ui/motion.dart';
-import 'package:toloka_client/ui/poster_image.dart';
-import 'package:toloka_client/ui/tiles.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/common/motion.dart';
+import 'package:toloka_client/ui/common/poster_image.dart';
+import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'pump_app.dart';
 

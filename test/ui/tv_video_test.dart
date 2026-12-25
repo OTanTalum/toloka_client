@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/ui/tv_video.dart';
+import 'package:toloka_client/ui/player/tv_video.dart';
 
 void main() {
   const channel = MethodChannel('toloka_client/video');

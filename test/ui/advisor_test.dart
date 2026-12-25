@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/advisor/similarity.dart';
 import 'package:toloka_client/sources/tmdb.dart';
-import 'package:toloka_client/ui/advisor_page.dart';
-import 'package:toloka_client/ui/advisor_state.dart';
-import 'package:toloka_client/ui/catalog_tile.dart';
+import 'package:toloka_client/ui/advisor/advisor_page.dart';
+import 'package:toloka_client/ui/advisor/advisor_state.dart';
+import 'package:toloka_client/ui/common/catalog_tile.dart';
 import 'package:toloka_client/ui/providers.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import '../advisor/fake_catalog.dart';
 import 'pump_app.dart';

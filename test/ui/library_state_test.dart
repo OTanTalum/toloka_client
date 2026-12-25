@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/storage/library_store.dart';
-import 'package:toloka_client/ui/library_state.dart';
+import 'package:toloka_client/ui/library/library_state.dart';
 import 'package:toloka_client/ui/providers.dart';
 
 import 'pump_app.dart';

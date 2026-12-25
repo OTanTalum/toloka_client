@@ -7,8 +7,8 @@ import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
-import 'package:toloka_client/ui/device.dart';
-import 'package:toloka_client/ui/player_page.dart';
+import 'package:toloka_client/ui/common/device.dart';
+import 'package:toloka_client/ui/player/player_page.dart';
 import 'package:toloka_client/ui/providers.dart';
 
 import 'fake_player.dart';

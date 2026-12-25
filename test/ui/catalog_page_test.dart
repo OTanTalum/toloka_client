@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/ui/catalog_page.dart';
-import 'package:toloka_client/ui/catalog_tile.dart';
-import 'package:toloka_client/ui/tiles.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/common/catalog_tile.dart';
+import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/search/catalog_page.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'fake_tmdb.dart';
 import 'pump_app.dart';

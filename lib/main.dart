@@ -11,12 +11,12 @@ import 'package:path_provider/path_provider.dart';
 import 'log.dart';
 import 'torrent/desktop_engine.dart';
 import 'torrent/torrent_player.dart';
-import 'ui/desktop.dart';
-import 'ui/device.dart';
-import 'ui/focus_cue.dart';
-import 'ui/home_page.dart';
+import 'ui/common/desktop.dart';
+import 'ui/common/device.dart';
+import 'ui/common/focus_cue.dart';
+import 'ui/common/theme.dart';
+import 'ui/home/home_page.dart';
 import 'ui/providers.dart';
-import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
