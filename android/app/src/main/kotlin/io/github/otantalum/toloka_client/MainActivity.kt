@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.RenderMode
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -37,8 +39,14 @@ class MainActivity : FlutterActivity() {
         override fun pause() = worker.execute { streamer.pause() }
     }
 
+    /** На телевізорі відео лежить під інтерфейсом, див. [TvVideoSurface]. */
+    override fun getTransparencyMode() = if (isTv) TransparencyMode.transparent else super.getTransparencyMode()
+
+    override fun getRenderMode() = if (isTv) RenderMode.surface else super.getRenderMode()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (isTv) TvVideoSurface(this, flutterEngine.dartExecutor.binaryMessenger)
         // Прибирає залишки, якщо систему змусили закрити застосунок під час перегляду.
         worker.execute { streamer.recover() }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/device")

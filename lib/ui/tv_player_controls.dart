@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../torrent/subtitle_tracks.dart';
 import 'formatting.dart';
@@ -17,13 +16,13 @@ import 'subtitle_overlay.dart';
 class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({
     super.key,
-    required this.video,
+    required this.player,
     required this.subtitles,
     required this.next,
     required this.title,
   });
 
-  final VideoController video;
+  final Player player;
   final PlayerSubtitles subtitles;
   final NextEpisode next;
   final String title;
@@ -45,7 +44,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   Timer? _hideTimer;
   bool _visible = true;
 
-  Player get _player => widget.video.player;
+  Player get _player => widget.player;
 
   @override
   void initState() {
@@ -156,11 +155,6 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Video(
-            controller: widget.video,
-            controls: NoVideoControls,
-            subtitleViewConfiguration: hiddenSubtitleView,
-          ),
           SubtitleOverlay(
             player: _player,
             subtitles: widget.subtitles,

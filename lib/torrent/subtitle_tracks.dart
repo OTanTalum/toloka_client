@@ -42,6 +42,10 @@ class SubtitleOption {
   /// Субтитри з Blu-ray та DVD — готові картинки, а не текст.
   bool get isImage => _imageCodecs.contains(codec);
 
+  /// Збірка mpv для Android не має декодера PGS, тож заради таких субтитрів
+  /// переходити на повільніший вивід відео немає сенсу.
+  bool get drawnByMpv => isImage && codec != 'hdmv_pgs_subtitle';
+
   SubtitleChoice get choice => SubtitleChoice(
     language: languageCode(language),
     title: title,
