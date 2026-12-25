@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/title_group.dart';
 import '../sources/release_source.dart';
+import 'desktop.dart';
 import 'device.dart';
 import 'motion.dart';
 import 'poster_image.dart';
@@ -144,35 +145,37 @@ class _ScreenshotViewerState extends State<ScreenshotViewer> {
           backgroundColor: Colors.black,
           title: Text('${_index + 1} з ${widget.images.length}'),
         ),
-        body: PageView.builder(
-          controller: _pages,
-          // Збільшене зображення рухають, а не гортають.
-          physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-          onPageChanged: (index) {
-            _zoom.value = Matrix4.identity();
-            setState(() => _index = index);
-          },
-          itemCount: widget.images.length,
-          itemBuilder: (_, index) {
-            final image = widget.images[index];
-            return InteractiveViewer(
-              transformationController: index == _index ? _zoom : null,
-              maxScale: 5,
-              panEnabled: _zoomed,
-              child: ImageHero(
-                tag: _heroTag(index),
-                child: RemoteImage(
-                  url: image.full,
-                  fit: BoxFit.contain,
-                  // Мініатюра вже в кеші й заповнює паузу.
-                  placeholder: RemoteImage(
-                    url: image.thumbnail,
+        body: MouseDrag(
+          child: PageView.builder(
+            controller: _pages,
+            // Збільшене зображення рухають, а не гортають.
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+            onPageChanged: (index) {
+              _zoom.value = Matrix4.identity();
+              setState(() => _index = index);
+            },
+            itemCount: widget.images.length,
+            itemBuilder: (_, index) {
+              final image = widget.images[index];
+              return InteractiveViewer(
+                transformationController: index == _index ? _zoom : null,
+                maxScale: 5,
+                panEnabled: _zoomed,
+                child: ImageHero(
+                  tag: _heroTag(index),
+                  child: RemoteImage(
+                    url: image.full,
                     fit: BoxFit.contain,
+                    // Мініатюра вже в кеші й заповнює паузу.
+                    placeholder: RemoteImage(
+                      url: image.thumbnail,
+                      fit: BoxFit.contain,
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     ),

@@ -10,12 +10,19 @@ import 'home_state.dart';
 import 'motion.dart';
 import 'theme.dart';
 
-/// Ряди й скріншоти можна тягнути мишею.
-class DesktopScrollBehavior extends MaterialScrollBehavior {
-  const DesktopScrollBehavior();
+/// Ряди й скріншоти можна тягнути мишею. Сторінки — ні: досить миші зсунутися
+/// під час кліку на два пікселі, і замість кнопки спрацювало б прокручування.
+class MouseDrag extends StatelessWidget {
+  const MouseDrag({super.key, required this.child});
+
+  final Widget child;
 
   @override
-  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
+  Widget build(BuildContext context) => ScrollConfiguration(
+    behavior: ScrollConfiguration.of(context)
+        .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+    child: child,
+  );
 }
 
 /// Клавіші й кнопки миші, спільні для всіх екранів: Esc, Alt+← та бокова кнопка
@@ -105,7 +112,7 @@ class _RailArrowsState extends State<RailArrows> {
         clipBehavior: Clip.none,
         fit: StackFit.expand,
         children: [
-          widget.builder(_scroll),
+          MouseDrag(child: widget.builder(_scroll)),
           if (_hovered)
             ListenableBuilder(
               listenable: _scroll,

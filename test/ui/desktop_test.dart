@@ -88,6 +88,37 @@ void main() {
       expect(find.byTooltip('Назад'), findsOne);
     });
 
+    testWidgets('клік спрацьовує, хоча миша трохи зсунулася', (tester) async {
+      await pumpApp(tester, desktop: true, size: window);
+      final gesture = await mouse(tester, Offset.zero);
+      for (final label in ['Фільми', 'Серіали', 'Усе']) {
+        final chip = find.widgetWithText(ChoiceChip, label);
+        await gesture.down(tester.getCenter(chip));
+        await gesture.moveBy(const Offset(0, 3));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      }
+    });
+
+    testWidgets('ряд можна тягнути мишею', (tester) async {
+      await pumpApp(tester, desktop: true, size: window);
+      final rail = find
+          .byWidgetPredicate(
+            (w) => w is ListView && w.scrollDirection == Axis.horizontal,
+          )
+          .first;
+      await tester.ensureVisible(rail);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        rail,
+        const Offset(-200, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListView>(rail).controller!.offset, greaterThan(0));
+    });
+
     testWidgets('на планшеті настільних елементів немає', (tester) async {
       await pumpApp(tester, size: window);
       expect(find.byIcon(Icons.refresh), findsNothing);
