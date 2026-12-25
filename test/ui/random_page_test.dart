@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/ui/providers.dart';
@@ -20,7 +21,9 @@ Future<void> open(
     tv: tv,
     tmdb: fakeTmdb(),
   );
-  await tester.tap(find.text('Рандом'));
+  await tester.tap(
+    tv ? find.byIcon(Icons.casino_outlined) : find.text('Рандом'),
+  );
   await tester.pumpAndSettle();
 }
 

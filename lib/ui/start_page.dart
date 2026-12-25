@@ -14,7 +14,6 @@ import 'kind_chips.dart';
 import 'library_state.dart';
 import 'motion.dart';
 import 'poster_image.dart';
-import 'random_page.dart';
 import 'release_actions.dart';
 import 'source_notice.dart';
 import 'theme.dart';
@@ -179,26 +178,9 @@ class _HomeKinds extends ConsumerWidget {
   const _HomeKinds();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Wrap(
-    spacing: 8,
-    children: [
-      KindChips(
-        selected: ref.watch(homeKindProvider),
-        onSelected: ref.read(homeKindProvider.notifier).select,
-      ),
-      ActionChip(
-        avatar: const Icon(Icons.casino_outlined, color: AppColors.accent),
-        label: const Text('Рандом'),
-        labelStyle: const TextStyle(
-          color: AppColors.text,
-          fontWeight: FontWeight.w700,
-        ),
-        tooltip: 'Випадковий фільм чи серіал',
-        onPressed: () =>
-            Navigator.of(context)
-                .push<void>(fadeRoute(context, const RandomPage())),
-      ),
-    ],
+  Widget build(BuildContext context, WidgetRef ref) => KindChips(
+    selected: ref.watch(homeKindProvider),
+    onSelected: ref.read(homeKindProvider.notifier).select,
   );
 }
 

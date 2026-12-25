@@ -17,6 +17,7 @@ import 'package:toloka_client/storage/database.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
 import 'package:toloka_client/ui/device.dart';
+import 'package:toloka_client/ui/home_page.dart';
 import 'package:toloka_client/ui/providers.dart';
 
 /// Приймає лише пароль «ok»; без входу пошук недоступний.
@@ -189,7 +190,19 @@ Future<void> pumpApp(
 }
 
 Future<void> openTab(WidgetTester tester, String label) async {
-  await tester.tap(find.text(label));
+  // На телефоні в меню коротка назва.
+  final short = HomeTab.values
+      .where((tab) => tab.label == label)
+      .firstOrNull
+      ?.shortLabel;
+  final full = find.text(label);
+  final item = full.evaluate().isEmpty && short != null
+      ? find.text(short)
+      : full;
+  // На телефоні боком бічне меню прокручується.
+  await tester.ensureVisible(item);
+  await tester.pumpAndSettle();
+  await tester.tap(item);
   await tester.pumpAndSettle();
 }
 

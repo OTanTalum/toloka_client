@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/ui/home_page.dart';
 import 'package:toloka_client/ui/start_page.dart';
+import 'package:toloka_client/ui/theme.dart';
 import 'package:toloka_client/ui/tiles.dart';
 import 'package:toloka_client/ui/title_page.dart';
 
@@ -37,9 +39,17 @@ void main() {
         matching: find.text('Дивитися'),
       );
       expect(tester.getRect(watch).bottom, lessThan(size.height));
-      // Підпис меню не переноситься на другий рядок.
-      double height(String label) => tester.getSize(find.text(label)).height;
-      expect(height('Налаштування'), height('Головна'));
+      // Підписи меню не переносяться на другий рядок.
+      double height(HomeTab tab) => tester
+          .getSize(
+            find.text(
+              size.width < TileMetrics.tabletWidth ? tab.shortLabel : tab.label,
+            ),
+          )
+          .height;
+      for (final tab in HomeTab.values) {
+        expect(height(tab), height(HomeTab.library), reason: tab.label);
+      }
 
       await search(tester, 'дюна');
       await tester.ensureVisible(find.byType(PosterTile).first);

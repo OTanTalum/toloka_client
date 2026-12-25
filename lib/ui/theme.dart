@@ -73,7 +73,7 @@ ThemeData appTheme({bool tv = false}) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.background,
       indicatorColor: Colors.transparent,
-      // «Налаштування» має вміститися в п'яту частину екрана телефона.
+      // Назва має вміститися в шосту частину екрана телефона.
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
           fontFamily: 'Manrope',

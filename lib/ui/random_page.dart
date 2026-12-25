@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import '../search/models.dart';
 import 'device.dart';
 import 'film_strip.dart';
 import 'formatting.dart';
+import 'home_page.dart';
 import 'kind_chips.dart';
 import 'motion.dart';
 import 'poster_image.dart';
@@ -31,6 +34,23 @@ class _RandomPageState extends ConsumerState<RandomPage> {
   final _open = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    _focusRoll();
+  }
+
+  /// Інакше з меню телевізора фокус потрапив би на найближчий настрій.
+  /// Чекає, доки меню саме пересуне фокус.
+  void _focusRoll() {
+    if (!ref.read(isTvProvider)) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (mounted) _roll.requestFocus();
+      }),
+    );
+  }
+
+  @override
   void dispose() {
     _roll.dispose();
     _open.dispose();
@@ -51,6 +71,9 @@ class _RandomPageState extends ConsumerState<RandomPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(homeTabProvider, (_, tab) {
+      if (tab == HomeTab.random) _focusRoll();
+    });
     final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
     final result = NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
@@ -64,25 +87,28 @@ class _RandomPageState extends ConsumerState<RandomPage> {
     );
     final found = ref.watch(randomProvider.select((s) => s.pick != null));
     return Scaffold(
-      appBar: AppBar(),
       body: SafeArea(
-        top: false,
+        bottom: false,
         child: LayoutBuilder(
           builder: (_, constraints) => SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(edge, 0, edge, 24),
+            padding: EdgeInsets.fromLTRB(edge, 16, edge, 24),
             child: constraints.maxWidth >= _twoColumns
                 // Інакше пульт переходив би з кнопки на найближчий настрій.
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 32,
                     children: [
+                      // Настрої на телевізорі мають стати у три рядки, інакше
+                      // кнопка під ними не вміщується.
                       Expanded(
+                        flex: 6,
                         child: _Choice(
                           roll: _roll,
                           onRight: found ? _open.requestFocus : null,
                         ),
                       ),
                       Expanded(
+                        flex: 5,
                         child: CallbackShortcuts(
                           bindings: {
                             const SingleActivator(LogicalKeyboardKey.arrowLeft):
@@ -170,7 +196,6 @@ class _Choice extends ConsumerWidget {
           },
           child: FilledButton.icon(
             focusNode: roll,
-            autofocus: ref.watch(isTvProvider),
             // Вимкнена кнопка втратила б фокус пульта, повторне натискання
             // під час пошуку нічого не робить.
             onPressed: notifier.roll,
@@ -293,11 +318,10 @@ class _PickCard extends ConsumerWidget {
                 ),
                 if (details?.overview case final overview?)
                   Text(overview, maxLines: 4, overflow: TextOverflow.ellipsis),
-                FilledButton.icon(
+                FilledButton(
                   focusNode: open,
                   onPressed: openTitle,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Відкрити'),
+                  child: const Text('Відкрити'),
                 ),
               ],
             ),
