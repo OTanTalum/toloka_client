@@ -72,6 +72,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   /// Попередню серію закрито, а наступну ще не відкрито.
   bool _switching = false;
   int _polls = 0;
+  Duration? _savedPosition;
   Player? _player;
   VideoController? _controller;
   late final bool _tv = ref.read(isTvProvider);
@@ -196,6 +197,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final subtitleDelay = await store.subtitleDelay(widget.release, file.name);
     if (!mounted) return;
     _file = file;
+    _savedPosition = null;
     final player = _player ?? await _createPlayer();
     await _subtitles?.restart(subtitleDelay);
     if (!mounted) return;
@@ -323,7 +325,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     // Відео на паузі, а завантаженням у фоні опікується DownloadService.
     if (_inBackground) return;
     if (++_polls % _savePeriod == 0) {
-      if (_entry() case final entry?) unawaited(_library.saveEntry(entry));
+      final entry = _entry();
+      // На паузі місце те саме, писати його знову немає сенсу.
+      if (entry != null && entry.position != _savedPosition) {
+        _savedPosition = entry.position;
+        unawaited(_library.saveEntry(entry));
+      }
     }
     final stats = await _torrent.stats();
     if (!mounted) return;

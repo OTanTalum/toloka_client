@@ -47,6 +47,17 @@ class LibraryState {
   WatchEntry? resumeFor(TitleGroup group) =>
       unfinished.where((e) => e.group.isSameTitle(group)).firstOrNull;
 
+  /// [entry] стає останнім переглянутим і замінює запис того самого файлу.
+  LibraryState withEntry(WatchEntry entry) => LibraryState(
+    favorites: favorites,
+    history: [
+      entry,
+      for (final e in history)
+        if (!e.isSameFile(entry)) e,
+    ].take(LibraryStore.historyLimit).toList(),
+    queries: queries,
+  );
+
   /// Де зупинився перегляд саме цього файлу.
   Duration? positionOf(Release release, String fileName) => history
       .where(
@@ -85,8 +96,16 @@ class LibraryNotifier extends AsyncNotifier<LibraryState> {
     }
   });
 
-  Future<void> saveEntry(WatchEntry entry) =>
-      _change((_) => _store.saveEntry(entry));
+  /// Плеєр зберігає місце кожні кілька секунд, тож решта історії
+  /// не перечитується: з кожним фільмом це тривало б довше.
+  Future<void> saveEntry(WatchEntry entry) async {
+    await _store.saveEntry(entry);
+    if (!ref.mounted) return;
+    // Якщо бібліотека саме перечитується, вона могла не застати цього запису.
+    final current = await future;
+    if (!ref.mounted) return;
+    state = AsyncData(current.withEntry(entry));
+  }
 
   Future<void> clearHistory() => _change((_) => _store.clearHistory());
 
