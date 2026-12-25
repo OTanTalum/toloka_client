@@ -26,6 +26,7 @@ import 'providers.dart';
 import 'subtitle_state.dart';
 import 'theme.dart';
 import 'tv_player_controls.dart';
+import 'tv_video.dart';
 
 /// Перегляд торента під час завантаження.
 class PlayerPage extends ConsumerStatefulWidget {
@@ -71,9 +72,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   int _polls = 0;
   Player? _player;
   VideoController? _controller;
+  late final bool _tv = ref.read(isTvProvider);
 
-  /// null — показувати ще нічого.
-  VideoController? _video;
+  /// Вивід відео на телевізорі, де [_controller] не потрібен.
+  TvVideo? _tvVideo;
+
+  /// Відео відкрито, його можна показувати.
+  bool _ready = false;
   PlayerSubtitles? _subtitles;
   StreamSubscription<Tracks>? _tracks;
   Timer? _statsTimer;
@@ -109,7 +114,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _next.dispose();
     _status.dispose();
     _subtitles?.dispose();
-    _player?.dispose();
+    if (_tvVideo case final video?) {
+      video.dispose().whenComplete(() => _player?.dispose());
+    } else {
+      _player?.dispose();
+    }
     _torrent.close();
     super.dispose();
   }
@@ -201,7 +210,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
     if (!mounted) return;
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
-    setState(() => _video = _controller);
+    setState(() => _ready = true);
     if (player.state.duration == Duration.zero) {
       await player.stream.duration.firstWhere(
         (d) => d > Duration.zero,
@@ -222,7 +231,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final player = _player = Player(
       configuration: const PlayerConfiguration(bufferSize: _bufferBytes),
     );
-    _controller = VideoController(player);
+    if (!_tv) _controller = VideoController(player);
     _errors = player.stream.error.listen((message) {
       debugPrint('Player: $message');
       // Помилки окремих доріжок не зупиняють уже запущене відео.
@@ -250,12 +259,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       await native.setProperty('cache-pause-wait', '2');
       // Рідкісна роздача може довго віддавати потрібну частину.
       await native.setProperty('network-timeout', '600');
+      if (_tv) {
+        final video = _tvVideo = TvVideo(MpvVideoEngine(player, native));
+        await video.start();
+      }
       final store = ref.read(libraryStoreProvider);
       final subtitles = _subtitles = PlayerSubtitles(
         MpvSubtitleEngine(player, native),
         onDelayChanged: (delay) =>
             store.saveSubtitleDelay(widget.release, _file!.name, delay),
       );
+      if (_tvVideo case final video?) {
+        subtitles.addListener(
+          () => video.drawsSubtitles = subtitles.selected?.drawnByMpv ?? false,
+        );
+      }
       await _showSubtitles(subtitles);
     }
     return player;
@@ -371,26 +389,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
     setState(() {
       _failed = true;
-      _video = null;
+      _ready = false;
       _message = message;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final video = _video;
     final subtitles = _subtitles;
-    if (video != null && subtitles != null && ref.watch(isTvProvider)) {
+    if (_ready && subtitles != null && _tv) {
       return Scaffold(
-        backgroundColor: Colors.black,
+        // Відео лежить під прозорим інтерфейсом.
+        backgroundColor: Colors.transparent,
         body: TvPlayerControls(
-          video: video,
+          player: _player!,
           subtitles: subtitles,
           next: _next,
           title: widget.group.name,
         ),
       );
     }
+    final video = _ready ? _controller : null;
     return PlayerFrame(
       title: widget.group.name,
       status: video == null ? null : _status,
