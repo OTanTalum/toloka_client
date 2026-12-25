@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../advisor/similarity.dart';
@@ -13,6 +12,7 @@ import 'film_strip.dart';
 import 'formatting.dart';
 import 'motion.dart';
 import 'providers.dart';
+import 'remote_field.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
@@ -248,39 +248,26 @@ class _PickPageState extends ConsumerState<_PickPage> {
     );
   }
 
-  Widget _field() {
-    void move(TraversalDirection direction) =>
-        FocusManager.instance.primaryFocus?.focusInDirection(direction);
-    return CallbackShortcuts(
-      // Інакше поле вводу не відпускає фокус пульта.
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-            move(TraversalDirection.down),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-            move(TraversalDirection.up),
-      },
-      child: TextField(
-        controller: _text,
-        focusNode: _focus,
-        textInputAction: TextInputAction.search,
-        onChanged: (value) => setState(() => _query = value.trim()),
-        decoration: InputDecoration(
-          hintText: 'Знайти фільм чи серіал',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Очистити',
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    _text.clear();
-                    setState(() => _query = '');
-                  },
-                ),
-        ),
-      ),
-    );
-  }
+  Widget _field() => RemoteField(
+    controller: _text,
+    focusNode: _focus,
+    textInputAction: TextInputAction.search,
+    onChanged: (value) => setState(() => _query = value.trim()),
+    decoration: InputDecoration(
+      hintText: 'Знайти фільм чи серіал',
+      prefixIcon: const Icon(Icons.search),
+      suffixIcon: _query.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Очистити',
+              icon: const Icon(Icons.close),
+              onPressed: () {
+                _text.clear();
+                setState(() => _query = '');
+              },
+            ),
+    ),
+  );
 
   Widget _rail(
     String title,
