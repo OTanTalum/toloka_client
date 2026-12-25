@@ -77,7 +77,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   late final LibraryNotifier _library;
   late final NextEpisode _next = NextEpisode(
     onPlay: _playNext,
-    onDecline: () => _room.session?.stay(),
+    onDecline: () {
+      if (_room.session case final session? when !session.view.stay) {
+        session.stay();
+      }
+    },
   );
   late final _room = PlayerRoom(isAway: () => _inBackground);
 

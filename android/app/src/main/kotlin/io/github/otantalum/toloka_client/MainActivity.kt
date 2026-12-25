@@ -57,6 +57,10 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "isTv" -> result.success(isTv)
                     "name" -> result.success(deviceName())
+                    "share" -> runCatching { share(call.arguments as String) }.fold(
+                        { result.success(null) },
+                        { result.error("failed", it.toString(), null) },
+                    )
                     "install" -> runCatching { installUpdate(File(call.arguments as String)) }.fold(
                         { result.success(null) },
                         { result.error("failed", it.toString(), null) },
@@ -133,6 +137,14 @@ class MainActivity : FlutterActivity() {
         }
         return given?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
     }
+
+    /** Меню «Надіслати» з Telegram, Viber та іншими. */
+    private fun share(text: String) = startActivity(
+        Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
+            null,
+        ),
+    )
 
     /** Система сама питає дозвіл на встановлення й перевіряє підпис. */
     private fun installUpdate(apk: File) = startActivity(

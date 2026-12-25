@@ -10,6 +10,7 @@ import 'package:toloka_client/ui/player/next_episode.dart';
 import 'package:toloka_client/ui/player/player_controls.dart';
 import 'package:toloka_client/ui/player/subtitle_overlay.dart';
 import 'package:toloka_client/ui/providers.dart';
+import 'package:toloka_client/ui/together/player_room.dart';
 
 import 'fake_player.dart';
 import 'fake_subtitles.dart';
@@ -50,12 +51,17 @@ void main() {
     addTearDown(subtitles.dispose);
     await subtitles.refresh(const SubtitleSettings());
     final next = NextEpisode(onPlay: (_) {});
+    final room = PlayerRoom(isAway: () => false);
+    addTearDown(room.dispose);
     addTearDown(next.dispose);
     final status = ValueNotifier('Завантажено 23%');
     addTearDown(status.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(database)],
+        overrides: [
+          databaseProvider.overrideWithValue(database),
+          serverUrlProvider.overrideWith((_) => Uri.parse('http://a.test')),
+        ],
         child: MaterialApp(
           theme: appTheme(),
           home: PlayerFrame(
@@ -65,6 +71,8 @@ void main() {
               video: FakeVideo(fakePlayer(subtitle: 'Репліка')),
               subtitles: subtitles,
               next: next,
+              room: room,
+              onStartRoom: () async => null,
               title: 'Дуже довга назва серіалу, яка не вміщується',
               status: status,
             ),

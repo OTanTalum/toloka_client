@@ -1,7 +1,6 @@
 // Перевіряє спільний перегляд зі справжнім сервером у реальному часі:
 //   go run . -data /tmp/rooms   # у kinotoloka-server
-//   ROOM_SERVER=http://127.0.0.1:8787 flutter test test/together/live_test.dart
-import 'dart:async';
+//   KINOTOLOKA_SERVER=http://127.0.0.1:8787 flutter test test/together/live_test.dart
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -17,7 +16,7 @@ import 'package:toloka_client/together/room_view.dart';
 
 import 'sim_video.dart';
 
-final _server = Platform.environment['ROOM_SERVER'];
+final _server = Platform.environment['KINOTOLOKA_SERVER'];
 final _random = Random();
 final _watch = Stopwatch()..start();
 
@@ -172,7 +171,7 @@ Future<int> spread(List<Viewer> viewers, double seconds) async {
 }
 
 void main() {
-  final skip = _server == null ? 'потрібен ROOM_SERVER' : false;
+  final skip = _server == null ? 'потрібен KINOTOLOKA_SERVER' : false;
 
   test(
     'усі сценарії',

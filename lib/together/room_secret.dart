@@ -1,10 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
-import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart' show sha256;
+import 'package:crypto/crypto.dart' as hash;
 import 'package:cryptography/cryptography.dart';
+
+import '../sync/account.dart';
+
+List<int> _hmac(List<int> key, String purpose) =>
+    hash.Hmac(hash.sha256, key).convert(utf8.encode(purpose)).bytes;
 
 /// Секрет кімнати: 16 випадкових байтів у посиланні після #.
 ///
@@ -12,34 +14,22 @@ import 'package:cryptography/cryptography.dart';
 /// та імена. Сервер бачить лише номер.
 class RoomSecret {
   RoomSecret._(this._bytes)
-    : id = _text(
-        sha256
-            .convert([...utf8.encode('$_label:id'), ..._bytes])
-            .bytes
-            .take(16),
-      ),
-      _key = SecretKey(
-        sha256.convert([...utf8.encode('$_label:key'), ..._bytes]).bytes,
-      );
+    : id = encodeBytes(_hmac(_bytes, 'room-id').sublist(0, _length)),
+      _box = Box(_hmac(_bytes, 'room-key'));
 
-  factory RoomSecret.random() {
-    final random = Random.secure();
-    return RoomSecret._([
-      for (var i = 0; i < _length; i++) random.nextInt(256),
-    ]);
-  }
+  factory RoomSecret.random() => RoomSecret._(randomBytes(_length));
 
   /// null — це не секрет кімнати.
   static RoomSecret? parse(String text) {
     if (!RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(text)) return null;
     try {
-      return RoomSecret._(_bytesOf(text));
+      return RoomSecret._(decodeBytes(text));
     } on FormatException {
       return null;
     }
   }
 
-  /// Секрет із посилання, яке надіслали в месенджері.
+  /// Секрет із посилання, зокрема коли скопійовано все повідомлення.
   static RoomSecret? fromLink(String text) {
     final match = RegExp(
       r'(?:/watch#|kinotoloka://watch/)([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])',
@@ -48,148 +38,79 @@ class RoomSecret {
   }
 
   static const _length = 16;
-  static const _label = 'kinotoloka-room-1';
-  static final _cipher = AesGcm.with256bits();
-  static final _exchange = X25519();
 
   final List<int> _bytes;
   final String id;
-  final SecretKey _key;
+  final Box _box;
 
-  String get text => _text(_bytes);
+  String get text => encodeBytes(_bytes);
 
-  Uri link(Uri server) => server.replace(
-    path: '${server.path.replaceFirst(RegExp(r'/+$'), '')}/watch',
-    fragment: text,
-  );
+  Uri link(Uri server) => server.resolve('/watch').replace(fragment: text);
 
   /// [purpose] не дає підставити одне зашифроване значення замість іншого.
-  Future<String> seal(String purpose, Object? json) =>
-      _seal(_key, gzip.encode(utf8.encode(jsonEncode(json))), purpose);
+  Future<String> seal(String purpose, Object? json) => _box.seal(json, purpose);
 
   /// null — зашифровано не цим ключем або для іншого.
-  Future<Object?> open(String purpose, String sealed) async {
-    final plain = await _open(_key, sealed, purpose);
-    if (plain == null) return null;
-    try {
-      return jsonDecode(utf8.decode(gzip.decode(plain)));
-    } on FormatException {
-      return null;
-    }
-  }
+  Future<Object?> open(String purpose, String sealed) =>
+      _box.open(sealed, purpose);
 
   /// Передає секрет тому, хто набрав 6 цифр і надіслав ключ [guest].
   Future<String?> sealFor(String guest) async {
-    final Uint8List remote;
+    final List<int> remote;
     try {
-      remote = _bytesOf(guest);
+      remote = decodeBytes(guest);
     } on FormatException {
       return null;
     }
     if (remote.length != 32) return null;
-    final own = await _exchange.newKeyPair();
-    final ownPublic = (await own.extractPublicKey()).bytes;
-    final key = await _shared(own, remote, sender: ownPublic, guest: remote);
-    return '${_text(ownPublic)}.${await _seal(key, _bytes, 'secret')}';
+    final keys = await X25519().newKeyPair();
+    final sender = encodeBytes((await keys.extractPublicKey()).bytes);
+    final box = await _guestBox(keys, remote, sender: sender, guest: guest);
+    return '$sender.${await box.seal(text, 'room')}';
   }
+}
 
-  static Future<SecretKey> _shared(
-    KeyPair own,
-    List<int> remote, {
-    required List<int> sender,
-    required List<int> guest,
-  }) async {
-    final shared = await _exchange.sharedSecretKey(
-      keyPair: own,
-      remotePublicKey: SimplePublicKey(remote, type: KeyPairType.x25519),
-    );
-    return SecretKey(
-      sha256.convert([
-        ...utf8.encode('$_label:guest'),
-        ...await shared.extractBytes(),
-        ...sender,
-        ...guest,
-      ]).bytes,
-    );
-  }
-
-  static Future<String> _seal(
-    SecretKey key,
-    List<int> plain,
-    String purpose,
-  ) async => _text(
-    (await _cipher.encrypt(
-      plain,
-      secretKey: key,
-      aad: utf8.encode(purpose),
-    )).concatenation(),
+Future<Box> _guestBox(
+  KeyPair own,
+  List<int> remote, {
+  required String sender,
+  required String guest,
+}) async {
+  final shared = await X25519().sharedSecretKey(
+    keyPair: own,
+    remotePublicKey: SimplePublicKey(remote, type: KeyPairType.x25519),
   );
-
-  static Future<List<int>?> _open(
-    SecretKey key,
-    String sealed,
-    String purpose,
-  ) async {
-    try {
-      return await _cipher.decrypt(
-        SecretBox.fromConcatenation(
-          _bytesOf(sealed),
-          nonceLength: _cipher.nonceLength,
-          macLength: _cipher.macAlgorithm.macLength,
-        ),
-        secretKey: key,
-        aad: utf8.encode(purpose),
-      );
-    } on SecretBoxAuthenticationError {
-      return null;
-    } on FormatException {
-      return null;
-    } on ArgumentError {
-      return null;
-    }
-  }
-
-  static String _text(Iterable<int> bytes) =>
-      base64Url.encode([...bytes]).replaceAll('=', '');
-
-  static Uint8List _bytesOf(String text) =>
-      base64Url.decode(base64Url.normalize(text));
+  return Box(
+    _hmac(await shared.extractBytes(), 'kinotoloka-room|$sender|$guest'),
+  );
 }
 
 /// Тимчасовий ключ того, хто приходить за 6 цифрами.
 class GuestKey {
-  GuestKey._(this._pair, this._public);
+  GuestKey._(this._keys, this.text);
 
   static Future<GuestKey> create() async {
-    final pair = await RoomSecret._exchange.newKeyPair();
-    return GuestKey._(pair, (await pair.extractPublicKey()).bytes);
+    final keys = await X25519().newKeyPair();
+    return GuestKey._(keys, encodeBytes((await keys.extractPublicKey()).bytes));
   }
 
-  final SimpleKeyPair _pair;
-  final List<int> _public;
-
-  String get text => RoomSecret._text(_public);
+  final SimpleKeyPair _keys;
+  final String text;
 
   /// Секрет кімнати [id] з відповіді когось із присутніх; null — не для нас.
-  Future<RoomSecret?> open(String box, {required String id}) async {
-    final parts = box.split('.');
-    if (parts.length != 2) return null;
-    final Uint8List sender;
+  Future<RoomSecret?> open(String answer, {required String id}) async {
     try {
-      sender = RoomSecret._bytesOf(parts.first);
-    } on FormatException {
+      final [sender, sealed] = answer.split('.');
+      final box = await _guestBox(
+        _keys,
+        decodeBytes(sender),
+        sender: sender,
+        guest: text,
+      );
+      final secret = RoomSecret.parse(await box.open(sealed, 'room') as String);
+      return secret?.id == id ? secret : null;
+    } on Object {
       return null;
     }
-    if (sender.length != 32) return null;
-    final key = await RoomSecret._shared(
-      _pair,
-      sender,
-      sender: sender,
-      guest: _public,
-    );
-    final bytes = await RoomSecret._open(key, parts.last, 'secret');
-    if (bytes == null || bytes.length != RoomSecret._length) return null;
-    final secret = RoomSecret._(bytes);
-    return secret.id == id ? secret : null;
   }
 }

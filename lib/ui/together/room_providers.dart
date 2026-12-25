@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../together/room_secret.dart';
 import '../../together/room_session.dart';
+import '../../sync/server_client.dart';
 import '../providers.dart';
 
 /// Сервер спільного перегляду: як до нього звертатися і яка адреса стоїть
@@ -11,7 +12,32 @@ import '../providers.dart';
 typedef RoomServer = ({RoomCall call, Uri url});
 
 /// null — адреси сервера немає, тоді й кнопок спільного перегляду не видно.
-final roomServerProvider = FutureProvider<RoomServer?>((ref) => null);
+final roomServerProvider = FutureProvider<RoomServer?>((ref) async {
+  final url = await ref.watch(serverUrlProvider.future);
+  if (url == null) return null;
+  // Кімната переживає перечитування адреси, а цей ref — ні.
+  final container = ref.container;
+  return (
+    url: url,
+    call: (path, body, {required timeout}) async {
+      try {
+        // Адреса домашнього сервера може змінитися посеред фільму.
+        final client = await container.read(serverClientProvider.future);
+        if (client == null) throw const RoomException(RoomProblem.offline);
+        return await client.call('POST', path, body: body, timeout: timeout);
+      } on ServerException catch (e) {
+        throw RoomException(switch (e.problem) {
+          ServerProblem.unreachable => RoomProblem.offline,
+          ServerProblem.notFound => RoomProblem.notFound,
+          ServerProblem.taken => RoomProblem.full,
+          ServerProblem.limit => RoomProblem.limit,
+          ServerProblem.clock => RoomProblem.clock,
+          ServerProblem.removed || ServerProblem.other => RoomProblem.other,
+        });
+      }
+    },
+  );
+}, retry: (_, _) => null);
 
 final viewerNameProvider = AsyncNotifierProvider<ViewerNameNotifier, String>(
   ViewerNameNotifier.new,
