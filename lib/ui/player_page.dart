@@ -19,6 +19,7 @@ import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
 import 'desktop_player_controls.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'library_state.dart';
 import 'next_episode.dart';
@@ -27,6 +28,7 @@ import 'providers.dart';
 import 'subtitle_state.dart';
 import 'theme.dart';
 import 'tv_player_controls.dart';
+import 'tv_video.dart';
 
 /// Перегляд торента під час завантаження.
 class PlayerPage extends ConsumerStatefulWidget {
@@ -70,11 +72,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   /// Попередню серію закрито, а наступну ще не відкрито.
   bool _switching = false;
   int _polls = 0;
+  Duration? _savedPosition;
   Player? _player;
   VideoController? _controller;
+  late final bool _tv = ref.read(isTvProvider);
 
-  /// null — показувати ще нічого.
-  VideoController? _video;
+  /// Вивід відео на телевізорі, де [_controller] не потрібен.
+  TvVideo? _tvVideo;
+
+  /// Відео відкрито, його можна показувати.
+  bool _ready = false;
   PlayerSubtitles? _subtitles;
   StreamSubscription<Tracks>? _tracks;
   Timer? _statsTimer;
@@ -110,7 +117,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _next.dispose();
     _status.dispose();
     _subtitles?.dispose();
-    _player?.dispose();
+    if (_tvVideo case final video?) {
+      video.dispose().whenComplete(() => _player?.dispose());
+    } else {
+      _player?.dispose();
+    }
     _torrent.close();
     super.dispose();
   }
@@ -186,6 +197,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final subtitleDelay = await store.subtitleDelay(widget.release, file.name);
     if (!mounted) return;
     _file = file;
+    _savedPosition = null;
     final player = _player ?? await _createPlayer();
     await _subtitles?.restart(subtitleDelay);
     if (!mounted) return;
@@ -202,7 +214,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
     if (!mounted) return;
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
-    setState(() => _video = _controller);
+    setState(() => _ready = true);
     if (player.state.duration == Duration.zero) {
       await player.stream.duration.firstWhere(
         (d) => d > Duration.zero,
@@ -223,14 +235,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final player = _player = Player(
       configuration: const PlayerConfiguration(bufferSize: _bufferBytes),
     );
-    _controller = VideoController(
-      player,
-      // На Linux звичайне «auto» пробує й непридатні декодери, а їхні помилки
-      // не відрізнити від пошкодженого файлу.
-      configuration: VideoControllerConfiguration(
-        hwdec: Platform.isLinux ? 'auto-safe' : null,
-      ),
-    );
+    if (!_tv) {
+      _controller = VideoController(
+        player,
+        // На Linux звичайне «auto» пробує й непридатні декодери, а їхні помилки
+        // не відрізнити від пошкодженого файлу.
+        configuration: VideoControllerConfiguration(
+          hwdec: Platform.isLinux ? 'auto-safe' : null,
+        ),
+      );
+    }
     _errors = player.stream.error.listen((message) {
       debugPrint('Player: $message');
       // Помилки окремих доріжок не зупиняють уже запущене відео.
@@ -258,12 +272,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       await native.setProperty('cache-pause-wait', '2');
       // Рідкісна роздача може довго віддавати потрібну частину.
       await native.setProperty('network-timeout', '600');
+      if (_tv) {
+        final video = _tvVideo = TvVideo(MpvVideoEngine(player, native));
+        await video.start();
+      }
       final store = ref.read(libraryStoreProvider);
       final subtitles = _subtitles = PlayerSubtitles(
         MpvSubtitleEngine(player, native),
         onDelayChanged: (delay) =>
             store.saveSubtitleDelay(widget.release, _file!.name, delay),
       );
+      if (_tvVideo case final video?) {
+        subtitles.addListener(
+          () => video.drawsSubtitles = subtitles.selected?.drawnByMpv ?? false,
+        );
+      }
       await _showSubtitles(subtitles);
     }
     return player;
@@ -302,7 +325,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     // Відео на паузі, а завантаженням у фоні опікується DownloadService.
     if (_inBackground) return;
     if (++_polls % _savePeriod == 0) {
-      if (_entry() case final entry?) unawaited(_library.saveEntry(entry));
+      final entry = _entry();
+      // На паузі місце те саме, писати його знову немає сенсу.
+      if (entry != null && entry.position != _savedPosition) {
+        _savedPosition = entry.position;
+        unawaited(_library.saveEntry(entry));
+      }
     }
     final stats = await _torrent.stats();
     if (!mounted) return;
@@ -379,26 +407,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
     setState(() {
       _failed = true;
-      _video = null;
+      _ready = false;
       _message = message;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final video = _video;
     final subtitles = _subtitles;
-    if (video != null && subtitles != null && ref.watch(isTvProvider)) {
+    if (_ready && subtitles != null && _tv) {
       return Scaffold(
-        backgroundColor: Colors.black,
+        // Відео лежить під прозорим інтерфейсом.
+        backgroundColor: Colors.transparent,
         body: TvPlayerControls(
-          video: video,
+          player: _player!,
           subtitles: subtitles,
           next: _next,
           title: widget.group.name,
         ),
       );
     }
+    final video = _ready ? _controller : null;
     return PlayerFrame(
       title: widget.group.name,
       status: video == null ? null : _status,
@@ -445,21 +474,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         padding: EdgeInsets.fromLTRB(edge, 0, edge, 16),
         children: [
           for (final file in choices)
-            ListTile(
-              autofocus: file == choices.first,
-              focusColor: AppColors.surfaceHigh,
-              shape: const RoundedRectangleBorder(borderRadius: tileRadius),
-              leading: const Icon(Icons.play_circle_outline),
-              title: Text(episodeLabel(file.name)),
-              subtitle: Text(
-                [
-                  formatSize(file.size),
-                  if (episodeLabel(file.name) != file.name) file.name,
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+            FocusFrame(
+              child: ListTile(
+                autofocus: file == choices.first,
+                shape: const RoundedRectangleBorder(borderRadius: tileRadius),
+                leading: const Icon(Icons.play_circle_outline),
+                title: Text(episodeLabel(file.name)),
+                subtitle: Text(
+                  [
+                    formatSize(file.size),
+                    if (episodeLabel(file.name) != file.name) file.name,
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => _play(file),
               ),
-              onTap: () => _play(file),
             ),
         ],
       );

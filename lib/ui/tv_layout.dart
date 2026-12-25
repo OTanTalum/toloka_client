@@ -27,6 +27,7 @@ class _TvShellState extends State<TvShell> {
   static const _expanded = 220.0;
 
   bool _open = false;
+  HomeTab? _focused;
 
   void _select(HomeTab tab) {
     widget.onSelected(tab.index);
@@ -74,7 +75,12 @@ class _TvShellState extends State<TvShell> {
 
   Widget _item(HomeTab tab) {
     final selected = tab == widget.selected;
-    final color = selected ? AppColors.accent : AppColors.text;
+    final focused = tab == _focused;
+    final color = focused
+        ? AppColors.background
+        : selected
+        ? AppColors.accent
+        : AppColors.text;
     // Крайні пункти не випускають фокус угору чи вниз на сусідній екран.
     return CallbackShortcuts(
       bindings: {
@@ -87,10 +93,25 @@ class _TvShellState extends State<TvShell> {
         selected: selected,
         child: InkWell(
           borderRadius: tileRadius,
-          focusColor: AppColors.surfaceHigh,
+          onFocusChange: (value) => setState(() {
+            if (value) {
+              _focused = tab;
+            } else if (_focused == tab) {
+              _focused = null;
+            }
+          }),
           onTap: () => _select(tab),
-          child: SizedBox(
+          child: Container(
             height: 48,
+            // Не чорнило InkWell: його закрило б тло меню.
+            decoration: BoxDecoration(
+              borderRadius: tileRadius,
+              color: focused
+                  ? AppColors.focus
+                  : selected
+                  ? AppColors.accent.withValues(alpha: 0.2)
+                  : null,
+            ),
             child: Row(
               children: [
                 SizedBox(
@@ -110,7 +131,9 @@ class _TvShellState extends State<TvShell> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: color,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: focused || selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                       ),
                     ),
                   ),

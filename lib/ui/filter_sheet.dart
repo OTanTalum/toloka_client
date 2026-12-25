@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/models.dart';
 import '../sources/catalog.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'keyword_picker.dart';
 import 'providers.dart';
@@ -244,7 +245,7 @@ class FilterSheet extends ConsumerWidget {
     alignment: Alignment.centerLeft,
     widthFactor: 1,
     child: ActionChip(
-      avatar: Icon(icon, size: 18),
+      avatar: ChipIcon(icon),
       label: Text(label),
       onPressed: onPressed,
     ),
@@ -258,9 +259,6 @@ class FilterSheet extends ConsumerWidget {
   }) => FilterChip(
     autofocus: autofocus,
     label: Text(label),
-    labelStyle: selected
-        ? const TextStyle(color: Color(0xFF0B0D12), fontWeight: FontWeight.w700)
-        : null,
     selected: selected,
     onSelected: (_) => onTap(),
   );
@@ -350,7 +348,11 @@ class _NumberGridState extends ConsumerState<_NumberGrid> {
           return value == selected
               ? FilledButton(
                   autofocus: tv,
-                  style: _compact,
+                  style: FilledButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: AppColors.background,
+                  ),
                   onPressed: choose,
                   child: Text('$value'),
                 )

@@ -6,6 +6,7 @@ import '../search/title_group.dart';
 import '../sources/tmdb.dart';
 import 'cast_block.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'library_state.dart';
 import 'missing_notice.dart';
@@ -151,12 +152,6 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                     label: Text('Сезон $number'),
                     selected: number == season,
                     showCheckmark: false,
-                    labelStyle: TextStyle(
-                      color: number == season
-                          ? AppColors.background
-                          : AppColors.text,
-                      fontWeight: FontWeight.w700,
-                    ),
                     onSelected: (_) => setState(() => _season = number),
                   ),
               ],
@@ -500,45 +495,48 @@ class ReleaseRow extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              focusColor: AppColors.surfaceHigh,
-              onTap: canWatch
-                  ? () => ref.watchRelease(group, release)
-                  : () => ref.openSourcePage(release),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    Icon(
-                      canWatch ? Icons.play_circle_outline : Icons.open_in_new,
-                      color: recommended
-                          ? AppColors.accent
-                          : AppColors.textSecondary,
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 4,
-                        children: [
-                          Text(
-                            heading,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          Text(details),
-                          Text(
-                            release.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+            child: FocusFrame(
+              child: InkWell(
+                onTap: canWatch
+                    ? () => ref.watchRelease(group, release)
+                    : () => ref.openSourcePage(release),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      Icon(
+                        canWatch
+                            ? Icons.play_circle_outline
+                            : Icons.open_in_new,
+                        color: recommended
+                            ? AppColors.accent
+                            : AppColors.textSecondary,
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              heading,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            Text(details),
+                            Text(
+                              release.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
