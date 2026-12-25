@@ -78,10 +78,11 @@ class MainActivity : FlutterActivity() {
                         DownloadService.stop(this)
                     }
                 }
+                val ticket = if (call.method in SUPERSEDING) streamer.supersede() else 0
                 worker.execute {
                     val outcome = runCatching<Any?> {
                         when (call.method) {
-                            "open" -> streamer.open(call.argument("torrent"), call.argument("magnet"))
+                            "open" -> streamer.open(call.argument("torrent"), call.argument("magnet"), ticket)
                             "stream" -> streamer.stream(call.argument<Int>("index")!!, call.argument<List<Int>>("subtitles")!!)
                             "subtitles" -> streamer.subtitles()
                             "subtitle" -> streamer.subtitle(call.argument<Int>("index")!!)
@@ -147,12 +148,15 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         film = null
         DownloadService.stop(this)
+        streamer.supersede()
         worker.execute { streamer.close() }
         worker.shutdown()
         super.onDestroy()
     }
 
     private companion object {
+        /** Команди, після яких попередній торент уже не потрібен. */
+        val SUPERSEDING = setOf("open", "close", "clearCache")
         const val NOTIFICATIONS_ASKED = "notifications_asked"
 
         /** На телефонах і телевізорах мало пам'яті, а фільм у 4K буває понад 40 ГБ. */

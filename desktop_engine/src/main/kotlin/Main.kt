@@ -39,11 +39,12 @@ fun main(args: Array<String>) {
     )
 
     System.`in`.bufferedReader(Charsets.UTF_8).forEachLine { line ->
+        val request = JSONObject(line)
+        val ticket = if (request.getString("method") in SUPERSEDING) streamer.supersede() else 0
         worker.execute {
-            val request = JSONObject(line)
             val response = JSONObject().put("id", request.getInt("id"))
             try {
-                response.put("result", streamer.call(request.getString("method"), request.getJSONObject("args")))
+                response.put("result", streamer.call(request.getString("method"), request.getJSONObject("args"), ticket))
             } catch (e: Throwable) {
                 val known = e as? StreamException
                 response.put("error", known?.code ?: "failed")
@@ -56,18 +57,22 @@ fun main(args: Array<String>) {
     }
 
     checkpoints.shutdownNow()
+    streamer.supersede()
     worker.execute { streamer.close() }
     worker.shutdown()
-    // Пошук метаданих за magnet може тривати довго, зберігати там нічого.
     worker.awaitTermination(15, TimeUnit.SECONDS)
     exitProcess(0)
 }
 
-private fun TorrentStreamer.call(method: String, args: JSONObject): Any = when (method) {
+/** Команди, після яких попередній торент уже не потрібен. */
+private val SUPERSEDING = setOf("open", "close", "clearCache")
+
+private fun TorrentStreamer.call(method: String, args: JSONObject, ticket: Int): Any = when (method) {
     "open" -> JSONArray(
         open(
             args.optString("torrent").ifEmpty { null }?.let(Base64.getDecoder()::decode),
             args.optString("magnet").ifEmpty { null },
+            ticket,
         ),
     )
     "stream" -> stream(args.getInt("index"), args.getJSONArray("subtitles").map { it as Int })

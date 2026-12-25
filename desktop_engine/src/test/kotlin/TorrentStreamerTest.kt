@@ -1,0 +1,168 @@
+package io.github.otantalum.toloka_client
+
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URI
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+private const val MB = 1024L * 1024
+
+class TorrentStreamerTest {
+    @TempDir lateinit var root: File
+
+    private fun streamer(maxBytes: Long = Long.MAX_VALUE) =
+        TorrentStreamer(File(root, "torrents"), File(root, "last-video"), spareBytes = 0, maxBytes = maxBytes)
+
+    private fun TorrentStreamer.start(torrent: ByteArray): String {
+        val video = open(torrent, null, supersede()).single()
+        return stream(video["index"] as Int, emptyList())
+    }
+
+    private fun request(url: String, range: String? = null) =
+        (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            readTimeout = 30_000
+            if (range != null) setRequestProperty("Range", "bytes=$range")
+        }
+
+    /** Порівнює потік із файлом від [from], не тримаючи його в пам'яті. */
+    private fun assertSame(expected: File, from: Long, actual: InputStream, onBlock: (Long) -> Unit = {}) {
+        RandomAccessFile(expected, "r").use { file ->
+            file.seek(from)
+            var position = from
+            while (true) {
+                val block = actual.readNBytes(MB.toInt())
+                if (block.isEmpty()) break
+                val original = ByteArray(block.size).also(file::readFully)
+                assertContentEquals(original, block, "після байта $position")
+                position += block.size
+                onBlock(position)
+            }
+            assertEquals(expected.length(), position)
+        }
+    }
+
+    @Test
+    fun `потік під час завантаження збігається з файлом, а потім відкривається з кешу`() {
+        val seed = Swarm(File(root, "seed"), 24 * MB + 12_345)
+        val streamer = streamer()
+        seed.use {
+            val url = streamer.start(seed.torrent)
+            assertSame(seed.video, 0, request(url).inputStream)
+            waitUntil { streamer.stats()["progress"] == 1.0 }
+            streamer.close()
+        }
+        // Роздавача вже немає: усе має бути на диску.
+        val url = streamer.start(seed.torrent)
+        assertEquals(1.0, streamer.stats()["progress"])
+        assertSame(seed.video, 0, request(url).inputStream)
+        streamer.clearCache()
+        assertTrue(File(root, "last-video").walk().none { it.isFile })
+    }
+
+    @Test
+    fun `після перемотування йдуть байти нового місця`() = Swarm(File(root, "seed"), 40 * MB).use { seed ->
+        val streamer = streamer()
+        val url = streamer.start(seed.torrent)
+        val first = request(url).inputStream
+        first.readNBytes(1000)
+        for (from in listOf(30 * MB + 7, 5 * MB + 1, 39 * MB)) {
+            val response = request(url, "$from-")
+            assertEquals(206, response.responseCode)
+            assertEquals("bytes $from-${40 * MB - 1}/${40 * MB}", response.getHeaderField("Content-Range"))
+            val expected = ByteArray(300_000)
+            RandomAccessFile(seed.video, "r").use { it.seek(from); it.readFully(expected) }
+            assertContentEquals(expected, response.inputStream.readNBytes(expected.size))
+            response.disconnect()
+        }
+        assertEquals(416, request(url, "${40 * MB}-").responseCode)
+        assertEquals(404, request(url.substringBeforeLast('/') + "/other").responseCode)
+        streamer.close()
+    }
+
+    @Test
+    fun `завеликий файл іде відрізками й не займає більше дозволеного`() =
+        Swarm(File(root, "seed"), 300 * MB).use { seed ->
+            val limit = 200 * MB
+            val streamer = streamer(limit)
+            val url = streamer.start(seed.torrent)
+            assertEquals(true, streamer.stats()["chunked"])
+            var largest = 0L
+            assertSame(seed.video, 0, request(url).inputStream) {
+                if (it % (20 * MB) == 0L) largest = maxOf(largest, diskUsage(File(root, "torrents")))
+            }
+            // Запас на кінець файлу з індексом і службові файли.
+            assertTrue(largest in 1..limit + 16 * MB, "зайнято ${largest / MB} МБ")
+            // Початок уже видалено, але повернутися до нього можна.
+            val again = request(url, "0-999").inputStream.readBytes()
+            assertContentEquals(seed.video.inputStream().use { it.readNBytes(1000) }, again)
+            streamer.close()
+            assertTrue(File(root, "torrents").walk().none { it.isFile })
+        }
+
+    @Test
+    fun `докачане до аварійного завершення не качається знову`() {
+        val seed = Swarm(File(root, "seed"), 24 * MB)
+        seed.use {
+            val crashed = streamer()
+            request(crashed.start(seed.torrent)).inputStream.readAllBytes()
+            waitUntil { crashed.stats()["progress"] == 1.0 }
+            crashed.saveCheckpoint()
+            // Тут процес зник би без close().
+            crashed.pause()
+        }
+        val next = streamer()
+        next.recover()
+        next.start(seed.torrent)
+        assertEquals(1.0, next.stats()["progress"])
+        next.close()
+    }
+
+    @Test
+    fun `мертва роздача не затримує наступного фільму`() = Swarm(File(root, "seed"), 2 * MB).use { seed ->
+        val streamer = streamer()
+        val worker = Executors.newSingleThreadExecutor()
+        val dead = "magnet:?xt=urn:btih:${"0123456789".repeat(4)}"
+        val first = streamer.supersede()
+        val searching = worker.submit { assertEquals("cancelled", codeOf { streamer.open(null, dead, first) }) }
+        // Ще один торент скасовано, поки він чекав у черзі.
+        val second = streamer.supersede()
+        val waiting = worker.submit { assertEquals("cancelled", codeOf { streamer.open(null, dead, second) }) }
+        Thread.sleep(2000)
+        val started = System.nanoTime()
+        val ticket = streamer.supersede()
+        val videos = worker.submit<List<Map<String, Any>>> { streamer.open(seed.torrent, null, ticket) }
+        assertEquals("Фільм.mkv", videos.get(10, TimeUnit.SECONDS).single()["name"])
+        assertTrue(System.nanoTime() - started < 10_000_000_000)
+        searching.get()
+        waiting.get()
+        worker.submit { streamer.close() }.get()
+        worker.shutdown()
+    }
+
+    private fun codeOf(action: () -> Unit) = assertFailsWith<StreamException> { action() }.code
+
+    private fun waitUntil(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 20_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Timed out" }
+            Thread.sleep(100)
+        }
+    }
+
+    /** Файли розріджені, тож їхня довжина не каже, скільки місця зайнято. */
+    private fun diskUsage(directory: File): Long {
+        val process = ProcessBuilder("du", "-sk", directory.path).start()
+        thread(isDaemon = true) { process.errorStream.readAllBytes() }
+        return process.inputReader().readLine().substringBefore('\t').toLong() * 1024
+    }
+}

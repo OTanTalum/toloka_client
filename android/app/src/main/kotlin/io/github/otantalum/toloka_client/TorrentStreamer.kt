@@ -9,6 +9,7 @@ import org.libtorrent4j.swig.libtorrent
 import org.libtorrent4j.swig.settings_pack.bool_types
 import org.libtorrent4j.swig.settings_pack.int_types
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 class StreamException(val code: String, val details: Any? = null) : Exception(code)
 
@@ -24,7 +25,7 @@ class DownloadProgress(
 
 /**
  * Відкриває торент і віддає вибраний файл плеєру під час завантаження.
- * Публічні методи викликаються з одного потоку.
+ * Публічні методи викликаються з одного потоку, крім [supersede].
  */
 class TorrentStreamer(
     private val directory: File,
@@ -51,8 +52,26 @@ class TorrentStreamer(
     @Volatile var busy = false
         private set
 
-    fun open(torrent: ByteArray?, magnet: String?): List<Map<String, Any>> {
+    private val latest = AtomicInteger()
+    private val searchLock = Any()
+
+    /** Потік, який зараз чекає на метадані magnet. */
+    private var searching: Thread? = null
+
+    /**
+     * Відкритий торент більше не потрібен. Викликається з будь-якого потоку, щойно
+     * надійшов новий «open» чи «close»: інакше вони чекали б, доки закінчиться пошук
+     * учасників мертвої роздачі. Повертає номер для наступного [open].
+     */
+    fun supersede(): Int = synchronized(searchLock) {
+        searching?.interrupt()
+        latest.incrementAndGet()
+    }
+
+    /** [ticket] — результат [supersede]; застарілий «open» одразу завершується. */
+    fun open(torrent: ByteArray?, magnet: String?, ticket: Int): List<Map<String, Any>> {
         close()
+        if (ticket != latest.get()) throw StreamException("cancelled")
         busy = true
         directory.mkdirs()
         val settings = SettingsPack.defaultSettings().apply {
@@ -79,8 +98,7 @@ class TorrentStreamer(
             val file = File(directory, "source.torrent").apply { writeBytes(torrent) }
             AddTorrentParams(libtorrent.load_torrent_file(file.path))
         } else {
-            val metadata = session.fetchMagnet(magnet, METADATA_TIMEOUT_SECONDS, directory)
-                ?: throw StreamException("no_metadata")
+            val metadata = fetchMetadata(session, magnet!!, ticket)
             AddTorrentParams.parseMagnetUri(magnet).apply { torrentInfo = TorrentInfo(metadata) }
         }
         this.params = params
@@ -89,6 +107,25 @@ class TorrentStreamer(
             session.applySettings(SettingsPack().setBoolean(bool_types.announce_to_all_tiers.swigValue(), true))
         }
         return filesWith(VIDEO_EXTENSIONS).ifEmpty { throw StreamException("no_video") }
+    }
+
+    private fun fetchMetadata(session: SessionManager, magnet: String, ticket: Int): ByteArray {
+        synchronized(searchLock) {
+            if (ticket != latest.get()) throw StreamException("cancelled")
+            searching = Thread.currentThread()
+        }
+        // Після переривання fetchMagnet сам прибирає за собою й повертає null.
+        val metadata = try {
+            session.fetchMagnet(magnet, METADATA_TIMEOUT_SECONDS, directory)
+        } finally {
+            synchronized(searchLock) {
+                searching = null
+                // Переривання могло запізнитися й дісталося б наступній команді.
+                Thread.interrupted()
+            }
+        }
+        if (ticket != latest.get()) throw StreamException("cancelled")
+        return metadata ?: throw StreamException("no_metadata")
     }
 
     /** Текстові субтитри, що лежать у торенті окремими файлами. */
