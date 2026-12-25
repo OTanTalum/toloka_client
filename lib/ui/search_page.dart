@@ -14,6 +14,7 @@ import 'catalog_page.dart';
 import 'catalog_tile.dart';
 import 'device.dart';
 import 'filter_sheet.dart';
+import 'focus_cue.dart';
 import 'formatting.dart';
 import 'home_page.dart';
 import 'kind_chips.dart';
@@ -163,7 +164,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               children: [
                 ActionChip(
                   focusNode: _filtersFocus,
-                  avatar: const Icon(Icons.tune, size: 18),
+                  avatar: const ChipIcon(Icons.tune),
                   label: const Text('Фільтри'),
                   onPressed: () {
                     // Інакше після закриття панелі фокус отримує поле вводу
@@ -228,10 +229,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     label: Text(label),
     selected: true,
     showCheckmark: false,
-    labelStyle: const TextStyle(
-      color: AppColors.background,
-      fontWeight: FontWeight.w700,
-    ),
     deleteIconColor: AppColors.background,
     deleteButtonTooltipMessage: 'Прибрати фільтр',
     onPressed: onRemove,
@@ -575,11 +572,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ],
           ),
           for (final query in queries)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.history),
-              title: Text(query),
-              onTap: () => _submit(query),
+            FocusFrame(
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history),
+                title: Text(query),
+                onTap: () => _submit(query),
+              ),
             ),
         ],
       ),

@@ -7,6 +7,7 @@ import '../sources/keywords.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'providers.dart';
 import 'remote_field.dart';
 import 'theme.dart';
@@ -131,12 +132,14 @@ class _KeywordPickerState extends ConsumerState<_KeywordPicker> {
                     )
                   : ListView.builder(
                       itemCount: _found.length,
-                      itemBuilder: (context, index) => ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                      itemBuilder: (context, index) => FocusFrame(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                          ),
+                          title: Text(_found[index].name),
+                          onTap: () => Navigator.pop(context, _found[index]),
                         ),
-                        title: Text(_found[index].name),
-                        onTap: () => Navigator.pop(context, _found[index]),
                       ),
                     ),
             ),

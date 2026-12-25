@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'focus_cue.dart';
+
 /// Кольори темної теми. Контраст тексту з тлом — понад 7:1.
 abstract final class AppColors {
   static const background = Color(0xFF0B0D12);
@@ -8,6 +10,12 @@ abstract final class AppColors {
   static const text = Color(0xFFF4F5F7);
   static const textSecondary = Color(0xFFA7AFBD);
   static const accent = Color(0xFFFFB224);
+
+  /// Елемент під пультом чи клавіатурою.
+  static const focus = Color(0xFFFFFFFF);
+
+  /// Тло рядка, який уже має рамку фокуса.
+  static const focusRow = Color(0x26FFFFFF);
 }
 
 const tileRadius = BorderRadius.all(Radius.circular(12));
@@ -55,15 +63,44 @@ ThemeData appTheme({bool tv = false}) {
     fontSize: 16,
     fontWeight: FontWeight.w700,
   );
-  // На телевізорі видно, де фокус, лише за рамкою.
-  final focusBorder = WidgetStateProperty.resolveWith<BorderSide?>(
-    (states) => states.contains(WidgetState.focused)
-        ? const BorderSide(color: AppColors.text, width: 3)
-        : null,
+  // Фокус — біла заливка з темним текстом, вибране — бурштинове.
+  // Заливка малюється поверх кольорів, які кнопка задає сама.
+  ButtonLayerBuilder focusFill(OutlinedBorder shape) =>
+      (_, states, child) => FocusCue.shows(states)
+      ? DecoratedBox(
+          decoration: ShapeDecoration(color: AppColors.focus, shape: shape),
+          child: child,
+        )
+      : child!;
+  Widget focusText(BuildContext _, Set<WidgetState> states, Widget? child) {
+    final color = FocusCue.shows(states) ? AppColors.background : null;
+    return IconTheme.merge(
+      data: IconThemeData(color: color),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: color),
+        child: child!,
+      ),
+    );
+  }
+
+  ButtonStyle focusStyle(OutlinedBorder shape) => ButtonStyle(
+    backgroundBuilder: focusFill(shape),
+    foregroundBuilder: focusText,
   );
+  Color? pick(
+    Set<WidgetState> states, {
+    required Color focused,
+    required Color selected,
+    required Color? other,
+  }) => FocusCue.shows(states)
+      ? focused
+      : states.contains(WidgetState.selected)
+      ? selected
+      : other;
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
   return base.copyWith(
     textTheme: text,
+    focusColor: const Color(0x59FFFFFF),
     scaffoldBackgroundColor: AppColors.background,
     appBarTheme: AppBarTheme(
       backgroundColor: AppColors.background,
@@ -72,7 +109,7 @@ ThemeData appTheme({bool tv = false}) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.background,
-      indicatorColor: Colors.transparent,
+      indicatorColor: AppColors.accent,
       // Назва має вміститися в шосту частину екрана телефона.
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
@@ -82,64 +119,119 @@ ThemeData appTheme({bool tv = false}) {
           fontWeight: FontWeight.w600,
           color: states.contains(WidgetState.selected)
               ? AppColors.accent
-              : AppColors.textSecondary,
+              : AppColors.text,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           color: states.contains(WidgetState.selected)
-              ? AppColors.accent
-              : AppColors.textSecondary,
+              ? AppColors.background
+              : AppColors.text,
         ),
       ),
     ),
-    navigationRailTheme: const NavigationRailThemeData(
+    navigationRailTheme: NavigationRailThemeData(
       backgroundColor: AppColors.background,
-      indicatorColor: Colors.transparent,
-      selectedIconTheme: IconThemeData(color: AppColors.accent),
-      unselectedIconTheme: IconThemeData(color: AppColors.textSecondary),
+      indicatorColor: AppColors.accent,
+      selectedIconTheme: const IconThemeData(color: AppColors.background),
+      unselectedIconTheme: const IconThemeData(color: AppColors.text),
+      selectedLabelTextStyle: text.labelMedium?.copyWith(
+        color: AppColors.accent,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelTextStyle: text.labelMedium?.copyWith(
+        color: AppColors.text,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        // На телевізорі бурштинове лише вибране, інакше головна кнопка
+        // здавалася б тією, на якій стоїть пульт.
+        backgroundColor: tv ? AppColors.surfaceHigh : null,
+        foregroundColor: tv ? AppColors.accent : null,
         minimumSize: const Size(48, 48),
         textStyle: buttonText,
         shape: shape,
-      ).copyWith(side: focusBorder),
+      ).merge(focusStyle(shape)),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         shape: shape,
-      ).copyWith(side: focusBorder),
+      ).merge(focusStyle(shape)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: focusStyle(const StadiumBorder()),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: focusStyle(const StadiumBorder()),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => pick(
+            states,
+            focused: AppColors.focus,
+            selected: AppColors.accent,
+            other: null,
+          ),
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => pick(
+            states,
+            focused: AppColors.background,
+            selected: AppColors.background,
+            other: AppColors.text,
+          ),
+        ),
+      ),
     ),
     chipTheme: base.chipTheme.copyWith(
-      backgroundColor: AppColors.surfaceHigh,
-      selectedColor: AppColors.accent,
+      color: WidgetStateProperty.resolveWith(
+        (states) => pick(
+          states,
+          focused: AppColors.focus,
+          selected: AppColors.accent,
+          other: AppColors.surfaceHigh,
+        ),
+      ),
       checkmarkColor: AppColors.background,
-      // На телефоні рамка виглядала б як вибір.
-      side: tv
-          ? WidgetStateBorderSide.resolveWith(
-              (states) => states.contains(WidgetState.focused)
-                  ? const BorderSide(color: AppColors.text, width: 2)
-                  : BorderSide.none,
-            )
-          : BorderSide.none,
+      labelStyle: text.labelLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: WidgetStateColor.resolveWith(
+          (states) => pick(
+            states,
+            focused: AppColors.background,
+            selected: AppColors.background,
+            other: AppColors.text,
+          )!,
+        ),
+      ),
+      // Під фокусом заливка біла, тож вибране видно за рамкою.
+      side: WidgetStateBorderSide.resolveWith(
+        (states) =>
+            FocusCue.shows(states) && states.contains(WidgetState.selected)
+            ? const BorderSide(color: AppColors.accent, width: 4)
+            : BorderSide.none,
+      ),
       shape: const StadiumBorder(),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.surface,
       showDragHandle: true,
     ),
-    inputDecorationTheme: const InputDecorationTheme(
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.surface,
-      border: OutlineInputBorder(
+      border: const OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(28)),
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(28)),
-        borderSide: BorderSide(color: AppColors.accent, width: 2),
+        borderRadius: const BorderRadius.all(Radius.circular(28)),
+        borderSide: tv
+            ? const BorderSide(color: AppColors.focus, width: 3)
+            : const BorderSide(color: AppColors.accent, width: 2),
       ),
     ),
   );

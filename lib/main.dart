@@ -9,6 +9,7 @@ import 'torrent/desktop_engine.dart';
 import 'torrent/torrent_player.dart';
 import 'ui/desktop.dart';
 import 'ui/device.dart';
+import 'ui/focus_cue.dart';
 import 'ui/home_page.dart';
 import 'ui/providers.dart';
 import 'ui/theme.dart';
@@ -47,6 +48,19 @@ class ReleaseSearchApp extends ConsumerStatefulWidget {
 
 class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
   final _navigator = GlobalKey<NavigatorState>();
+  late final VoidCallback _detachFocusCue;
+
+  @override
+  void initState() {
+    super.initState();
+    _detachFocusCue = FocusCue.attach(tv: ref.read(isTvProvider));
+  }
+
+  @override
+  void dispose() {
+    _detachFocusCue();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
