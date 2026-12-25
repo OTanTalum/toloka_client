@@ -296,7 +296,7 @@ class _Info extends ConsumerWidget {
           groupMeta(group),
           style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
         ),
-        GenresLine(group: catalog),
+        GenresBlock(group: catalog),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,

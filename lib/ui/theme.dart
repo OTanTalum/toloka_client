@@ -115,7 +115,14 @@ ThemeData appTheme({bool tv = false}) {
       backgroundColor: AppColors.surfaceHigh,
       selectedColor: AppColors.accent,
       checkmarkColor: AppColors.background,
-      side: BorderSide.none,
+      // На телефоні рамка виглядала б як вибір.
+      side: tv
+          ? WidgetStateBorderSide.resolveWith(
+              (states) => states.contains(WidgetState.focused)
+                  ? const BorderSide(color: AppColors.text, width: 2)
+                  : BorderSide.none,
+            )
+          : BorderSide.none,
       shape: const StadiumBorder(),
     ),
     bottomSheetTheme: const BottomSheetThemeData(

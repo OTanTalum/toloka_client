@@ -10,6 +10,7 @@ import '../search/search_service.dart';
 import '../search/title_group.dart';
 import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
+import '../sources/catalog.dart';
 import '../sources/demo_source.dart';
 import '../sources/mazepa_source.dart';
 import '../sources/release_source.dart';
@@ -199,6 +200,66 @@ final filmographyProvider = FutureProvider.autoDispose
               ?.filmography(person, cancel: cancel) ??
           const [];
     }, retry: (_, _) => null);
+
+typedef CatalogList = ({List<TmdbTitle> titles, bool hasMore, bool failed});
+
+/// Добірка з каталогу TMDB, яка довантажується сторінками.
+final catalogProvider = AsyncNotifierProvider.autoDispose
+    .family<CatalogNotifier, CatalogList, CatalogQuery>(
+      CatalogNotifier.new,
+      retry: (_, _) => null,
+    );
+
+class CatalogNotifier extends AsyncNotifier<CatalogList> {
+  CatalogNotifier(this.query);
+
+  final CatalogQuery query;
+  late CancelSignal _cancel;
+  int _page = 1;
+  bool _loading = false;
+
+  @override
+  Future<CatalogList> build() async {
+    _cancel = CancelSignal();
+    ref.onDispose(_cancel.cancel);
+    final first = await _load(_page = 1);
+    return (titles: first.titles, hasMore: first.hasMore, failed: false);
+  }
+
+  /// Збій лишає вже завантажене, повторний виклик пробує ту саму сторінку.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (_loading || current == null || !current.hasMore) return;
+    _loading = true;
+    try {
+      final next = await _load(_page + 1);
+      if (!ref.mounted) return;
+      _page++;
+      // Поки гортали, список міг зсунутися й повторити фільм.
+      final seen = {for (final t in current.titles) t.id};
+      state = AsyncData((
+        titles: [
+          ...current.titles,
+          for (final t in next.titles)
+            if (seen.add(t.id)) t,
+        ],
+        hasMore: next.hasMore,
+        failed: false,
+      ));
+    } on SourceException {
+      if (!ref.mounted) return;
+      state = AsyncData((titles: current.titles, hasMore: true, failed: true));
+    } finally {
+      _loading = false;
+    }
+  }
+
+  Future<CatalogResults> _load(int page) async =>
+      await ref
+          .read(tmdbProvider)
+          ?.discover(query, page: page, cancel: _cancel) ??
+      (titles: const <TmdbTitle>[], hasMore: false);
+}
 
 final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(

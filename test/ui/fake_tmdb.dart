@@ -1,0 +1,64 @@
+import 'dart:convert';
+
+import 'package:toloka_client/sources/tmdb.dart';
+
+import '../sources/fake_http.dart';
+
+/// Каталог із двох «Дюн» на трекерах і «Вонки», якої там немає.
+/// [seen] отримує всі запити.
+Tmdb fakeTmdb({
+  String overview = 'Пол Атрід летить на Арракіс.',
+  List<Uri>? seen,
+}) {
+  Map<String, Object?> film(int id, String title, String original, int year) =>
+      {
+        'id': id,
+        'media_type': 'movie',
+        'title': title,
+        'original_title': original,
+        'release_date': '$year-01-01',
+        'poster_path': '/$id.jpg',
+        'character': 'X',
+      };
+  final dune = film(1, 'Дюна', 'Dune', 2021);
+  final (dio, _) = fakeDio((request) {
+    seen?.add(request.uri);
+    return reply(
+      jsonEncode(switch (request.uri.path) {
+        '/3/search/multi' => {
+          'results': [
+            dune,
+            film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
+          ],
+        },
+        '/3/movie/1' || '/3/movie/3' => {
+          'overview': overview,
+          'genres': [
+            {'id': 878, 'name': 'Фантастика'},
+            {'id': 12, 'name': 'Пригоди'},
+          ],
+          'credits': {
+            'cast': [
+              {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},
+              for (var i = 0; i < 6; i++)
+                {'id': 10 + i, 'name': 'Актор $i', 'character': 'Y'},
+            ],
+          },
+        },
+        '/3/discover/movie' => {
+          'page': int.parse(request.uri.queryParameters['page']!),
+          'total_pages': 2,
+          'results': request.uri.queryParameters['page'] == '1'
+              ? [dune, film(2, 'Вонка', 'Wonka', 2023)]
+              : [film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024)],
+        },
+        '/3/discover/tv' => {'page': 1, 'total_pages': 1, 'results': []},
+        final path when path.startsWith('/3/person/') => {
+          'cast': [dune, film(2, 'Вонка', 'Wonka', 2023)],
+        },
+        final path => throw StateError(path),
+      }),
+    );
+  });
+  return Tmdb(dio, 'key');
+}

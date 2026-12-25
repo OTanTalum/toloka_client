@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
@@ -68,8 +69,12 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  AvailabilityFinder finder(List<ReleaseSource> sources) =>
-      AvailabilityFinder(LibraryStore(db), sources, gap: Duration.zero);
+  AvailabilityFinder finder(List<ReleaseSource> sources) => AvailabilityFinder(
+    LibraryStore(db),
+    sources,
+    gap: Duration.zero,
+    settle: Duration.zero,
+  );
   Future<Set<String>?> find(AvailabilityFinder finder, TmdbTitle title) async =>
       (await finder.find(
         title,
@@ -103,6 +108,51 @@ void main() {
     expect(await find(finder([site]), dune), isNull);
     expect(await find(finder([site]), dune), isNull);
     expect(site.queries, hasLength(1));
+  });
+
+  test('відсутність давнього фільму пам’ятається довше', () async {
+    final store = LibraryStore(db);
+    final year = DateTime.now().year;
+    final old = catalog('Old', '${year - 3}-01-01');
+    final recent = catalog('Recent', '$year-01-01');
+    Future<bool> remembered(TmdbTitle title, int days) async {
+      await store.saveAvailability(title, const []);
+      await db
+          .update(db.cachedLists)
+          .write(
+            CachedListsCompanion(
+              fetchedAt: Value(DateTime.now().subtract(Duration(days: days))),
+            ),
+          );
+      return await store.availability(title) != null;
+    }
+
+    expect(await remembered(old, 10), isTrue);
+    expect(await remembered(old, 15), isFalse);
+    expect(await remembered(recent, 2), isTrue);
+    expect(await remembered(recent, 10), isFalse);
+  });
+
+  test('«Перевірити ще раз» питає сайт знову', () async {
+    final site = FakeSite('a', []);
+    final service = finder([site]);
+    expect(await find(service, dune), isNull);
+    site.titles = ['Dune: Part Two (2024) 1080p'];
+    expect(await find(service, dune), isNull);
+    await service.forget(dune);
+    expect(await find(service, dune), hasLength(1));
+    expect(site.queries, hasLength(2));
+  });
+
+  test('прогорнута плитка не коштує запиту', () async {
+    final site = FakeSite('a', []);
+    final cancel = CancelSignal();
+    final result = AvailabilityFinder(LibraryStore(db), [
+      site,
+    ], gap: Duration.zero).find(dune, cancel: cancel);
+    cancel.cancel();
+    await expectLater(result, failsWith(SourceStatus.failed));
+    expect(site.queries, isEmpty);
   });
 
   test('серіал упізнається й за пізнім сезоном', () async {

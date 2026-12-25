@@ -29,6 +29,9 @@ class RequestQueue<T extends Object> {
     return job.result.future;
   }
 
+  /// Наступний [get] знову запитає сайт.
+  void forget(String id) => _loaded.remove(id);
+
   Future<void> _run() async {
     if (_running) return;
     _running = true;

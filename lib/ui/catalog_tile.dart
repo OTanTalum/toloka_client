@@ -1,0 +1,181 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../search/models.dart';
+import '../sources/tmdb.dart';
+import 'device.dart';
+import 'motion.dart';
+import 'poster_image.dart';
+import 'providers.dart';
+import 'release_actions.dart';
+import 'theme.dart';
+import 'tiles.dart';
+
+/// Плитка фільму з каталогу TMDB. Кольоровий є на трекерах і відкривається,
+/// сірий із замком — ні. Перевіряє наявність, доки стоїть на екрані.
+class CatalogTile extends ConsumerWidget {
+  const CatalogTile({
+    super.key,
+    required this.title,
+    required this.heroPrefix,
+    this.note,
+    this.autofocus = false,
+  });
+
+  static const _grey = ColorFilter.matrix([
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
+  final TmdbTitle title;
+
+  /// Відрізняє ту саму плитку в різних блоках однієї сторінки.
+  final String heroPrefix;
+
+  /// Дописується після року, наприклад роль актора.
+  final String? note;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final availability = availabilityProvider(CatalogRequest(title));
+    final state = ref.watch(availability);
+    final group = state.value;
+    // Після «Перевірити ще раз» попередня відповідь уже нічого не каже.
+    final checking = state.isLoading;
+    final missing = !checking && state.hasValue && group == null;
+    final tag = '$heroPrefix/${title.kind.name}/${title.id}';
+    final style = Theme.of(context).textTheme.titleSmall;
+    final name = missing ? AppColors.textSecondary : AppColors.text;
+    final details = [
+      if (title.year case final year?) '$year',
+      if (title.kind == TitleKind.series) title.kind.label,
+      ?note,
+    ].join(' · ');
+
+    final placeholder = TitlePlaceholder(name: title.title);
+    final image = switch (title.artwork.poster) {
+      null => placeholder,
+      final url => RemoteImage(
+        url: url,
+        cacheWidth: 500,
+        placeholder: placeholder,
+      ),
+    };
+    return FocusableTile(
+      autofocus: autofocus,
+      label: [
+        title.title,
+        if (details.isNotEmpty) details,
+        if (checking)
+          'перевіряємо наявність'
+        else if (missing)
+          'торенту немає'
+        else if (group == null)
+          'наявність невідома, натисніть, щоб перевірити',
+      ].join(', '),
+      onTap: group != null
+          ? () => ref.openTitle(group, heroTag: tag)
+          : missing
+          ? () => _explainLock(context, ref)
+          : state.hasError
+          ? () => ref.invalidate(availability)
+          : null,
+      builder: (_, focused) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 2 / 3,
+            child: TileFrame(
+              focused: focused,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (group != null)
+                    ImageHero(tag: tag, child: image)
+                  else if (missing)
+                    Opacity(
+                      opacity: 0.45,
+                      child: ColorFiltered(colorFilter: _grey, child: image),
+                    )
+                  else
+                    Opacity(opacity: 0.7, child: image),
+                  if (missing) const Center(child: _Lock()),
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: switch (group?.quality) {
+                      final quality? => TileBadge(quality.label),
+                      _ when checking => const TileBadge('Перевіряємо…'),
+                      _ when group == null && !missing => const TileBadge(
+                        'Не перевірено',
+                      ),
+                      _ => const SizedBox.shrink(),
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title.title,
+            maxLines: ref.watch(isTvProvider) ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(color: name),
+          ),
+          Text(
+            details,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _explainLock(BuildContext context, WidgetRef ref) async {
+    final again = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title.title),
+        content: const Text('На підключених трекерах торенту ще немає.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Закрити'),
+          ),
+          FilledButton(
+            autofocus: ref.read(isTvProvider),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Перевірити ще раз'),
+          ),
+        ],
+      ),
+    );
+    if (again != true || !context.mounted) return;
+    await ref.read(availabilityFinderProvider).forget(title);
+    if (context.mounted) {
+      ref.invalidate(availabilityProvider(CatalogRequest(title)));
+    }
+  }
+}
+
+class _Lock extends StatelessWidget {
+  const _Lock();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(color: Color(0xCC0B0D12), shape: BoxShape.circle),
+    child: Padding(
+      padding: EdgeInsets.all(12),
+      child: Icon(Icons.lock, size: 28, color: AppColors.text),
+    ),
+  );
+}

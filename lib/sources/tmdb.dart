@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
+import 'catalog.dart';
 import 'release_source.dart';
 import 'request_queue.dart';
 import 'source_http.dart';
@@ -97,6 +98,21 @@ class Tmdb {
     ),
   );
 
+  /// Сторінка добірки за [query], перша має номер 1.
+  Future<CatalogResults> discover(
+    CatalogQuery query, {
+    int page = 1,
+    required CancelSignal cancel,
+  }) async => parseCatalogPage(
+    await _get(
+      'discover/${query.kind == TitleKind.series ? 'tv' : 'movie'}',
+      {...query.parameters(DateTime.now()), 'page': '$page'},
+      cancel,
+      urgent: true,
+    ),
+    query.kind,
+  );
+
   Future<TmdbTitle?> _find(
     TitleGroup group,
     CancelSignal cancel, {
@@ -173,9 +189,12 @@ typedef TmdbTitle = ({
   Artwork artwork,
 });
 
+/// Жанр або ключове слово.
+typedef TmdbTag = ({int id, String name});
+
 /// [translated] — опис українською.
 typedef TmdbDetails = ({
-  List<String> genres,
+  List<TmdbTag> genres,
   String? overview,
   bool translated,
 });
@@ -187,14 +206,7 @@ typedef TmdbRole = ({TmdbTitle title, String? character});
 List<TmdbTitle> parseTmdbSearch(String body) => _parse(body, 'results', _title);
 
 TmdbDetails parseTmdbDetails(String body) {
-  final genres = _parse(
-    body,
-    'genres',
-    (m) => switch (m['name']) {
-      final String name when name.isNotEmpty => name,
-      _ => null,
-    },
-  );
+  final genres = _parse(body, 'genres', _tag);
   final overview = switch ((jsonDecode(body) as Map)['overview']) {
     final String text => text.trim(),
     _ => '',
@@ -205,6 +217,25 @@ TmdbDetails parseTmdbDetails(String body) {
     translated: overview.isNotEmpty,
   );
 }
+
+/// Сторінка добірки. У ній самі фільми або самі серіали, тип не вказано.
+CatalogResults parseCatalogPage(String body, TitleKind kind) => (
+  titles: _parse(body, 'results', (m) => _title(m, kind: kind)),
+  hasMore: switch (jsonDecode(body)) {
+    // Далі п'ятисотої сторінки TMDB не віддає.
+    {'page': final int page, 'total_pages': final int total} =>
+      page < total && page < 500,
+    _ => false,
+  },
+);
+
+TmdbTag? _tag(Map<String, Object?> m) => switch (m) {
+  {'id': final int id, 'name': final String name} when name.isNotEmpty => (
+    id: id,
+    name: name,
+  ),
+  _ => null,
+};
 
 /// Актори зі сторінки фільму або серіалу.
 List<TmdbActor> parseTmdbCast(String body) {
@@ -281,8 +312,9 @@ List<T> _parse<T extends Object>(
   }
 }
 
-TmdbTitle? _title(Map<String, Object?> m) {
-  final kind = switch (m['media_type']) {
+/// [kind] — тип, якщо відповідь його не вказує.
+TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
+  kind ??= switch (m['media_type']) {
     'movie' => TitleKind.film,
     'tv' => TitleKind.series,
     _ => null,

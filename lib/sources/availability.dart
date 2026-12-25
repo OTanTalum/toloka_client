@@ -13,6 +13,7 @@ class AvailabilityFinder {
     this._store,
     this._sources, {
     Duration gap = const Duration(seconds: 1),
+    this.settle = const Duration(milliseconds: 500),
   }) : _queues = {
          for (final source in _sources)
            source.id: RequestQueue(
@@ -26,6 +27,9 @@ class AvailabilityFinder {
              gap: gap,
            ),
        };
+
+  /// Плитка, яку одразу прогорнули, не має коштувати запиту.
+  final Duration settle;
 
   final LibraryStore _store;
   final List<ReleaseSource> _sources;
@@ -44,6 +48,9 @@ class AvailabilityFinder {
 
     final saved = await _store.availability(title);
     if (saved != null) return _match(saved, title);
+
+    await Future.any([Future<void>.delayed(settle), cancel.whenCancelled]);
+    if (cancel.isCancelled) throw const SourceException(SourceStatus.failed);
 
     SourceException? failure;
     var answered = false;
@@ -70,6 +77,14 @@ class AvailabilityFinder {
     if (!answered) throw const SourceException(SourceStatus.authRequired);
     await _store.saveAvailability(title, const []);
     return null;
+  }
+
+  /// Забуває відповідь, щоб [find] перевірив трекери знову.
+  Future<void> forget(TmdbTitle title) async {
+    for (final queue in _queues.values) {
+      queue.forget(trackerQuery(title));
+    }
+    await _store.forgetAvailability(title);
   }
 
   static TitleGroup? _match(List<Release> releases, TmdbTitle title) =>
