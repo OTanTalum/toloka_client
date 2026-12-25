@@ -427,7 +427,14 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.select);
       await wait();
-      await press(tester, LogicalKeyboardKey.arrowDown);
+      // Дорогою до акторів — рядки ключових слів.
+      for (var i = 0; i < 6; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        if (focused.findAncestorWidgetOfExactType<FocusableTile>() != null) {
+          break;
+        }
+      }
       await press(tester, LogicalKeyboardKey.select);
       expect(find.byType(PersonPage), findsOneWidget);
       // Фокус одразу на першому фільмі, він доступний.

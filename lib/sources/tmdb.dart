@@ -6,6 +6,7 @@ import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
 import 'catalog.dart';
+import 'keywords.dart';
 import 'release_source.dart';
 import 'request_queue.dart';
 import 'source_http.dart';
@@ -79,14 +80,19 @@ class Tmdb {
     } on SourceException {
       // Жанри вже є, показати їх варто й без опису.
     }
-    return (genres: found.genres, overview: english, translated: false);
+    return (
+      genres: found.genres,
+      keywords: found.keywords,
+      overview: english,
+      translated: false,
+    );
   }
 
-  /// Опис, жанри, актори й рекомендації однією відповіддю; черга її
-  /// пам'ятає.
+  /// Опис, жанри, ключові слова, актори й рекомендації однією відповіддю;
+  /// черга її пам'ятає.
   Future<String> _page(TmdbTitle title, CancelSignal cancel) => _get(
     _path(title),
-    {'append_to_response': '${_credits(title.kind)},recommendations'},
+    {'append_to_response': '${_credits(title.kind)},keywords,recommendations'},
     cancel,
     urgent: true,
   );
@@ -206,6 +212,9 @@ typedef TmdbTag = ({int id, String name});
 /// [translated] — опис українською.
 typedef TmdbDetails = ({
   List<TmdbTag> genres,
+
+  /// Уже відібрані й перекладені, див. [readableKeywords].
+  List<TmdbTag> keywords,
   String? overview,
   bool translated,
 });
@@ -218,12 +227,24 @@ List<TmdbTitle> parseTmdbSearch(String body) => _parse(body, 'results', _title);
 
 TmdbDetails parseTmdbDetails(String body) {
   final genres = _parse(body, 'genres', _tag);
-  final overview = switch ((jsonDecode(body) as Map)['overview']) {
+  final root = jsonDecode(body) as Map;
+  // Англійський опис запитується без ключових слів.
+  final keywords = switch (root['keywords']) {
+    final Map<String, Object?> list => _parse(
+      body,
+      list.containsKey('results') ? 'results' : 'keywords',
+      within: const ['keywords'],
+      _tag,
+    ),
+    _ => const <TmdbTag>[],
+  };
+  final overview = switch (root['overview']) {
     final String text => text.trim(),
     _ => '',
   };
   return (
     genres: genres,
+    keywords: readableKeywords(keywords),
     overview: overview.isEmpty ? null : overview,
     translated: overview.isNotEmpty,
   );

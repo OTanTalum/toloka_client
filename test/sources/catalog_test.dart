@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/catalog.dart';
+import 'package:toloka_client/sources/keywords.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 
@@ -38,6 +39,46 @@ void main() {
     expect(query({1, 2}), query({2, 1}));
     expect(query({1, 2}).hashCode, query({2, 1}).hashCode);
     expect(query({1}), isNot(query({2})));
+  });
+
+  test('ключові слова: досить одного, запити з різними словами різні', () {
+    const query = CatalogQuery(kind: TitleKind.film, keywords: {4238, 818});
+    expect(query.parameters(DateTime(2026))['with_keywords'], '818|4238');
+    expect(query, isNot(const CatalogQuery(kind: TitleKind.film)));
+  });
+
+  test('слова: перекладені спершу, без службових, вражень і повторів', () {
+    expect(
+      readableKeywords(const [
+        (id: 1, name: 'giant worm'),
+        (id: 163074, name: 'super villain'),
+        (id: 194404, name: 'supervillain'),
+        (id: 179430, name: 'aftercreditsstinger'),
+        (id: 325765, name: 'amused'),
+        (id: 9882, name: 'space'),
+      ]),
+      [
+        (id: 163074, name: 'суперлиходій'),
+        (id: 9882, name: 'космос'),
+        (id: 1, name: 'giant worm'),
+      ],
+    );
+  });
+
+  test('ключові слова серіалу лежать в іншому полі', () {
+    for (final field in ['keywords', 'results']) {
+      final details = parseTmdbDetails(
+        jsonEncode({
+          'genres': <Object>[],
+          'keywords': {
+            field: [
+              {'id': 9882, 'name': 'space'},
+            ],
+          },
+        }),
+      );
+      expect(details.keywords.single.name, 'космос');
+    }
   });
 
   test('жанри фільмів і серіалів зіставляються', () {

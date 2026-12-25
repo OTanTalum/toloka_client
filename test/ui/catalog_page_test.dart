@@ -58,6 +58,35 @@ void main() {
     await wait(tester);
   });
 
+  testWidgets('ключові слова розгортаються й ведуть до добірки', (
+    tester,
+  ) async {
+    final seen = <Uri>[];
+    await pumpApp(tester, tmdb: fakeTmdb(seen: seen));
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    await wait(tester);
+    expect(find.text('Ключові слова'), findsOneWidget);
+    expect(find.text('aftercreditsstinger'), findsNothing);
+    expect(find.text('word 13'), findsNothing);
+    await tester.tap(find.text('Ще 4'));
+    await tester.pumpAndSettle();
+    expect(find.text('word 13'), findsOneWidget);
+    expect(find.textContaining('Ще '), findsNothing);
+
+    await tester.tap(find.text('за книгою'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(CatalogPage), findsOneWidget);
+    expect(
+      seen.where((uri) => uri.queryParameters['with_keywords'] == '818'),
+      isNotEmpty,
+    );
+    expect(find.text('Серіали'), findsOneWidget);
+  });
+
   testWidgets('до жанру й фільму добірки можна дійти пультом', (tester) async {
     Future<void> press(LogicalKeyboardKey key) async {
       await tester.sendKeyEvent(key);
