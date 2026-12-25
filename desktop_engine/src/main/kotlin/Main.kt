@@ -29,7 +29,7 @@ fun main(args: Array<String>) {
     val lock = FileOutputStream(File(root, "lock"))
     lock.channel.lock()
 
-    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES, ::createSparse)
+    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES, ::createSparse, reopenFile = !WINDOWS)
     val worker = Executors.newSingleThreadExecutor()
     worker.execute { streamer.recover() }
     val checkpoints = Executors.newSingleThreadScheduledExecutor()
@@ -91,6 +91,9 @@ private fun createSparse(file: File) {
         StandardOpenOption.SPARSE,
     ).close()
 }
+
+/** На Linux інший спосіб запису перехоплює сигнали, без яких Java завершується аварійно. */
+private val WINDOWS = System.getProperty("os.name").startsWith("Windows")
 
 /** Система й інші програми теж потребують місця на диску. */
 private const val SPARE_BYTES = 2L * 1024 * 1024 * 1024

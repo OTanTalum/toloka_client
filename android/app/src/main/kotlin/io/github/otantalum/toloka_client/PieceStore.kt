@@ -45,8 +45,11 @@ class PieceStore(
     private val createFile: (File) -> Unit,
 ) {
     private class Segment(val from: Int, val to: Int, val wanted: BitSet, val directory: File) {
-        /** Перевірені частини. */
+        /** Перевірені частини, які вже повністю на диску. */
         val have = BitSet()
+
+        /** Перевірені частини, чиї блоки ще можуть записуватися, і час перевірки. */
+        val verified = HashMap<Int, Long>()
 
         /** Уже записані на диск блоки частин, які ще качаються. */
         val blocks = HashMap<Int, BitSet>()
@@ -175,14 +178,35 @@ class PieceStore(
         if (closed || !alert.handle().swig().eq(handle!!.swig())) return
         val piece = when (alert) {
             is BlockFinishedAlert -> alert.pieceIndex().also { segment.blocks.getOrPut(it, ::BitSet).set(alert.blockIndex()) }
-            is PieceFinishedAlert -> alert.pieceIndex().also {
-                segment.have.set(it)
-                segment.blocks -= it
-            }
+            is PieceFinishedAlert -> alert.pieceIndex().also { segment.verified.putIfAbsent(it, System.nanoTime()) }
             is HashFailedAlert -> alert.pieceIndex().also { segment.blocks -= it }
             else -> return
         }
+        settle(segment, piece)
         if (piece == position) monitor.notifyAll()
+    }
+
+    /**
+     * Хеш libtorrent рахує ще до запису на диск. Прочитана в цю мить частина була б
+     * із нулями, тому вона вважається наявною лише тоді, коли записано всі її блоки.
+     */
+    private fun settle(segment: Segment, piece: Int) {
+        val verifiedAt = segment.verified[piece] ?: return
+        val blocks = (params.torrentInfo.pieceSize(piece) + BLOCK_BYTES - 1) / BLOCK_BYTES
+        val written = (segment.blocks[piece]?.cardinality() ?: 0) >= blocks
+        // Сповіщення про блоки можуть загубитися, коли їх забагато.
+        if (!written && System.nanoTime() - verifiedAt < WRITE_NANOS) return
+        segment.have.set(piece)
+        segment.verified -= piece
+        segment.blocks -= piece
+    }
+
+    private fun settle(segment: Segment, status: TorrentStatus) {
+        val fresh = piecesOf(status).apply { andNot(segment.have) }
+        for (piece in fresh.stream()) {
+            segment.verified.putIfAbsent(piece, System.nanoTime())
+            settle(segment, piece)
+        }
     }
 
     /** Плеєр читає [piece]: качати її та наступні першими. */
@@ -278,8 +302,7 @@ class PieceStore(
         }
         val segment = active
         if (segment != null) {
-            // Сповіщення можуть загубитися, коли їх забагато.
-            segment.have.or(piecesOf(handle!!.status(TorrentHandle.QUERY_PIECES)))
+            settle(segment, handle!!.status(TorrentHandle.QUERY_PIECES))
             side.update(handle!!, segment.directory)
             if (!lead.isEmpty) {
                 lead.andNot(segment.have)
@@ -319,6 +342,7 @@ class PieceStore(
             it.parentFile!!.mkdirs()
             createFile(it)
         }
+        val cached = resumed
         resumed?.let { have ->
             val bits = bitfield(pieceCount)
             for (piece in have.stream()) bits.set_bit(piece)
@@ -344,7 +368,7 @@ class PieceStore(
         prioritize(added, if (lead.isEmpty) wanted else lead)
         for (piece in intArrayOf(from, lastPiece)) if (wanted[piece]) added.setPieceDeadline(piece, 0)
         added.resume()
-        active = Segment(from, to, wanted, directory)
+        active = Segment(from, to, wanted, directory).apply { cached?.let { have.or(it) } }
         handle = added
         focus = from
         urgentPiece = -1
@@ -392,7 +416,7 @@ class PieceStore(
     private fun freeze() {
         val segment = active ?: return
         val current = handle!!
-        segment.have.or(piecesOf(current.status(TorrentHandle.QUERY_PIECES)))
+        settle(segment, current.status(TorrentHandle.QUERY_PIECES))
         side.update(current, segment.directory)
         // З відомими учасниками наступний відрізок стартує без нового пошуку.
         peers = current.peerInfo().mapNotNull { peer ->
@@ -437,6 +461,7 @@ class PieceStore(
         const val TAIL_BYTES = 8 * MB
         const val LEAD_BYTES = 1 * MB
         const val UTP_DELAY_NANOS = 10_000_000_000L
+        const val WRITE_NANOS = 5_000_000_000L
         const val LEAD_TIMEOUT_NANOS = 10_000_000_000L
     }
 }
