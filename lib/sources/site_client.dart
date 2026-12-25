@@ -14,7 +14,11 @@ class SiteClient {
   SiteClient(this._dio, this._session, this.base);
 
   static final _userAgent =
-      'toloka_client/1.0 (${Platform.isWindows ? 'Windows' : 'Android'})';
+      'toloka_client/1.0 (${switch (Platform.operatingSystem) {
+        'windows' => 'Windows',
+        'linux' => 'Linux',
+        _ => 'Android',
+      }})';
 
   final Dio _dio;
   final CookieSession _session;
