@@ -70,8 +70,8 @@ void main() {
   });
 
   testWidgets('банер бере новинку з широким зображенням', (tester) async {
-    final wide = await tester.runAsync(() => _image(16, 9));
-    final tall = await tester.runAsync(() => _image(9, 16));
+    final wide = await tester.runAsync(() => _image(320, 180));
+    final tall = await tester.runAsync(() => _image(180, 320));
     await pumpApp(
       tester,
       sources: [_WithArtwork()],

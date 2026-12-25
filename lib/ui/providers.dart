@@ -12,6 +12,7 @@ import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
 import '../sources/catalog.dart';
 import '../sources/demo_source.dart';
+import '../sources/icon_filter.dart';
 import '../sources/mazepa_source.dart';
 import '../sources/release_source.dart';
 import '../sources/site_client.dart';
@@ -164,7 +165,8 @@ final artworkProvider = FutureProvider.autoDispose
     );
 
 /// Широке зображення, уже завантажене й справді горизонтальне: скріншотом
-/// в описі може виявитися і вертикальна картинка.
+/// в описі може виявитися і вертикальна картинка чи значок. Тоді його заміняє
+/// перший справжній скріншот.
 final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
   ref,
   group,
@@ -172,7 +174,13 @@ final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
   final request = artworkProvider(ArtworkRequest(group, wide: true));
   final url = (await ref.watch(request.future)).wide;
   if (url == null || !ref.mounted) return null;
-  return await isWideImage(ref.watch(imageLoaderProvider)(url)) ? url : null;
+  final load = ref.watch(imageLoaderProvider);
+  if (await isWideImage(load(url))) return url;
+  if (!ref.mounted) return null;
+  final frames = await ref.watch(screenshotsProvider(group).future);
+  final frame = frames.firstOrNull?.full;
+  if (frame == null || frame == url) return null;
+  return await isWideImage(load(frame)) ? frame : null;
 }, retry: (_, _) => null);
 
 /// Опис і жанри. null — ще шукаємо, немає в каталозі або немає ключа.
@@ -338,6 +346,10 @@ final availabilityProvider = FutureProvider.autoDispose
           .find(request.title, cancel: cancel);
     }, retry: (_, _) => null);
 
+final iconFilterProvider = Provider(
+  (ref) => IconFilter(ref.watch(dioProvider)),
+);
+
 /// Скріншоти першої з кількох роздач, у якій вони є.
 final screenshotsProvider = FutureProvider.autoDispose
     .family<List<Screenshot>, TitleGroup>((ref, group) async {
@@ -347,14 +359,18 @@ final screenshotsProvider = FutureProvider.autoDispose
             in ref.watch(sourcesProvider).whereType<ScreenshotSource>())
           s.id: s,
       };
+      final icons = ref.watch(iconFilterProvider);
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       final releases = group.releases.where(
         (r) => sources.containsKey(r.source),
       );
       for (final release in releases.take(attempts)) {
-        final found = await sources[release.source]!.findScreenshots(
-          release,
+        final found = await icons.withoutIcons(
+          await sources[release.source]!.findScreenshots(
+            release,
+            cancel: cancel,
+          ),
           cancel: cancel,
         );
         if (found.isNotEmpty || cancel.isCancelled) return found;
