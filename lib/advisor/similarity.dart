@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../search/models.dart';
+import '../sources/catalog.dart';
 import '../sources/keywords.dart';
 import 'film_traits.dart';
 
@@ -7,7 +9,7 @@ import 'film_traits.dart';
 enum Trait {
   genres('Жанри', null, 0.25),
   keywords('Ключові слова', 'про що фільм', 0.30),
-  director('Режисер', null, 0.15),
+  director('Режисер', 'для серіалу — автор', 0.15),
   style('Стиль', 'настрій, оператор, музика', 0.20),
   years('Роки', null, 0.10);
 
@@ -29,7 +31,7 @@ enum Importance {
 
 typedef Preferences = Map<Trait, Importance>;
 
-/// Рекомендований фільм. [traits] — схожість за кожною ознакою, від 0 до 1.
+/// Рекомендований фільм чи серіал. [traits] — схожість за кожною ознакою, від 0 до 1.
 class FilmMatch {
   const FilmMatch({
     required this.film,
@@ -114,7 +116,12 @@ List<FilmMatch> compareFilms(
         traits: {
           Trait.genres: mix(
             film,
-            (a, b) => _overlap(a.genres.keys, b.genres.keys),
+            (a, b) => genreOverlap(
+              a.genres.keys.toSet(),
+              b.genres.keys.toSet(),
+              kindOfA: a.title.kind,
+              kindOfB: b.title.kind,
+            ),
           ),
           Trait.keywords: sqrt(keywords[index] / keywordScale),
           Trait.director: mix(
@@ -125,7 +132,10 @@ List<FilmMatch> compareFilms(
           Trait.years: mix(film, _years),
         },
         quality: _quality(film),
-        genres: _shared(picks, film, (f) => f.genres),
+        genres: [
+          for (final MapEntry(key: id, value: name) in film.genres.entries)
+            if (picks.any((p) => _hasGenre(p, id, film.title.kind))) name,
+        ],
         keywords: _shared(picks, film, (f) => f.keywords, rarity: rarity),
         moods: _shared(picks, film, (f) => f.moods),
         directors: {
@@ -155,6 +165,12 @@ List<FilmMatch> rankFilms(List<FilmMatch> matches, Preferences preferences) {
     return byScore != 0 ? byScore : b.film.votes.compareTo(a.film.votes);
   });
 }
+
+bool _hasGenre(FilmTraits film, int id, TitleKind kind) => matchingGenres(
+  id,
+  from: kind,
+  to: film.title.kind,
+).any(film.genres.containsKey);
 
 /// Частка спільного серед усього, що є в обох.
 double _overlap(Iterable<int> a, Iterable<int> b) {

@@ -24,8 +24,10 @@ class Tmdb {
       _films = List.generate(
         3,
         (_) => RequestQueue(
-          (path, cancel) async =>
-              parseFilmTraits(await _load(dio, key, Uri.parse(path), cancel)),
+          (path, cancel) async => parseFilmTraits(
+            await _load(dio, key, Uri.parse(path), cancel),
+            path.startsWith('tv/') ? TitleKind.series : TitleKind.film,
+          ),
           gap: gap,
         ),
       );
@@ -153,8 +155,10 @@ class Tmdb {
     urgent: urgent,
   );
 
-  static String _path(TmdbTitle title) =>
-      '${title.kind == TitleKind.series ? 'tv' : 'movie'}/${title.id}';
+  static String _path(TmdbTitle title) => '${_type(title.kind)}/${title.id}';
+
+  static String _type(TitleKind kind) =>
+      kind == TitleKind.series ? 'tv' : 'movie';
 
   static String _credits(TitleKind kind) =>
       kind == TitleKind.series ? 'aggregate_credits' : 'credits';
@@ -180,35 +184,36 @@ class Tmdb {
     required CancelSignal cancel,
   }) => _find(group, cancel);
 
-  Future<List<FilmCandidate>> searchFilms(
-    String query, {
-    required CancelSignal cancel,
-  }) async => parseFilmList(
-    await _get('search/movie', {'query': query}, cancel, urgent: true),
-  );
-
-  /// Фільми за умовами `discover/movie`.
+  /// Кандидати радника за умовами `discover`.
   Future<List<FilmCandidate>> discoverFilms(
+    TitleKind kind,
     Map<String, String> parameters, {
     required CancelSignal cancel,
   }) async => parseFilmList(
-    await _get('discover/movie', parameters, cancel, urgent: true),
+    await _get('discover/${_type(kind)}', parameters, cancel, urgent: true),
+    kind,
   );
 
-  /// Що TMDB радить до фільму.
+  /// Що TMDB радить до фільму чи серіалу. Тип завжди той самий.
   Future<List<FilmCandidate>> similarFilms(
-    int film, {
+    TmdbTitle title, {
     required CancelSignal cancel,
   }) async => parseFilmList(
-    await _get('movie/$film/recommendations', const {}, cancel, urgent: true),
+    await _get(
+      '${_path(title)}/recommendations',
+      const {},
+      cancel,
+      urgent: true,
+    ),
+    title.kind,
   );
 
-  /// Ознаки фільму, за якими радник порівнює його з іншими.
+  /// Ознаки, за якими радник порівнює фільм чи серіал з іншими.
   Future<FilmTraits> filmTraits(
-    int film, {
+    TmdbTitle title, {
     required CancelSignal cancel,
-  }) => _films[film % _films.length].get(
-    '${Uri(path: 'movie/$film', queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
+  }) => _films[title.id % _films.length].get(
+    '${Uri(path: _path(title), queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
     cancel,
   );
 
@@ -278,7 +283,7 @@ class Tmdb {
     required CancelSignal cancel,
   }) async => parseCatalogPage(
     await _get(
-      'discover/${query.kind == TitleKind.series ? 'tv' : 'movie'}',
+      'discover/${_type(query.kind)}',
       {...query.parameters(DateTime.now()), 'page': '$page'},
       cancel,
       urgent: true,
@@ -649,9 +654,9 @@ List<T> _parse<T extends Object>(
   }
 }
 
-/// Фільм зі списку або сторінки, де тип не вказано.
-TmdbTitle? parseTmdbFilm(Map<String, Object?> m) =>
-    _title(m, kind: TitleKind.film);
+/// Фільм або серіал із відповіді, де тип не вказано.
+TmdbTitle? parseTmdbTitle(Map<String, Object?> m, TitleKind kind) =>
+    _title(m, kind: kind);
 
 /// [kind] — тип, якщо відповідь його не вказує.
 TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {

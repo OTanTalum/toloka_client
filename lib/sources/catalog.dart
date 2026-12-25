@@ -118,6 +118,26 @@ Set<int> matchingGenres(
   };
 }
 
+/// Частка спільних жанрів від 0 до 1. Жанри фільму й серіалу зіставляються
+/// за переліком серіалів.
+double genreOverlap(
+  Set<int> a,
+  Set<int> b, {
+  required TitleKind kindOfA,
+  required TitleKind kindOfB,
+}) {
+  Set<int> common(Set<int> ids, TitleKind from) => kindOfA == kindOfB
+      ? ids
+      : {
+          for (final id in ids)
+            ...matchingGenres(id, from: from, to: TitleKind.series),
+        };
+  final first = common(a, kindOfA);
+  final second = common(b, kindOfB);
+  if (first.isEmpty || second.isEmpty) return 0;
+  return first.intersection(second).length / first.union(second).length;
+}
+
 /// Чи має знайдене на трекерах усі [genres] (з переліку фільмів) і хоча б
 /// одне з [keywords].
 bool matchesFacts(

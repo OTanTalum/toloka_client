@@ -5,7 +5,7 @@ import '../sources/keywords.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
 
-/// Хто, крім режисера, формує стиль фільму.
+/// Хто, крім режисера, формує стиль.
 enum CrewRole {
   camera('оператор', {'Director of Photography'}),
   music('композитор', {'Original Music Composer'}),
@@ -18,7 +18,8 @@ enum CrewRole {
   final Set<String> jobs;
 }
 
-/// Ознаки фільму, за якими його порівнюють з іншими. Ключі — номери TMDB.
+/// Ознаки фільму чи серіалу, за якими його порівнюють з іншими.
+/// Ключі — номери TMDB.
 class FilmTraits {
   const FilmTraits({
     required this.title,
@@ -42,6 +43,8 @@ class FilmTraits {
 
   /// Настрій і манера, українською.
   final Map<int, String> moods;
+
+  /// Режисери фільму або автори серіалу: серії знімають різні люди.
   final Map<int, String> directors;
   final Map<int, ({String name, CrewRole role})> crew;
 
@@ -54,23 +57,21 @@ class FilmTraits {
   final int? runtime;
 }
 
-/// Фільм зі списку TMDB. Ключових слів і режисера списки не мають.
-typedef FilmCandidate = ({
-  TmdbTitle title,
-  Set<int> genres,
-  int votes,
-  String language,
-});
+/// Фільм чи серіал зі списку TMDB. Ключових слів і режисера списки не мають.
+typedef FilmCandidate = ({TmdbTitle title, int votes, String language});
 
-/// Відповідь `movie/{id}` разом із `keywords` і `credits`.
-FilmTraits parseFilmTraits(String body) {
+/// Відповідь `movie/{id}` або `tv/{id}` разом із `keywords` і `credits`.
+FilmTraits parseFilmTraits(String body, TitleKind kind) {
   try {
     final root = jsonDecode(body) as Map<String, Object?>;
-    final title = parseTmdbFilm(root);
+    final title = parseTmdbTitle(root, kind);
     if (title == null) throw const SourceException(SourceStatus.parseError);
     final keywords = <int, String>{};
     final moods = <int, String>{};
-    for (final (id, name) in _named(root['keywords'], 'keywords')) {
+    for (final (id, name) in _named(
+      root['keywords'],
+      kind == TitleKind.series ? 'results' : 'keywords',
+    )) {
       if (_moods[name] case final mood?) {
         moods[id] = mood;
       } else if (!_service.contains(name) && !isServiceKeyword(id)) {
@@ -79,6 +80,12 @@ FilmTraits parseFilmTraits(String body) {
     }
     final directors = <int, String>{};
     final crew = <int, ({String name, CrewRole role})>{};
+    if (kind == TitleKind.series) {
+      for (final (id, name) in _named(root, 'created_by')) {
+        directors[id] = name;
+        crew[id] = (name: name, role: CrewRole.writing);
+      }
+    }
     if (root['credits'] case {'crew': final List<Object?> people}) {
       for (final person in people) {
         if (person case {
@@ -86,7 +93,7 @@ FilmTraits parseFilmTraits(String body) {
           'name': final String name,
           'job': final String job,
         }) {
-          if (job == 'Director') directors[id] = name;
+          if (job == 'Director' && kind == TitleKind.film) directors[id] = name;
           for (final role in CrewRole.values) {
             if (role.jobs.contains(job)) {
               crew.putIfAbsent(id, () => (name: name, role: role));
@@ -117,20 +124,16 @@ FilmTraits parseFilmTraits(String body) {
   }
 }
 
-/// Відповіді `search/movie`, `discover/movie` та `recommendations`.
-List<FilmCandidate> parseFilmList(String body) {
+/// Відповіді `discover` та `recommendations`.
+List<FilmCandidate> parseFilmList(String body, TitleKind kind) {
   try {
     final results = (jsonDecode(body) as Map)['results'] as List;
     return [
       for (final item in results)
         if (item is Map<String, Object?>)
-          if (parseTmdbFilm(item) case final title?)
+          if (parseTmdbTitle(item, kind) case final title?)
             (
               title: title,
-              genres: switch (item['genre_ids']) {
-                final List<Object?> ids => ids.whereType<int>().toSet(),
-                _ => const {},
-              },
               votes: _number(item['vote_count']).toInt(),
               language: _language(item),
             ),
@@ -159,6 +162,8 @@ String _language(Map<String, Object?> m) =>
 /// Позначки, які не описують сам фільм: формат, першоджерело, місце й час дії.
 /// Через них схожими здавалися б фільми, що мають спільне лише місто.
 const _service = {
+  'incredulous',
+  'wistful',
   '3d',
   'imax',
   'short film',

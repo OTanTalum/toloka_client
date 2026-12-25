@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../advisor/similarity.dart';
+import '../search/models.dart';
 import '../search/title_group.dart';
 import '../sources/tmdb.dart';
 import 'advisor_page.dart';
@@ -11,6 +12,7 @@ import 'advisor_state.dart';
 import 'catalog_tile.dart';
 import 'device.dart';
 import 'film_strip.dart';
+import 'kind_chips.dart';
 import 'poster_image.dart';
 import 'providers.dart';
 import 'release_actions.dart';
@@ -18,15 +20,19 @@ import 'theme.dart';
 import 'tiles.dart';
 import 'wide_image.dart';
 
-/// Схожі фільми: найсхожіший на банері, решта за спаданням схожості.
+/// Схоже на вибране: найсхожіше на банері, далі фільми й серіали окремо,
+/// за спаданням схожості.
 class AdvisorResults extends ConsumerWidget {
   const AdvisorResults({super.key, required this.entry});
 
-  /// Фокус головної кнопки.
-  final FocusNode entry;
-
   /// Ширина, за якої поруч зі списком вміщується вибір.
   static const _sideWidth = 1000.0;
+
+  /// Скільки рядків кожного типу видно, поки показано обидва.
+  static const _preview = 6;
+
+  /// Фокус головної кнопки.
+  final FocusNode entry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,24 +41,67 @@ class AdvisorResults extends ConsumerWidget {
     final tv = ref.watch(isTvProvider);
     final edge = TileMetrics.of(context, tv: tv).edge;
     if (ranking.isEmpty) return _Nothing(entry: entry);
-    final rest = ranking.skip(1).toList();
+    final kinds = {for (final match in ranking) match.film.title.kind};
+    // Телевізор показує обидва ряди, перемикач там зайвий.
+    final selected = tv || !kinds.contains(state.kind) ? null : state.kind;
+    final best = selected == null
+        ? ranking.first
+        : ranking.firstWhere((m) => m.film.title.kind == selected);
+    List<FilmMatch> rest(TitleKind kind) => [
+      for (final match in ranking)
+        if (match != best && match.film.title.kind == kind) match,
+    ];
+    final select = ref.read(advisorProvider.notifier).setKind;
     return LayoutBuilder(
       builder: (context, constraints) {
         final side = !tv && constraints.maxWidth >= _sideWidth;
         final columns = constraints.maxWidth >= TileMetrics.tabletWidth ? 2 : 1;
-        final list = SliverGrid.builder(
+        Widget rows(List<FilmMatch> matches) => SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: 28,
             mainAxisSpacing: 16,
             mainAxisExtent: _MatchRow.height(context),
           ),
-          itemCount: rest.length,
-          itemBuilder: (_, index) => _MatchRow(
-            key: ValueKey(rest[index].film.title.id),
-            match: rest[index],
-            preferences: state.preferences,
-          ),
+          itemCount: matches.length,
+          itemBuilder: (_, index) {
+            final title = matches[index].film.title;
+            return _MatchRow(
+              key: ValueKey((title.kind, title.id)),
+              match: matches[index],
+              preferences: state.preferences,
+            );
+          },
+        );
+        final list = SliverMainAxisGroup(
+          slivers: [
+            if (kinds.length > 1)
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 12),
+                sliver: SliverToBoxAdapter(
+                  child: KindChips(selected: selected, onSelected: select),
+                ),
+              ),
+            if (selected != null)
+              rows(rest(selected))
+            else
+              for (final kind in TitleKind.values)
+                if (rest(kind) case final matches when matches.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: _Heading(
+                      kind: kind,
+                      onAll: kinds.length > 1 && matches.length > _preview
+                          ? () => select(kind)
+                          : null,
+                    ),
+                  ),
+                  rows(
+                    kinds.length > 1
+                        ? matches.take(_preview).toList()
+                        : matches,
+                  ),
+                ],
+          ],
         );
         return CustomScrollView(
           // Кожен рядок поза екраном — зайвий запит до трекера.
@@ -62,7 +111,7 @@ class AdvisorResults extends ConsumerWidget {
             SliverToBoxAdapter(
               child: _Banner(
                 entry: entry,
-                match: ranking.first,
+                match: best,
                 preferences: state.preferences,
               ),
             ),
@@ -72,9 +121,17 @@ class AdvisorResults extends ConsumerWidget {
                 sliver: SliverToBoxAdapter(child: _Toolbar(picks: state.picks)),
               ),
             if (tv)
-              SliverToBoxAdapter(
-                child: _TvRail(matches: rest, preferences: state.preferences),
-              )
+              for (final kind in TitleKind.values)
+                if (rest(kind) case final matches when matches.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _TvRail(
+                      title: kind.plural,
+                      matches: matches,
+                      preferences: state.preferences,
+                    ),
+                  )
+                else
+                  const SliverToBoxAdapter()
             else if (side)
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
@@ -104,6 +161,35 @@ class AdvisorResults extends ConsumerWidget {
   }
 }
 
+class _Heading extends StatelessWidget {
+  const _Heading({required this.kind, this.onAll});
+
+  final TitleKind kind;
+
+  /// null — усе вже на екрані.
+  final VoidCallback? onAll;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              kind.plural,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+        ),
+        if (onAll != null)
+          TextButton(onPressed: onAll, child: const Text('Показати всі')),
+      ],
+    ),
+  );
+}
+
 class _Nothing extends ConsumerWidget {
   const _Nothing({required this.entry});
 
@@ -115,7 +201,7 @@ class _Nothing extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 16,
       children: [
-        const Text('Схожих фільмів не знайдено'),
+        const Text('Нічого схожого не знайдено'),
         FilledButton(
           focusNode: entry,
           onPressed: ref.read(advisorProvider.notifier).back,
@@ -245,7 +331,7 @@ class _Banner extends ConsumerWidget {
     final title = match.film.title;
     final text = Theme.of(context).textTheme;
     final group = ref.watch(availabilityProvider(CatalogRequest(title))).value;
-    final tag = 'advisor/${title.id}';
+    final tag = 'advisor/${title.kind.name}/${title.id}';
     final reason = matchReasons(match).firstOrNull;
     return Stack(
       children: [
@@ -304,7 +390,7 @@ class _Banner extends ConsumerWidget {
                       ),
                     ),
                     const Text(
-                      'найсхожіший',
+                      'найсхожіше',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -319,7 +405,7 @@ class _Banner extends ConsumerWidget {
                 const SizedBox(height: 6),
                 Text(
                   [
-                    if (title.year case final year?) '$year',
+                    kindAndYear(title),
                     ?group?.quality?.label,
                     ?reason,
                   ].join(' · '),
@@ -392,7 +478,7 @@ class _MatchRow extends ConsumerWidget {
     final availability = ref.watch(availabilityProvider(CatalogRequest(title)));
     final missing = isMissing(availability);
     final group = availability.value;
-    final tag = 'advisor/${title.id}';
+    final tag = 'advisor/${title.kind.name}/${title.id}';
     final reasons = matchReasons(match).take(2).toList();
     final score = formatScore(match.score(preferences));
     final status = availabilityText(availability);
@@ -492,21 +578,29 @@ class _MatchRow extends ConsumerWidget {
 }
 
 class _TvRail extends ConsumerWidget {
-  const _TvRail({required this.matches, required this.preferences});
+  const _TvRail({
+    required this.title,
+    required this.matches,
+    required this.preferences,
+  });
 
   static const _width = 132.0;
 
+  final String title;
   final List<FilmMatch> matches;
   final Preferences preferences;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => TileRail(
-    title: 'Далі за схожістю',
+    title: title,
     itemCount: matches.length,
     itemWidth: _width,
     itemHeight: PosterTile.height(context, _width, tv: true),
     itemBuilder: (_, index) => _TvTile(
-      key: ValueKey(matches[index].film.title.id),
+      key: ValueKey((
+        matches[index].film.title.kind,
+        matches[index].film.title.id,
+      )),
       match: matches[index],
       preferences: preferences,
     ),

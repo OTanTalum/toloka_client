@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/advisor/film_traits.dart';
 import 'package:toloka_client/advisor/similarity.dart';
+import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
 
 import 'fake_catalog.dart';
 
-FilmTraits film(int id) => parseFilmTraits(jsonEncode(filmBody(id)));
+FilmTraits film(int id) =>
+    parseFilmTraits(jsonEncode(filmBody(id)), catalogTitle(id).kind);
 
 void main() {
   final picks = [film(1), film(2)];
@@ -19,6 +21,14 @@ void main() {
       expect(traits.moods.values, ['антиутопія']);
       expect(traits.directors.values, ['Режисер А']);
       expect(traits.runtime, 120);
+    });
+
+    test('автор серіалу замість режисерів серій', () {
+      final traits = film(20);
+      expect(traits.title.kind, TitleKind.series);
+      expect(traits.directors.values, ['Режисер А']);
+      expect(traits.keywords.values, ['космос', 'ocean planet']);
+      expect(traits.runtime, isNull);
     });
 
     test('службові слова й враження глядачів відкинуто', () {
@@ -34,6 +44,7 @@ void main() {
             ],
           },
         }),
+        TitleKind.film,
       );
       expect(traits.keywords.values, ['submarine']);
       expect(traits.moods, isEmpty);
@@ -42,11 +53,14 @@ void main() {
     test('незрозуміла відповідь — збій джерела', () {
       for (final body in ['', '[]', '{}']) {
         expect(
-          () => parseFilmTraits(body),
+          () => parseFilmTraits(body, TitleKind.film),
           throwsA(isA<SourceException>()),
           reason: body,
         );
-        expect(() => parseFilmList(body), throwsA(isA<SourceException>()));
+        expect(
+          () => parseFilmList(body, TitleKind.film),
+          throwsA(isA<SourceException>()),
+        );
       }
     });
   });
@@ -99,6 +113,15 @@ void main() {
         match.score({for (final t in Trait.values) t: Importance.none}),
         usual,
       );
+    });
+
+    test('фільм і серіал: жанри з різних переліків зіставлено', () {
+      final match = compareFilms([film(1)], [film(20)]).single;
+      expect(match.traits[Trait.genres], 1);
+      expect(match.genres, ['Науково фантастичний', 'Драма']);
+      expect(match.directors, {
+        'Режисер А': ['Соляріс'],
+      });
     });
 
     test('без спільних рис', () {
