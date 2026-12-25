@@ -135,4 +135,15 @@ void main() {
     expect(bestForWatching([dead], metered: false)!.id, 'dead');
     expect(bestForWatching([], metered: false), isNull);
   });
+
+  test('по одній роздачі на кожну якість, від найвищої', () {
+    final all = [
+      release('unknown', 'X (2021) Ukr', seeders: 5),
+      release('dead', 'X (2021) 1080p Ukr', seeders: 0),
+      release('hd', 'X (2021) 1080p Ukr', seeders: 9),
+      release('uhd', 'X (2021) 2160p Ukr', seeders: 0),
+    ];
+    expect(bestOfEachQuality(all).map((r) => r.id), ['uhd', 'hd', 'unknown']);
+    expect(bestOfEachQuality(const []), isEmpty);
+  });
 }
