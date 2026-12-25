@@ -34,6 +34,11 @@ class WatchEntry {
 
   /// Титри зазвичай ніхто не додивляється.
   bool get isFinished => progress > 0.95;
+
+  bool isSameFile(WatchEntry other) =>
+      release.source == other.release.source &&
+      release.id == other.release.id &&
+      fileName == other.fileName;
 }
 
 /// Фільм, появи якого на трекерах чекає людина.
@@ -59,7 +64,7 @@ class WaitingEntry {
 class LibraryStore {
   const LibraryStore(this._db);
 
-  static const _historyLimit = 100;
+  static const historyLimit = 100;
   static const _queryLimit = 10;
 
   /// Дані TMDB не можна зберігати довше пів року.
@@ -104,7 +109,7 @@ class LibraryStore {
     final rows =
         await (_db.select(_db.watchPositions)
               ..orderBy([(t) => OrderingTerm.desc(t.watchedAt)])
-              ..limit(_historyLimit))
+              ..limit(historyLimit))
             .get();
     return [for (final row in rows) ?_decodeEntry(row)];
   }
