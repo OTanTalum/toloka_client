@@ -52,7 +52,7 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           if [ -z "$KEYSTORE" ]; then
-            echo "::error::Add the ANDROID_KEYSTORE secret, see README.md"
+            echo "::error::Add the ANDROID_KEYSTORE secret, see DEVELOPMENT.md"
             exit 1
           fi
           base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/toloka.keystore"
