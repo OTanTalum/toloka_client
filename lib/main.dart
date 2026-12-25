@@ -67,6 +67,10 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
   void initState() {
     super.initState();
     _detachFocusCue = FocusCue.attach(tv: ref.read(isTvProvider));
+    ref
+        .read(libraryStoreProvider)
+        .prune()
+        .onError<Object>((e, _) => appLog.add('База', e));
   }
 
   @override

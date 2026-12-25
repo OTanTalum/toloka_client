@@ -282,6 +282,31 @@ class LibraryStore {
     await _db.delete(_db.artworks).go();
   });
 
+  /// Прибирає те, чого застосунок уже не прочитає.
+  Future<void> prune() => _db.transaction(() async {
+    final now = DateTime.now();
+    await (_db.delete(_db.artworks)..where(
+          (t) => t.checkedAt.isSmallerThanValue(now.subtract(_artworkAge)),
+        ))
+        .go();
+    await (_db.delete(_db.cachedLists)..where(
+          (t) =>
+              t.id.like('$_availabilityPrefix%') &
+              t.fetchedAt.isSmallerThanValue(now.subtract(_availableAge)),
+        ))
+        .go();
+    final oldest =
+        await (_db.select(_db.watchPositions)
+              ..orderBy([(t) => OrderingTerm.desc(t.watchedAt)])
+              ..limit(1, offset: historyLimit - 1))
+            .getSingleOrNull();
+    if (oldest != null) {
+      await (_db.delete(
+        _db.watchPositions,
+      )..where((t) => t.watchedAt.isSmallerThanValue(oldest.watchedAt))).go();
+    }
+  });
+
   /// null — ще не шукали або час пошукати знову.
   Future<Artwork?> artwork(TitleGroup group, {required bool tmdb}) async {
     final rows =

@@ -27,6 +27,8 @@ class AvailabilityFinder {
                        throw const SourceException(SourceStatus.timeout),
                  ),
              gap: gap,
+             // Кількість роздавачів швидко змінюється.
+             maxAge: const Duration(minutes: 10),
            ),
        };
 

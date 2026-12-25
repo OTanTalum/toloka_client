@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/site_client.dart';
+import 'package:toloka_client/sources/site_gate.dart';
 import 'package:toloka_client/sources/utp_source.dart';
 import 'package:toloka_client/storage/cookie_session.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
@@ -40,6 +41,7 @@ UtpSource source(Dio dio, [MemoryStore? store]) => UtpSource(
     dio,
     CookieSession(store ?? MemoryStore('{"laravel_session":"s"}')),
     utpBase,
+    gate: SiteGate(gap: Duration.zero),
   ),
   pageGap: Duration.zero,
 );

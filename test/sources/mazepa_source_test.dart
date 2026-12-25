@@ -3,6 +3,7 @@ import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/mazepa_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/site_client.dart';
+import 'package:toloka_client/sources/site_gate.dart';
 import 'package:toloka_client/storage/cookie_session.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 
@@ -68,7 +69,12 @@ Release topic([String address = slug]) => Release(
 
 MazepaSource source(dynamic dio, [String? cookies = '{"bb_data":"s"}']) =>
     MazepaSource(
-      SiteClient(dio, CookieSession(MemoryStore(cookies)), mazepaBase),
+      SiteClient(
+        dio,
+        CookieSession(MemoryStore(cookies)),
+        mazepaBase,
+        gate: SiteGate(gap: Duration.zero),
+      ),
       pageGap: Duration.zero,
     );
 
@@ -172,8 +178,14 @@ void main() {
               },
             );
     });
-    await MazepaSource(SiteClient(dio, CookieSession(store), mazepaBase))
-        .login('я', 'p&ss');
+    await MazepaSource(
+      SiteClient(
+        dio,
+        CookieSession(store),
+        mazepaBase,
+        gate: SiteGate(gap: Duration.zero),
+      ),
+    ).login('я', 'p&ss');
     expect(Uri.splitQueryString(seen[1].body), {
       'redirect': 'index.php',
       'login_username': 'я',

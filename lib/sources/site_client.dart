@@ -7,11 +7,13 @@ import '../search/models.dart';
 import '../storage/cookie_session.dart';
 import '../torrent/torrent_data.dart';
 import 'release_source.dart';
+import 'site_gate.dart';
 import 'source_http.dart';
 
 /// Запити до одного сайту із сесією користувача.
 class SiteClient {
-  SiteClient(this._dio, this._session, this.base);
+  SiteClient(this._dio, this._session, this.base, {SiteGate? gate})
+    : _gate = gate ?? SiteGate();
 
   static final _userAgent =
       'toloka_client/1.0 (${switch (Platform.operatingSystem) {
@@ -23,6 +25,7 @@ class SiteClient {
   final Dio _dio;
   final CookieSession _session;
   final Uri base;
+  final SiteGate _gate;
 
   Future<void> clearSession() => _session.clear();
 
@@ -38,6 +41,7 @@ class SiteClient {
     final response = await request(relative, cancel, form: form);
     final body = responseText(response);
     if (body.contains('<title>Just a moment')) {
+      _gate.refused();
       throw const SourceException(SourceStatus.blocked);
     }
     ensureSuccess(response);
@@ -61,6 +65,7 @@ class SiteClient {
     if (uri.origin != base.origin) {
       throw const SourceException(SourceStatus.parseError);
     }
+    await _gate.enter(cancel);
     final response = await sourceRequest(
       _dio,
       uri,
@@ -68,6 +73,12 @@ class SiteClient {
       form: form,
       cancel: cancel,
     );
+    switch (response.statusCode ?? 0) {
+      case 403 || 429:
+        _gate.refused();
+      case < 400:
+        _gate.succeeded();
+    }
     final updated = response.headers['set-cookie'];
     if (updated != null) await _session.update(updated);
     return response;

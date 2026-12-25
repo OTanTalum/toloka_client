@@ -258,6 +258,29 @@ void main() {
     expect(order, ['1', '3', '2']);
   });
 
+  test('черга забуває найдавніші й застарілі відповіді', () async {
+    var now = DateTime(2026);
+    final loads = <String>[];
+    final queue = RequestQueue<String>(
+      (id, _) async {
+        loads.add(id);
+        return id;
+      },
+      gap: Duration.zero,
+      limit: 2,
+      maxAge: const Duration(hours: 1),
+      now: () => now,
+    );
+    final cancel = CancelSignal();
+    for (final id in ['1', '2', '3', '2', '1']) {
+      await queue.get(id, cancel);
+    }
+    expect(loads, ['1', '2', '3', '1']);
+    now = now.add(const Duration(hours: 1));
+    await queue.get('1', cancel);
+    expect(loads, ['1', '2', '3', '1', '1']);
+  });
+
   group('пошук зображень', () {
     late AppDatabase db;
     late LibraryStore store;
