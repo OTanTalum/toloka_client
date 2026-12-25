@@ -46,14 +46,83 @@ class GenresBlock extends ConsumerWidget {
             when ids.isNotEmpty)
           kind: CatalogQuery(kind: kind, genres: ids, anyGenre: true),
     };
-    Navigator.of(context).push<void>(
-      fadeRoute(
-        context,
-        CatalogPage(title: genre.name, queries: queries, kind: group.kind),
+    _openCatalog(context, genre.name, queries, group.kind);
+  }
+}
+
+/// Ключові слова з TMDB, кожне веде до своєї добірки. Довгий список згорнуто.
+class KeywordsBlock extends ConsumerStatefulWidget {
+  const KeywordsBlock({super.key, required this.group});
+
+  final TitleGroup group;
+
+  @override
+  ConsumerState<KeywordsBlock> createState() => _KeywordsBlockState();
+}
+
+class _KeywordsBlockState extends ConsumerState<KeywordsBlock> {
+  static const _collapsed = 10;
+
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final group = widget.group;
+    final all = ref.watch(detailsProvider(group)).value?.keywords ?? const [];
+    if (all.isEmpty) return const SizedBox.shrink();
+    // Заради одного чи двох слів кнопка не потрібна.
+    final expanded = _expanded || all.length <= _collapsed + 2;
+    final shown = expanded ? all.length : _collapsed;
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Ключові слова',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final (index, keyword) in all.take(shown).indexed)
+                ActionChip(
+                  // Після розгортання фокус пульта лишається на цьому місці.
+                  key: ValueKey(index),
+                  label: Text(keyword.name),
+                  onPressed: () => _openCatalog(context, keyword.name, {
+                    for (final kind in TitleKind.values)
+                      kind: CatalogQuery(kind: kind, keywords: {keyword.id}),
+                  }, group.kind),
+                ),
+              if (!expanded)
+                ActionChip(
+                  key: const ValueKey(_collapsed),
+                  avatar: const Icon(Icons.expand_more, size: 18),
+                  label: Text('Ще ${all.length - _collapsed}'),
+                  onPressed: () => setState(() => _expanded = true),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
+
+void _openCatalog(
+  BuildContext context,
+  String title,
+  Map<TitleKind, CatalogQuery> queries,
+  TitleKind kind,
+) => Navigator.of(context).push<void>(
+  fadeRoute(context, CatalogPage(title: title, queries: queries, kind: kind)),
+);
 
 /// Опис із TMDB. Довгий згорнуто, щоб не відсувати роздачі.
 class OverviewBlock extends ConsumerStatefulWidget {

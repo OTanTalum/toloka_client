@@ -37,6 +37,14 @@ Tmdb fakeTmdb({
             {'id': 878, 'name': 'Фантастика'},
             {'id': 12, 'name': 'Пригоди'},
           ],
+          'keywords': {
+            'keywords': [
+              {'id': 1, 'name': 'giant worm'},
+              {'id': 818, 'name': 'based on novel or book'},
+              {'id': 179430, 'name': 'aftercreditsstinger'},
+              for (var i = 2; i < 14; i++) {'id': i, 'name': 'word $i'},
+            ],
+          },
           'recommendations': {
             'results': [
               film(4, 'Прибуття', 'Arrival', 2016),

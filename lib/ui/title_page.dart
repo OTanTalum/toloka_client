@@ -349,6 +349,7 @@ class _Info extends ConsumerWidget {
             ),
           ),
         OverviewBlock(group: catalog),
+        KeywordsBlock(group: catalog),
       ],
     );
   }

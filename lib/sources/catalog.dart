@@ -7,6 +7,7 @@ class CatalogQuery {
     required this.kind,
     this.genres = const {},
     this.anyGenre = false,
+    this.keywords = const {},
   });
 
   /// Без цього порога перші місця займають аматорські стрічки без оцінок.
@@ -18,6 +19,9 @@ class CatalogQuery {
   /// Досить одного з [genres], інакше потрібні всі.
   final bool anyGenre;
 
+  /// Досить одного з них: разом слова майже ніколи не трапляються.
+  final Set<int> keywords;
+
   /// Параметри запиту discover. Майбутні прем'єри не потрапляють.
   Map<String, String> parameters(DateTime now) {
     final date = kind == TitleKind.series
@@ -28,6 +32,7 @@ class CatalogQuery {
       '$date.lte': _day(now),
       'vote_count.gte': '$_minVotes',
       if (genres.isNotEmpty) 'with_genres': _join(genres, any: anyGenre),
+      if (keywords.isNotEmpty) 'with_keywords': _join(keywords, any: true),
     };
   }
 
@@ -37,8 +42,8 @@ class CatalogQuery {
   static String _join(Set<int> ids, {required bool any}) =>
       (ids.toList()..sort()).join(any ? '|' : ',');
 
-  (TitleKind, String, bool) get _key =>
-      (kind, _join(genres, any: false), anyGenre);
+  (TitleKind, String, bool, String) get _key =>
+      (kind, _join(genres, any: false), anyGenre, _join(keywords, any: true));
 
   @override
   bool operator ==(Object other) => other is CatalogQuery && other._key == _key;
