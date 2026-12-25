@@ -38,7 +38,7 @@ class FakeServer implements HttpClientAdapter {
         ? (failure!, null)
         : _handle(options, (body as Map?)?.cast() ?? const {});
     return ResponseBody.fromString(
-      status == 200 ? jsonEncode(value) : 'error',
+      status == 200 ? jsonEncode(value) : '${value ?? 'error'}\n',
       status,
     );
   }
@@ -47,7 +47,7 @@ class FakeServer implements HttpClientAdapter {
     final id = options.headers['X-Account'] as String? ?? '';
     final device = options.headers['X-Device'] as String? ?? '';
     final account = accounts[id];
-    if (account?.removed.contains(device) ?? false) return (403, null);
+    if (account?.removed[device] case final mark?) return (403, mark);
     final path = options.uri.pathSegments.skip(1).toList();
     switch ((options.method, path)) {
       case ('POST', ['sync']):
@@ -75,7 +75,7 @@ class FakeServer implements HttpClientAdapter {
         );
       case ('DELETE', ['devices', final target]):
         account?.devices.remove(target);
-        account?.removed.add(target);
+        account?.removed[target] = body['mark']! as String;
         if (account?.devices.isEmpty ?? false) accounts.remove(id);
         return (200, {});
       case ('POST', ['pairing']):
@@ -112,7 +112,9 @@ class FakeAccountData {
   final int createdAt;
   final records = <String, ({Map<String, Object?> record, int revision})>{};
   final devices = <String, String>{};
-  final removed = <String>{};
+
+  /// Номер пристрою та доказ від'єднання.
+  final removed = <String, String>{};
   int revision = 0;
   Map<String, Object?> cleared = {'at': 0, 'blob': ''};
 

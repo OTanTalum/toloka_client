@@ -131,6 +131,9 @@ class AccountServer {
     return devices;
   }
 
-  Future<void> remove(String device) =>
-      _client.call('DELETE', '/v2/devices/$device');
+  Future<void> remove(String device) async => _client.call(
+    'DELETE',
+    '/v2/devices/$device',
+    body: {'mark': await _client.removalMark(device)},
+  );
 }

@@ -45,6 +45,15 @@ class ServerClient {
     account.derive('sign'),
   );
 
+  late final _box = Box(account.derive('records'));
+
+  /// Доказ, що пристрій від'єднав хтось із ключем акаунта. Сервер віддає його
+  /// разом із відмовою: саму відмову може надіслати й роутер.
+  Future<String> removalMark(String device) =>
+      _box.seal(true, _removal(device));
+
+  static String _removal(String device) => 'removed|$device';
+
   /// [timeout] — скільки чекати на відповідь.
   Future<Map<String, Object?>> call(
     String method,
@@ -128,9 +137,14 @@ class ServerClient {
     } on DioException {
       throw const ServerException(ServerProblem.unreachable);
     }
+    if (response.statusCode == 403 &&
+        headers.isNotEmpty &&
+        await _box.open(response.data ?? '', _removal(account.device)) ==
+            true) {
+      throw const ServerException(ServerProblem.removed);
+    }
     if (response.statusCode != 200) {
       throw ServerException(switch (response.statusCode) {
-        403 => ServerProblem.removed,
         404 => ServerProblem.notFound,
         409 => ServerProblem.clock,
         410 => ServerProblem.taken,
