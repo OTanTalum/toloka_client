@@ -34,7 +34,7 @@ bool passesFilters(Release release, SearchQuery query) {
   final addedOn = release.addedOn;
   final season = query.season;
   final seasons = release.seasons;
-  return (query.year == null || release.year == query.year) &&
+  return query.years.contains(release.year) &&
       (season == null ||
           (seasons != null &&
               seasons.first <= season &&

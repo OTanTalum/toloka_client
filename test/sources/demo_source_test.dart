@@ -10,7 +10,7 @@ void main() {
 
   test('різні варіанти одного фільму лишаються окремими', () async {
     final result = await SearchService([DemoSource()])
-        .search(SearchQuery(title: 'дюна', year: 2021))
+        .search(SearchQuery(title: 'дюна', years: (from: 2021, to: 2021)))
         .last;
     expect(result.releases.map((r) => r.id), [
       'dune-4k',

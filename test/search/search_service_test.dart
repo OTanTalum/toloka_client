@@ -177,12 +177,21 @@ void main() {
       seasons: (first: 1, last: 3),
       sourceUrl: Uri.parse('https://example.com'),
     );
-    final result = await paged(
-      PagedSource([
-        [dune('s', '1')],
-        [wanted],
-      ]),
-    ).search(SearchQuery(title: 'дюна', year: 2024, season: 2)).last;
+    final result =
+        await paged(
+              PagedSource([
+                [dune('s', '1')],
+                [wanted],
+              ]),
+            )
+            .search(
+              SearchQuery(
+                title: 'дюна',
+                years: (from: 2024, to: 2024),
+                season: 2,
+              ),
+            )
+            .last;
     expect(result.releases.single.id, 'x');
     expect(result.sources.single.status, SourceStatus.ok);
   });
@@ -228,7 +237,9 @@ void main() {
     ]);
     final service = paged(source);
     await service.search(query).last;
-    await service.search(SearchQuery(title: 'дюна', year: 2021)).last;
+    await service
+        .search(SearchQuery(title: 'дюна', years: (from: 2021, to: 2021)))
+        .last;
     expect(source.requested, hasLength(2));
     await service.search(query, fresh: true).last;
     expect(source.requested, hasLength(4));

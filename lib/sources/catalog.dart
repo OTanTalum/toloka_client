@@ -8,10 +8,15 @@ class CatalogQuery {
     this.genres = const {},
     this.anyGenre = false,
     this.keywords = const {},
+    this.years = anyYears,
+    this.sort = SortOrder.newest,
   });
 
   /// Без цього порога перші місця займають аматорські стрічки без оцінок.
   static const _minVotes = 20;
+
+  /// Кілька захоплених голосів ще не роблять фільм найкращим.
+  static const _minRatingVotes = 200;
 
   final TitleKind kind;
   final Set<int> genres;
@@ -21,16 +26,37 @@ class CatalogQuery {
 
   /// Досить одного з них: разом слова майже ніколи не трапляються.
   final Set<int> keywords;
+  final Years years;
+
+  /// Лише з [SortOrder.inCatalog].
+  final SortOrder sort;
+
+  CatalogQuery sortedBy(SortOrder sort) => CatalogQuery(
+    kind: kind,
+    genres: genres,
+    anyGenre: anyGenre,
+    keywords: keywords,
+    years: years,
+    sort: sort,
+  );
 
   /// Параметри запиту discover. Майбутні прем'єри не потрапляють.
   Map<String, String> parameters(DateTime now) {
     final date = kind == TitleKind.series
         ? 'first_air_date'
         : 'primary_release_date';
+    final today = _day(now);
+    final last = '${years.to}-12-31';
+    final rated = sort == SortOrder.rating;
     return {
-      'sort_by': '$date.desc',
-      '$date.lte': _day(now),
-      'vote_count.gte': '$_minVotes',
+      'sort_by': switch (sort) {
+        SortOrder.popular => 'popularity.desc',
+        SortOrder.rating => 'vote_average.desc',
+        _ => '$date.desc',
+      },
+      if (years.from case final from?) '$date.gte': '$from-01-01',
+      '$date.lte': years.to != null && last.compareTo(today) < 0 ? last : today,
+      'vote_count.gte': '${rated ? _minRatingVotes : _minVotes}',
       if (genres.isNotEmpty) 'with_genres': _join(genres, any: anyGenre),
       if (keywords.isNotEmpty) 'with_keywords': _join(keywords, any: true),
     };
@@ -42,8 +68,14 @@ class CatalogQuery {
   static String _join(Set<int> ids, {required bool any}) =>
       (ids.toList()..sort()).join(any ? '|' : ',');
 
-  (TitleKind, String, bool, String) get _key =>
-      (kind, _join(genres, any: false), anyGenre, _join(keywords, any: true));
+  (TitleKind, String, bool, String, Years, SortOrder) get _key => (
+    kind,
+    _join(genres, any: false),
+    anyGenre,
+    _join(keywords, any: true),
+    years,
+    sort,
+  );
 
   @override
   bool operator ==(Object other) => other is CatalogQuery && other._key == _key;

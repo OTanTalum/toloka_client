@@ -3,6 +3,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../search/models.dart';
+import '../search/sorting.dart';
 import '../search/title_group.dart';
 import 'device.dart';
 import 'filter_sheet.dart';
@@ -13,6 +15,7 @@ import 'library_state.dart';
 import 'providers.dart';
 import 'release_actions.dart';
 import 'search_state.dart';
+import 'sort_chip.dart';
 import 'source_notice.dart';
 import 'theme.dart';
 import 'tiles.dart';
@@ -138,6 +141,16 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     showFilters(context);
                   },
                 ),
+                SortChip(
+                  options: const [
+                    SortOrder.quality,
+                    SortOrder.newest,
+                    SortOrder.popular,
+                    SortOrder.added,
+                  ],
+                  selected: state.sort,
+                  onSelected: notifier.setSort,
+                ),
                 for (final quality in state.filters.qualities)
                   _active(quality.label, () => notifier.toggleQuality(quality)),
                 if (state.filters.ukrainianAudio)
@@ -145,8 +158,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     'Українська',
                     () => notifier.setUkrainianAudio(value: false),
                   ),
-                if (state.filters.year case final year?)
-                  _active('Рік: $year', () => notifier.setYear(null)),
+                if (state.filters.years case final years when !years.isAny)
+                  _active(
+                    years.from == years.to
+                        ? 'Рік: ${years.from}'
+                        : 'Роки: ${formatYears(years)}',
+                    () => notifier.setYears(anyYears),
+                  ),
                 if (state.filters.season case final season?)
                   _active('Сезон $season', () => notifier.setSeason(null)),
                 if (state.filters.addedFrom case final date?)
@@ -181,10 +199,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   List<Widget> _results(SearchState state, double edge) {
     final result = state.result;
     if (result == null) return [_recent(edge)];
-    final groups = [
+    final groups = sortGroups([
       for (final group in groupReleases(result.releases))
         if (state.kind == null || group.kind == state.kind) group,
-    ];
+    ], state.sort);
     return [
       for (final report in result.sources)
         if (report.status.isError)

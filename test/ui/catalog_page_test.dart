@@ -44,6 +44,15 @@ void main() {
     await wait(tester);
     expect(find.byIcon(Icons.lock), findsOneWidget);
 
+    await tester.tap(find.text('За новизною'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('За оцінкою'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pumpAndSettle();
+    expect(seen.last.queryParameters['sort_by'], 'vote_average.desc');
+
     await tester.tap(find.text('Серіали'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();

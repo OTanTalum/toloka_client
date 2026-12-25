@@ -35,6 +35,16 @@ class FilterSheet extends ConsumerWidget {
       if (picked != null) notifier.setAddedFrom(picked);
     }
 
+    Future<({int? value})?> pickYear(String title, int? selected) =>
+        _pickNumber(
+          context,
+          title: title,
+          any: 'Будь-який рік',
+          // Наступний рік: релізи анонсованих фільмів.
+          values: [for (var y = DateTime.now().year + 1; y >= 1900; y--) y],
+          selected: selected,
+        );
+
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -80,23 +90,49 @@ class FilterSheet extends ConsumerWidget {
                     notifier.setUkrainianAudio(value: !filters.ukrainianAudio),
               ),
             ),
-            _heading(context, 'Рік виходу'),
-            _choice(
-              icon: Icons.movie_outlined,
-              label: filters.year?.toString() ?? 'Будь-який рік',
-              onPressed: () async {
-                final picked = await _pickNumber(
-                  context,
-                  title: 'Рік виходу',
-                  any: 'Будь-який рік',
-                  // Наступний рік: релізи анонсованих фільмів.
-                  values: [
-                    for (var y = DateTime.now().year + 1; y >= 1900; y--) y,
-                  ],
-                  selected: filters.year,
-                );
-                if (picked != null) notifier.setYear(picked.value);
-              },
+            _heading(context, 'Роки виходу'),
+            Wrap(
+              spacing: 8,
+              children: [
+                _choice(
+                  icon: Icons.movie_outlined,
+                  label: switch (filters.years.from) {
+                    null => 'Від року',
+                    final year => 'Від $year',
+                  },
+                  onPressed: () async {
+                    final picked = await pickYear(
+                      'Від року',
+                      filters.years.from,
+                    );
+                    if (picked == null) return;
+                    final from = picked.value;
+                    final to = filters.years.to;
+                    // Межі не можуть помінятися місцями.
+                    notifier.setYears((
+                      from: from,
+                      to: from != null && to != null && to < from ? from : to,
+                    ));
+                  },
+                ),
+                _choice(
+                  icon: Icons.movie_outlined,
+                  label: switch (filters.years.to) {
+                    null => 'До року',
+                    final year => 'До $year',
+                  },
+                  onPressed: () async {
+                    final picked = await pickYear('До року', filters.years.to);
+                    if (picked == null) return;
+                    final from = filters.years.from;
+                    final to = picked.value;
+                    notifier.setYears((
+                      from: from != null && to != null && from > to ? to : from,
+                      to: to,
+                    ));
+                  },
+                ),
+              ],
             ),
             _heading(context, 'Сезон'),
             _choice(
@@ -154,6 +190,7 @@ class FilterSheet extends ConsumerWidget {
     required VoidCallback onPressed,
   }) => Align(
     alignment: Alignment.centerLeft,
+    widthFactor: 1,
     child: ActionChip(
       avatar: Icon(icon, size: 18),
       label: Text(label),

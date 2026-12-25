@@ -10,7 +10,7 @@ class SearchFilters {
     this.qualities = const {},
     this.sources = const {},
     this.ukrainianAudio = false,
-    this.year,
+    this.years = anyYears,
     this.season,
     this.addedFrom,
   });
@@ -20,7 +20,7 @@ class SearchFilters {
   /// Порожня множина — усі джерела.
   final Set<String> sources;
   final bool ukrainianAudio;
-  final int? year;
+  final Years years;
   final int? season;
   final DateTime? addedFrom;
 
@@ -28,7 +28,7 @@ class SearchFilters {
       qualities.isEmpty &&
       sources.isEmpty &&
       !ukrainianAudio &&
-      year == null &&
+      years.isAny &&
       season == null &&
       addedFrom == null;
 
@@ -37,14 +37,14 @@ class SearchFilters {
     Set<Quality>? qualities,
     Set<String>? sources,
     bool? ukrainianAudio,
-    int? Function()? year,
+    Years? years,
     int? Function()? season,
     DateTime? Function()? addedFrom,
   }) => SearchFilters(
     qualities: qualities ?? this.qualities,
     sources: sources ?? this.sources,
     ukrainianAudio: ukrainianAudio ?? this.ukrainianAudio,
-    year: year == null ? this.year : year(),
+    years: years ?? this.years,
     season: season == null ? this.season : season(),
     addedFrom: addedFrom == null ? this.addedFrom : addedFrom(),
   );
@@ -55,6 +55,7 @@ class SearchState {
     this.title = '',
     this.filters = const SearchFilters(),
     this.kind,
+    this.sort = SortOrder.quality,
     this.result,
   });
 
@@ -64,6 +65,9 @@ class SearchState {
   /// null — і фільми, і серіали. Вибирає серед уже знайденого: ознаку
   /// серіалу може мати лише одна з роздач, тому її видно тільки у групі.
   final TitleKind? kind;
+
+  /// Впорядковує вже знайдене, нового запиту не потребує.
+  final SortOrder sort;
 
   /// null — пошук ще не запускали.
   final SearchResult? result;
@@ -100,7 +104,7 @@ class SearchNotifier extends Notifier<SearchState> {
   void setUkrainianAudio({required bool value}) =>
       _filter(state.filters.copyWith(ukrainianAudio: value));
 
-  void setYear(int? year) => _filter(state.filters.copyWith(year: () => year));
+  void setYears(Years years) => _filter(state.filters.copyWith(years: years));
 
   void setSeason(int? season) =>
       _filter(state.filters.copyWith(season: () => season));
@@ -112,6 +116,15 @@ class SearchNotifier extends Notifier<SearchState> {
     title: state.title,
     filters: state.filters,
     kind: kind,
+    sort: state.sort,
+    result: state.result,
+  );
+
+  void setSort(SortOrder sort) => state = SearchState(
+    title: state.title,
+    filters: state.filters,
+    kind: state.kind,
+    sort: sort,
     result: state.result,
   );
 
@@ -130,6 +143,7 @@ class SearchNotifier extends Notifier<SearchState> {
       title: title,
       filters: filters,
       kind: state.kind,
+      sort: state.sort,
       result: result,
     );
 
@@ -143,7 +157,7 @@ class SearchNotifier extends Notifier<SearchState> {
             qualities: filters.qualities,
             sources: filters.sources.isEmpty ? null : filters.sources,
             ukrainianAudio: filters.ukrainianAudio,
-            year: filters.year,
+            years: filters.years,
             season: filters.season,
             addedFrom: filters.addedFrom,
           ),

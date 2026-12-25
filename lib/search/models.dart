@@ -34,6 +34,33 @@ enum TitleKind {
 /// Сезони включно з межами: один сезон або діапазон на зразок «Сезони 1–3».
 typedef Seasons = ({int first, int last});
 
+/// Роки включно з межами; null — межі немає.
+typedef Years = ({int? from, int? to});
+
+const Years anyYears = (from: null, to: null);
+
+extension YearsRange on Years {
+  bool get isAny => this == anyYears;
+
+  /// Невідомий рік проходить, лише коли роки не обмежено.
+  bool contains(int? year) =>
+      isAny || (year != null && year >= (from ?? year) && year <= (to ?? year));
+}
+
+/// Порядок результатів. Без назви список іде з каталогу TMDB, який нічого
+/// не знає про роздачі, тож там є не всі варіанти.
+enum SortOrder {
+  quality('За якістю', inCatalog: false),
+  newest('За новизною'),
+  popular('За популярністю'),
+  rating('За оцінкою'),
+  added('Нещодавно додані', inCatalog: false);
+
+  const SortOrder(this.label, {this.inCatalog = true});
+  final String label;
+  final bool inCatalog;
+}
+
 /// Календарна дата без часу й часового поясу (зберігається як північ UTC).
 DateTime calendarDate(DateTime value) =>
     DateTime.utc(value.year, value.month, value.day);
@@ -92,7 +119,7 @@ class Release {
 class SearchQuery {
   SearchQuery({
     required this.title,
-    this.year,
+    this.years = anyYears,
     this.season,
     this.sources,
     this.qualities = const {},
@@ -102,7 +129,7 @@ class SearchQuery {
   }) : addedFrom = addedFrom == null ? null : calendarDate(addedFrom);
 
   final String title;
-  final int? year;
+  final Years years;
   final int? season;
 
   /// Ідентифікатори джерел; null — усі підключені.
