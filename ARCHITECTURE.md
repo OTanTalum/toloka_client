@@ -131,6 +131,7 @@ toloka_client/
       toloka_source.dart
       site_client.dart
       source_http.dart
+      icon_filter.dart
       request_queue.dart
       artwork_finder.dart
       availability.dart

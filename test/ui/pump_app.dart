@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/main.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/demo_source.dart';
+import 'package:toloka_client/sources/icon_filter.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/database.dart';
@@ -93,6 +94,19 @@ class KeyedMagnets extends DemoSource {
   );
 }
 
+/// Не ходить у мережу й лишає всі зображення.
+class KeepIcons implements IconFilter {
+  const KeepIcons();
+
+  @override
+  Duration get timeout => Duration.zero;
+  @override
+  Future<List<Screenshot>> withoutIcons(
+    List<Screenshot> images, {
+    required CancelSignal cancel,
+  }) async => images;
+}
+
 class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 
@@ -163,6 +177,7 @@ Future<void> pumpApp(
         meteredProvider.overrideWithValue(AsyncData(metered)),
         torrentPlayerProvider.overrideWithValue(player),
         imageCacheCleanerProvider.overrideWithValue(clearImages ?? () async {}),
+        iconFilterProvider.overrideWithValue(const KeepIcons()),
         imageLoaderProvider.overrideWithValue(images ?? (_) => testImage),
         if (opener != null) linkOpenerProvider.overrideWithValue(opener),
         ...overrides,

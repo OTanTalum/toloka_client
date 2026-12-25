@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../sources/icon_filter.dart';
+
 /// Ширина, до якої зменшується широке зображення в пам'яті.
 const wideImageWidth = 1280;
 
@@ -20,9 +22,9 @@ Future<bool> isWideImage(ImageProvider image) {
   }
 
   listener = ImageStreamListener((info, _) {
-    final ratio = info.image.width / info.image.height;
+    final (width, height) = (info.image.width, info.image.height);
     info.dispose();
-    finish(ratio > 1.3 && ratio < 3);
+    finish(!isIconSize(width, height) && width > height * 1.3);
   }, onError: (_, _) => finish(false));
   stream.addListener(listener);
   return result.future;
