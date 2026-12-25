@@ -349,6 +349,8 @@ void main() {
         await press(LogicalKeyboardKey.select);
         expect(find.text('Показати повністю').hitTestable(), findsOneWidget);
       }
+      // Рекомендації на екрані ще перевіряються.
+      await wait();
     });
   }
 

@@ -45,6 +45,16 @@ class Tmdb {
     return parseTmdbCast(await _page(title, cancel));
   }
 
+  /// Що TMDB радить подивитися після цього фільму чи серіалу.
+  Future<List<TmdbTitle>> findRecommendations(
+    TitleGroup group, {
+    required CancelSignal cancel,
+  }) async {
+    final title = await _find(group, cancel, urgent: true);
+    if (title == null) return const [];
+    return parseTmdbRecommendations(await _page(title, cancel));
+  }
+
   /// Жанри й опис українською. Якщо українського опису немає — англійський.
   /// null — фільму немає або збіг непевний.
   Future<TmdbDetails?> findDetails(
@@ -72,10 +82,11 @@ class Tmdb {
     return (genres: found.genres, overview: english, translated: false);
   }
 
-  /// Опис, жанри й актори однією відповіддю; черга її пам'ятає.
+  /// Опис, жанри, актори й рекомендації однією відповіддю; черга її
+  /// пам'ятає.
   Future<String> _page(TmdbTitle title, CancelSignal cancel) => _get(
     _path(title),
-    {'append_to_response': _credits(title.kind)},
+    {'append_to_response': '${_credits(title.kind)},recommendations'},
     cancel,
     urgent: true,
   );
@@ -260,6 +271,17 @@ List<TmdbActor> parseTmdbCast(String body) {
     return null;
   }).take(limit).toList();
 }
+
+/// Без постера плитка нічого не каже про незнайомий фільм.
+List<TmdbTitle> parseTmdbRecommendations(String body) => [
+  for (final title in _parse(
+    body,
+    'results',
+    within: const ['recommendations'],
+    _title,
+  ))
+    if (title.artwork.poster != null) title,
+];
 
 /// Спершу найвідоміше. Без ток-шоу, новин і появ у ролі самого себе.
 List<TmdbRole> parseTmdbFilmography(String body) {

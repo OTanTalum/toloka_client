@@ -11,6 +11,7 @@ import 'motion.dart';
 import 'overview_block.dart';
 import 'poster_image.dart';
 import 'providers.dart';
+import 'recommendations_block.dart';
 import 'release_actions.dart';
 import 'screenshots.dart';
 import 'theme.dart';
@@ -202,6 +203,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                 // Ряди гортаються від краю до краю екрана.
                 ScreenshotsBlock(group: group),
                 CastBlock(group: group),
+                RecommendationsBlock(group: group),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: metrics.edge),
                   child: Cascade(
