@@ -235,10 +235,83 @@ void main() {
         },
       }),
     );
-    expect((first.name, first.character), ('A', 'Paul'));
+    expect((first.name, first.role), ('A', 'Paul'));
     expect('${first.photo}', 'https://image.tmdb.org/t/p/h632/a.jpg');
-    expect(second.character, 'Chani');
-    expect((third.character, third.photo), (null, null));
+    expect(second.role, 'Chani');
+    expect((third.role, third.photo), (null, null));
+  });
+
+  test('знімальна група: режисери перші, посади однієї людини разом', () {
+    final film = parseTmdbCrew(
+      jsonEncode({
+        'credits': {
+          'crew': [
+            {'id': 1, 'name': 'A', 'job': 'Producer', 'profile_path': '/a.jpg'},
+            {'id': 2, 'name': 'B', 'job': 'Original Music Composer'},
+            {'id': 3, 'name': 'C', 'job': 'Stunts'},
+            {'id': 1, 'name': 'A', 'job': 'Director'},
+            {'id': 4, 'name': 'D', 'job': 'Novel'},
+          ],
+        },
+      }),
+    );
+    expect(
+      [for (final p in film) (p.name, p.role)],
+      [('A', 'Режисер, продюсер'), ('D', 'Автор книги'), ('B', 'Композитор')],
+    );
+    expect('${film.first.photo}', 'https://image.tmdb.org/t/p/h632/a.jpg');
+    expect(film.every((p) => p.crew), isTrue);
+  });
+
+  test('у серіалі лишаються режисери з найбільшою кількістю серій', () {
+    final crew = parseTmdbCrew(
+      jsonEncode({
+        'created_by': [
+          {'id': 9, 'name': 'Автор'},
+        ],
+        'aggregate_credits': {
+          'crew': [
+            for (var i = 1; i <= 8; i++)
+              {
+                'id': i,
+                'name': '$i',
+                'jobs': [
+                  {'job': 'Director', 'episode_count': i},
+                  {'job': 'Story Editor', 'episode_count': 50},
+                ],
+              },
+          ],
+        },
+      }),
+    );
+    expect([for (final p in crew) p.name], ['8', '7', '6', '5', '4', 'Автор']);
+    expect(crew.last.role, 'Автор серіалу');
+  });
+
+  test('роботи людини у групі: одна плитка на фільм з усіма посадами', () {
+    Map<String, Object?> work(int id, String job, int votes) => {
+      'id': id,
+      'media_type': 'movie',
+      'title': 'F$id',
+      'vote_count': votes,
+      'job': job,
+    };
+    final works = parseTmdbFilmography(
+      jsonEncode({
+        'cast': [work(5, '', 999)],
+        'crew': [
+          work(1, 'Writer', 10),
+          work(1, 'Director', 10),
+          work(2, 'Director', 500),
+          work(3, 'Thanks', 900),
+        ],
+      }),
+      crew: true,
+    );
+    expect(
+      [for (final w in works) (w.title.title, w.role)],
+      [('F2', 'Режисер'), ('F1', 'Режисер, сценарист')],
+    );
   });
 
   test('фільмографія без повторів, ток-шоу й появ у ролі себе', () {

@@ -11,18 +11,19 @@ import 'providers.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
-/// Сторінка актора: усі його фільми й серіали. Кольорові є на трекерах.
+/// Сторінка актора чи учасника знімальної групи: фільми й серіали з ним. Кольорові є на трекерах.
 class PersonPage extends ConsumerWidget {
-  const PersonPage({super.key, required this.actor, required this.heroTag});
+  const PersonPage({super.key, required this.person, required this.heroTag});
 
-  final TmdbActor actor;
+  final TmdbPerson person;
   final Object heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final metrics = TileMetrics.of(context, tv: tv);
-    final found = ref.watch(filmographyProvider(actor.id));
+    final works = filmographyProvider((id: person.id, crew: person.crew));
+    final found = ref.watch(works);
     final roles = found.value ?? const <TmdbRole>[];
     final text = Theme.of(context).textTheme;
     return Scaffold(
@@ -46,7 +47,7 @@ class PersonPage extends ConsumerWidget {
                         tag: heroTag,
                         child: ClipRRect(
                           borderRadius: tileRadius,
-                          child: PersonPhoto(url: actor.photo),
+                          child: PersonPhoto(url: person.photo),
                         ),
                       ),
                     ),
@@ -56,7 +57,7 @@ class PersonPage extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 8,
                       children: [
-                        Text(actor.name, style: text.headlineMedium),
+                        Text(person.name, style: text.headlineMedium),
                         const Text(
                           'Фільмів із замком немає на трекерах.',
                           style: TextStyle(color: AppColors.textSecondary),
@@ -86,8 +87,7 @@ class PersonPage extends ConsumerWidget {
                           if (found.hasError)
                             FilledButton(
                               autofocus: tv,
-                              onPressed: () =>
-                                  ref.invalidate(filmographyProvider(actor.id)),
+                              onPressed: () => ref.invalidate(works),
                               child: const Text('Спробувати ще'),
                             ),
                         ],
@@ -98,11 +98,11 @@ class PersonPage extends ConsumerWidget {
             PosterGrid(
               itemCount: roles.length,
               itemBuilder: (_, index) {
-                final (:title, :character) = roles[index];
+                final (:title, :role) = roles[index];
                 return CatalogTile(
                   key: ValueKey((title.kind, title.id)),
                   title: title,
-                  note: character,
+                  note: role,
                   heroPrefix: 'person',
                   autofocus: tv && index == 0,
                 );

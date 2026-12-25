@@ -10,6 +10,7 @@ import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/ui/missing_notice.dart';
 import 'package:toloka_client/ui/person_page.dart';
@@ -20,6 +21,7 @@ import 'package:toloka_client/ui/tiles.dart';
 import 'package:toloka_client/ui/title_page.dart';
 import 'package:toloka_client/ui/tv_layout.dart';
 
+import '../sources/fake_http.dart';
 import 'fake_tmdb.dart';
 import 'pump_app.dart';
 
@@ -300,6 +302,65 @@ void main() {
     await wait();
     expect(find.byType(PersonPage), findsNothing);
     expect(find.byType(ReleaseRow), findsWidgets);
+  });
+
+  testWidgets('режисер стоїть першим у групі й веде до своїх робіт', (
+    tester,
+  ) async {
+    await pumpApp(tester, tmdb: fakeTmdb());
+    Future<void> wait() async {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    await wait();
+    expect(find.text('Знімальна група'), findsOneWidget);
+    expect(find.text('Режисер, сценарист'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Дені Вільнев')).dx,
+      lessThan(tester.getCenter(find.text('Ганс Ціммер')).dx),
+    );
+    await tester.tap(find.text('Дені Вільнев'));
+    await tester.pumpAndSettle();
+    await wait();
+    final page = find.byType(PersonPage);
+    expect(
+      find.descendant(of: page, matching: find.text('Прибуття')),
+      // Назва буває й на місці ще не завантаженого постера.
+      findsWidgets,
+    );
+    // Це його роль, а не робота в групі.
+    expect(
+      find.descendant(of: page, matching: find.text('Вонка')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('після збою TMDB блоки з’являються самі', (tester) async {
+    var fail = true;
+    final (dio, _) = fakeDio((request) {
+      if (fail) return reply('', status: 500);
+      return reply(
+        request.uri.path.endsWith('multi')
+            ? '{"results": [{"id": 1, "media_type": "movie", "title": "Дюна", '
+                  '"original_title": "Dune", "release_date": "2021-01-01"}]}'
+            : '{"overview": "Опис", "genres": [], "credits": {"cast": '
+                  '[{"id": 7, "name": "Зендея"}], "crew": []}}',
+      );
+    });
+    await pumpApp(tester, tmdb: Tmdb(dio, 'k'));
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Актори'), findsNothing);
+    fail = false;
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Зендея'), findsOneWidget);
   });
 
   for (final tv in [false, true]) {

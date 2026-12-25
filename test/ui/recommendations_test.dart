@@ -35,7 +35,7 @@ void main() {
     // Блок одразу за нижнім краєм: список його вже підготував.
     await pumpApp(
       tester,
-      size: const Size(400, 1150),
+      size: const Size(400, 1400),
       sources: [site],
       tmdb: fakeTmdb(),
     );

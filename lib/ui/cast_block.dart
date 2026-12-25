@@ -11,46 +11,70 @@ import 'providers.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
-/// Актори фільму з TMDB. Якщо їх немає, блок не займає місця.
-class CastBlock extends ConsumerWidget {
-  const CastBlock({super.key, required this.group});
+/// Актори та знімальна група з TMDB. Кого немає, той ряд не займає місця.
+class PeopleBlock extends ConsumerWidget {
+  const PeopleBlock({super.key, required this.group});
 
   final TitleGroup group;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _PeopleRail(
+        title: 'Актори',
+        people: ref.watch(castProvider(group)).value ?? const [],
+      ),
+      _PeopleRail(
+        title: 'Знімальна група',
+        people: ref.watch(crewProvider(group)).value ?? const [],
+      ),
+    ],
+  );
+}
+
+class _PeopleRail extends ConsumerWidget {
+  const _PeopleRail({required this.title, required this.people});
+
+  final String title;
+  final List<TmdbPerson> people;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cast = ref.watch(castProvider(group)).value ?? const <TmdbActor>[];
-    if (cast.isEmpty) return const SizedBox.shrink();
+    if (people.isEmpty) return const SizedBox.shrink();
     final tv = ref.watch(isTvProvider);
     const width = 112.0;
     return TileRail(
-      title: 'Актори',
-      itemCount: cast.length,
+      title: title,
+      itemCount: people.length,
       itemWidth: width,
       itemHeight: PosterTile.height(context, width, tv: tv),
-      itemBuilder: (_, index) => _ActorTile(
-        actor: cast[index],
-        // Той самий актор може мати дві ролі.
-        heroTag: 'actor/$index/${cast[index].id}',
+      itemBuilder: (_, index) => _PersonTile(
+        person: people[index],
+        // Та сама людина може бути в обох рядах, а актор мати дві ролі.
+        heroTag: '$title/$index/${people[index].id}',
       ),
     );
   }
 }
 
-class _ActorTile extends ConsumerWidget {
-  const _ActorTile({required this.actor, required this.heroTag});
+class _PersonTile extends ConsumerWidget {
+  const _PersonTile({required this.person, required this.heroTag});
 
-  final TmdbActor actor;
+  final TmdbPerson person;
   final Object heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = Theme.of(context).textTheme.titleSmall;
-    final character = actor.character;
+    final role = person.role;
     return FocusableTile(
-      label: [actor.name, if (character != null) 'роль: $character'].join(', '),
+      label: [
+        person.name,
+        if (role != null) person.crew ? role : 'роль: $role',
+      ].join(', '),
       onTap: () => Navigator.of(context).push<void>(
-        fadeRoute(context, PersonPage(actor: actor, heroTag: heroTag)),
+        fadeRoute(context, PersonPage(person: person, heroTag: heroTag)),
       ),
       builder: (_, focused) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,20 +85,20 @@ class _ActorTile extends ConsumerWidget {
               focused: focused,
               child: ImageHero(
                 tag: heroTag,
-                child: PersonPhoto(url: actor.photo),
+                child: PersonPhoto(url: person.photo),
               ),
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            actor.name,
+            person.name,
             maxLines: ref.watch(isTvProvider) ? 1 : 2,
             overflow: TextOverflow.ellipsis,
             style: style,
           ),
-          if (character != null)
+          if (role != null)
             Text(
-              character,
+              role,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: style?.copyWith(
