@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
@@ -22,6 +21,7 @@ import 'kind_chips.dart';
 import 'library_state.dart';
 import 'providers.dart';
 import 'release_actions.dart';
+import 'remote_field.dart';
 import 'search_state.dart';
 import 'sort_chip.dart';
 import 'source_notice.dart';
@@ -125,36 +125,25 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     };
     // Оцінки знає лише TMDB.
     final rated = ref.watch(tmdbProvider) != null;
-    void move(TraversalDirection direction) =>
-        FocusManager.instance.primaryFocus?.focusInDirection(direction);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CallbackShortcuts(
-          // Інакше поле вводу не відпускає фокус пульта.
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                move(TraversalDirection.down),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                move(TraversalDirection.up),
-          },
-          child: TextField(
-            controller: _text,
-            focusNode: _textFocus,
-            // З клавіатурою можна одразу писати.
-            autofocus: ref.watch(isDesktopProvider),
-            textInputAction: TextInputAction.search,
-            // Стандартна дія повертає фокус у меню телевізора.
-            onEditingComplete: () {},
-            onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              hintText: 'Фільм або серіал',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: IconButton(
-                tooltip: 'Шукати',
-                icon: const Icon(Icons.arrow_forward),
-                onPressed: _submit,
-              ),
+        RemoteField(
+          controller: _text,
+          focusNode: _textFocus,
+          // З клавіатурою можна одразу писати.
+          autofocus: ref.watch(isDesktopProvider),
+          textInputAction: TextInputAction.search,
+          // Фокус переводить _submit.
+          onEditingComplete: () {},
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            hintText: 'Фільм або серіал',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(
+              tooltip: 'Шукати',
+              icon: const Icon(Icons.arrow_forward),
+              onPressed: _submit,
             ),
           ),
         ),
