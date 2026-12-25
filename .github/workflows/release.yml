@@ -15,8 +15,13 @@ jobs:
     secrets:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
 
+  linux:
+    uses: ./.github/workflows/linux.yml
+    secrets:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+
   release:
-    needs: windows
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -85,6 +90,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nsis
           makensis -DAPP="$PWD/build/app-windows" -DOUT="$PWD/dist/toloka-setup.exe" windows/installer.nsi
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.new
+        with:
+          name: toloka-linux-x64
+          path: dist
       - name: Publish
         if: steps.version.outputs.new
         run: |

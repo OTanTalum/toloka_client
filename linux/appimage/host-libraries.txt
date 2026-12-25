@@ -1,0 +1,64 @@
+# Бібліотеки, які AppImage бере із системи: вони є скрізь, де є робочий стіл із
+# GTK 3, і мають пасувати до її драйверів, тем і звуку.
+
+# C і C++
+ld-linux-x86-64.so.*
+libc.so.*
+libm.so.*
+libdl.so.*
+libpthread.so.*
+libresolv.so.*
+librt.so.*
+libstdc++.so.*
+libgcc_s.so.*
+
+# Відеодрайвери та все, що вони завантажують самі
+libGL.so.*
+libGLX.so.*
+libGLdispatch.so.*
+libEGL.so.*
+libdrm.so.*
+libgbm.so.*
+libudev.so.*
+libexpat.so.*
+libz.so.*
+libzstd.so.*
+liblzma.so.*
+libX*.so.*
+libxcb*.so.*
+libxkbcommon.so.*
+libwayland-*.so.*
+
+# GTK 3
+libgtk-3.so.*
+libgdk-3.so.*
+libgdk_pixbuf-2.0.so.*
+libglib-2.0.so.*
+libgio-2.0.so.*
+libgobject-2.0.so.*
+libgmodule-2.0.so.*
+libatk*.so.*
+libatspi.so.*
+libcairo*.so.*
+libpango*.so.*
+libharfbuzz.so.*
+libfreetype.so.*
+libfontconfig.so.*
+libfribidi.so.*
+libgraphite2.so.*
+libthai.so.*
+libdatrie.so.*
+libpixman-1.so.*
+libpng16.so.*
+libepoxy.so.*
+libdbus-1.so.*
+libsystemd.so.*
+libcap.so.*
+libffi.so.*
+libpcre2-8.so.*
+libmount.so.*
+libblkid.so.*
+libselinux.so.*
+
+# Звук
+libasound.so.*
