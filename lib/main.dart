@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'licenses.dart';
 import 'log.dart';
 import 'torrent/desktop_engine.dart';
 import 'torrent/torrent_player.dart';
@@ -23,11 +23,7 @@ Future<void> main() async {
   logUncaughtErrors();
   await _openLog();
   MediaKit.ensureInitialized();
-  LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks([
-      'Manrope',
-    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
-  });
+  LicenseRegistry.addLicense(bundledLicenses);
   final tv = await detectTv();
   runApp(
     ProviderScope(

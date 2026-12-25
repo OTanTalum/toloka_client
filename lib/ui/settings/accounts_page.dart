@@ -170,6 +170,20 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                   ),
                 ),
               ),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: FocusFrame(
+                  child: ListTile(
+                    leading: const Icon(Icons.description_outlined),
+                    title: const Text('Ліцензії'),
+                    subtitle: const Text('Кінотолока вільна, за GPL-3.0'),
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Кінотолока',
+                    ),
+                  ),
+                ),
+              ),
               if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
             ],
           ),
