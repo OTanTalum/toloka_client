@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -231,7 +232,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final player = _player = Player(
       configuration: const PlayerConfiguration(bufferSize: _bufferBytes),
     );
-    if (!_tv) _controller = VideoController(player);
+    if (!_tv) {
+      _controller = VideoController(
+        player,
+        // На Linux звичайне «auto» пробує й непридатні декодери, а їхні помилки
+        // не відрізнити від пошкодженого файлу.
+        configuration: VideoControllerConfiguration(
+          hwdec: Platform.isLinux ? 'auto-safe' : null,
+        ),
+      );
+    }
     _errors = player.stream.error.listen((message) {
       debugPrint('Player: $message');
       // Помилки окремих доріжок не зупиняють уже запущене відео.

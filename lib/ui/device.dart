@@ -25,6 +25,11 @@ Future<bool> detectTv() async {
 
 /// Мобільний інтернет: 4K автоматично не вибирається.
 final meteredProvider = StreamProvider<bool>((ref) async* {
+  // Там стан мережі знає лише NetworkManager, а він є не скрізь.
+  if (Platform.isLinux) {
+    yield false;
+    return;
+  }
   final connectivity = Connectivity();
   try {
     yield _isMobile(await connectivity.checkConnectivity());

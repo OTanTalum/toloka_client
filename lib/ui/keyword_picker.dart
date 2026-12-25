@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../sources/keywords.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
+import 'device.dart';
 import 'providers.dart';
+import 'remote_field.dart';
 import 'theme.dart';
 
 /// null — вікно закрито без вибору.
@@ -98,7 +100,8 @@ class _KeywordPickerState extends ConsumerState<_KeywordPicker> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: TextField(
+              child: RemoteField(
+                autofocus: ref.watch(isTvProvider),
                 onChanged: _search,
                 decoration: const InputDecoration(
                   hintText: 'Слово українською або англійською',
