@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../log.dart';
+
 /// Те, що виводу на телевізорі потрібно від плеєра.
 abstract interface class VideoEngine {
   Future<String> get(String property);
@@ -185,7 +187,7 @@ class TvVideo with WidgetsBindingObserver {
     _queue = _queue.then((_) async {
       if (_attached == 0 || _drawn || _unsupported) return;
       if (await _engine.get('vid') != 'no') return;
-      debugPrint('TvVideo: no hardware decoder, drawing with mpv');
+      appLog.add('Відео', 'немає апаратного декодера, малює mpv');
       _unsupported = true;
       await _apply();
     });

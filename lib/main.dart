@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:path_provider/path_provider.dart';
 
+import 'log.dart';
 import 'torrent/desktop_engine.dart';
 import 'torrent/torrent_player.dart';
 import 'ui/desktop.dart';
@@ -16,6 +20,8 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  logUncaughtErrors();
+  await _openLog();
   MediaKit.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
@@ -25,6 +31,7 @@ Future<void> main() async {
   final tv = await detectTv();
   runApp(
     ProviderScope(
+      observers: const [LogObserver()],
       overrides: [
         isTvProvider.overrideWithValue(tv),
         if (runsOnDesktop) ...[
@@ -37,6 +44,16 @@ Future<void> main() async {
       child: const ReleaseSearchApp(),
     ),
   );
+}
+
+/// Без журналу застосунок має запуститися однаково.
+Future<void> _openLog() async {
+  try {
+    final directory = await getApplicationSupportDirectory();
+    appLog.attach(File('${directory.path}/errors.log'));
+  } catch (e) {
+    appLog.add('Журнал', e);
+  }
 }
 
 class ReleaseSearchApp extends ConsumerStatefulWidget {

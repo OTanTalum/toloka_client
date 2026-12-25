@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../log.dart';
 
 /// Тека, у якій лежить застосунок.
 Directory get applicationDirectory => File(Platform.resolvedExecutable).parent;
@@ -59,7 +60,7 @@ class DesktopEngine {
     process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .listen((line) => debugPrint('Engine: $line'));
+        .listen((line) => appLog.add('Рушій', line));
     process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())

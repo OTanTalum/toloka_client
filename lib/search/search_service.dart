@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../log.dart';
 import '../sources/release_source.dart';
 import 'matching.dart';
 import 'models.dart';
@@ -93,9 +94,19 @@ class SearchService {
         failure = SourceStatus.timeout;
       } on SourceException catch (e) {
         failure = e.status;
-      } catch (_) {
+        // Найчастіше це означає, що сайт змінив сторінку. Скасований запит
+        // теж завершується збоєм, але це не помилка.
+        if (!cancel.isCancelled &&
+            const {
+              SourceStatus.parseError,
+              SourceStatus.failed,
+            }.contains(e.status)) {
+          appLog.add(source.displayName, e);
+        }
+      } catch (e, stack) {
         // Збій одного адаптера не має ховати результати інших.
         failure = SourceStatus.failed;
+        appLog.add(source.displayName, e, stack);
       }
       if (controller.isClosed || !controller.hasListener) return;
       reports[source.id] = _report(
