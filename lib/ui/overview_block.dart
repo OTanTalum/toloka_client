@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../search/models.dart';
 import '../search/title_group.dart';
+import '../sources/catalog.dart';
+import '../sources/tmdb.dart';
+import 'catalog_page.dart';
 import 'device.dart';
+import 'motion.dart';
 import 'providers.dart';
 import 'theme.dart';
 
-/// Жанри з TMDB. Якщо їх немає, рядок не займає місця.
-class GenresLine extends ConsumerWidget {
-  const GenresLine({super.key, required this.group});
+/// Жанри з TMDB, кожен веде до своєї добірки. Якщо їх немає, блок не займає
+/// місця.
+class GenresBlock extends ConsumerWidget {
+  const GenresBlock({super.key, required this.group});
 
   final TitleGroup group;
 
@@ -17,11 +23,33 @@ class GenresLine extends ConsumerWidget {
     final genres = ref.watch(detailsProvider(group)).value?.genres ?? const [];
     if (genres.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Text(
-        genres.join(', '),
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: AppColors.textSecondary),
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final genre in genres)
+            ActionChip(
+              label: Text(genre.name),
+              tooltip: 'Новинки жанру',
+              onPressed: () => _open(context, genre),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _open(BuildContext context, TmdbTag genre) {
+    final queries = {
+      for (final kind in TitleKind.values)
+        if (matchingGenres(genre.id, from: group.kind, to: kind) case final ids
+            when ids.isNotEmpty)
+          kind: CatalogQuery(kind: kind, genres: ids, anyGenre: true),
+    };
+    Navigator.of(context).push<void>(
+      fadeRoute(
+        context,
+        CatalogPage(title: genre.name, queries: queries, kind: group.kind),
       ),
     );
   }

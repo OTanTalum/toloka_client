@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../search/models.dart';
 import '../sources/tmdb.dart';
 import 'cast_block.dart';
+import 'catalog_tile.dart';
 import 'device.dart';
 import 'motion.dart';
-import 'poster_image.dart';
 import 'providers.dart';
-import 'release_actions.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
@@ -60,7 +58,7 @@ class PersonPage extends ConsumerWidget {
                       children: [
                         Text(actor.name, style: text.headlineMedium),
                         const Text(
-                          'Кольорові можна дивитися, сірих немає на трекерах.',
+                          'Фільмів із замком немає на трекерах.',
                           style: TextStyle(color: AppColors.textSecondary),
                         ),
                       ],
@@ -99,124 +97,18 @@ class PersonPage extends ConsumerWidget {
           else
             PosterGrid(
               itemCount: roles.length,
-              itemBuilder: (_, index) => _RoleTile(
-                key: ValueKey((roles[index].title.kind, roles[index].title.id)),
-                role: roles[index],
-                autofocus: tv && index == 0,
-              ),
+              itemBuilder: (_, index) {
+                final (:title, :character) = roles[index];
+                return CatalogTile(
+                  key: ValueKey((title.kind, title.id)),
+                  title: title,
+                  note: character,
+                  heroPrefix: 'person',
+                  autofocus: tv && index == 0,
+                );
+              },
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
-        ],
-      ),
-    );
-  }
-}
-
-class _RoleTile extends ConsumerWidget {
-  const _RoleTile({super.key, required this.role, required this.autofocus});
-
-  static const _grey = ColorFilter.matrix([
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-
-  final TmdbRole role;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final title = role.title;
-    final state = ref.watch(availabilityProvider(CatalogRequest(title)));
-    final group = state.value;
-    final checking = state.isLoading && !state.hasValue && !state.hasError;
-    final missing = state.hasValue && group == null;
-    final tag = 'person/${title.kind.name}/${title.id}';
-    final style = Theme.of(context).textTheme.titleSmall;
-    final name = missing ? AppColors.textSecondary : AppColors.text;
-    final details = [
-      if (title.year case final year?) '$year',
-      if (title.kind == TitleKind.series) title.kind.label,
-      ?role.character,
-    ].join(' · ');
-
-    final placeholder = TitlePlaceholder(name: title.title);
-    final image = switch (title.artwork.poster) {
-      null => placeholder,
-      final url => RemoteImage(
-        url: url,
-        cacheWidth: 500,
-        placeholder: placeholder,
-      ),
-    };
-    return FocusableTile(
-      autofocus: autofocus,
-      label: [
-        title.title,
-        if (details.isNotEmpty) details,
-        if (checking)
-          'перевіряємо наявність'
-        else if (missing)
-          'немає на трекерах'
-        else if (group == null)
-          'наявність невідома, натисніть, щоб перевірити',
-      ].join(', '),
-      onTap: group != null
-          ? () => ref.openTitle(group, heroTag: tag)
-          : state.hasError
-          ? () => ref.invalidate(availabilityProvider(CatalogRequest(title)))
-          : null,
-      builder: (_, focused) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: TileFrame(
-              focused: focused,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (group != null)
-                    ImageHero(tag: tag, child: image)
-                  else if (missing)
-                    Opacity(
-                      opacity: 0.45,
-                      child: ColorFiltered(colorFilter: _grey, child: image),
-                    )
-                  else
-                    Opacity(opacity: 0.7, child: image),
-                  Positioned(
-                    left: 8,
-                    top: 8,
-                    child: switch (group?.quality) {
-                      final quality? => TileBadge(quality.label),
-                      _ when checking => const TileBadge('Перевіряємо…'),
-                      _ when missing => const TileBadge('Немає'),
-                      _ when group == null => const TileBadge('Не перевірено'),
-                      _ => const SizedBox.shrink(),
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title.title,
-            maxLines: ref.watch(isTvProvider) ? 1 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: style?.copyWith(color: name),
-          ),
-          Text(
-            details,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style?.copyWith(
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
         ],
       ),
     );

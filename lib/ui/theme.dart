@@ -115,7 +115,11 @@ ThemeData appTheme({bool tv = false}) {
       backgroundColor: AppColors.surfaceHigh,
       selectedColor: AppColors.accent,
       checkmarkColor: AppColors.background,
-      side: BorderSide.none,
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => states.contains(WidgetState.focused)
+            ? const BorderSide(color: AppColors.text, width: 2)
+            : BorderSide.none,
+      ),
       shape: const StadiumBorder(),
     ),
     bottomSheetTheme: const BottomSheetThemeData(

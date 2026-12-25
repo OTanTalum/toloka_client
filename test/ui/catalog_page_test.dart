@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/ui/catalog_page.dart';
+import 'package:toloka_client/ui/catalog_tile.dart';
+import 'package:toloka_client/ui/tiles.dart';
+import 'package:toloka_client/ui/title_page.dart';
+
+import 'fake_tmdb.dart';
+import 'pump_app.dart';
+
+/// Паузи між запитами минають лише разом із часом тесту.
+Future<void> wait(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('жанр веде до добірки, фільм без торенту під замком', (
+    tester,
+  ) async {
+    final seen = <Uri>[];
+    await pumpApp(tester, tmdb: fakeTmdb(seen: seen));
+    await tester.tap(find.byType(PosterTile).first);
+    await tester.pumpAndSettle();
+    await wait(tester);
+    await tester.tap(find.widgetWithText(ActionChip, 'Фантастика'));
+    // Індикатор наступної сторінки крутиться, доки вона не прийде.
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(CatalogPage), findsOneWidget);
+    final first = seen.firstWhere((uri) => uri.path == '/3/discover/movie');
+    expect(first.queryParameters['with_genres'], '878');
+    // Друга сторінка довантажилася сама.
+    expect(find.byType(CatalogTile), findsNWidgets(3));
+    expect(find.byIcon(Icons.lock), findsOneWidget);
+
+    await tester.tap(find.text('Вонка').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Перевірити ще раз'));
+    await tester.pumpAndSettle();
+    await wait(tester);
+    expect(find.byIcon(Icons.lock), findsOneWidget);
+
+    await tester.tap(find.text('Серіали'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Нічого не знайдено'), findsOneWidget);
+    expect(seen.last.queryParameters['with_genres'], '10765');
+
+    await tester.tap(find.text('Фільми').last);
+    await wait(tester);
+    await tester.tap(find.text('Дюна').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(TitlePage), findsOneWidget);
+    await wait(tester);
+  });
+
+  testWidgets('до жанру й фільму добірки можна дійти пультом', (tester) async {
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await wait(tester);
+    }
+
+    await pumpApp(
+      tester,
+      size: const Size(960, 540),
+      tv: true,
+      tmdb: fakeTmdb(),
+    );
+    await wait(tester);
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.select);
+    await press(LogicalKeyboardKey.arrowUp);
+    await press(LogicalKeyboardKey.select);
+    expect(find.byType(CatalogPage), findsOneWidget);
+    await press(LogicalKeyboardKey.select);
+    expect(find.byType(CatalogPage), findsNothing);
+    expect(find.byType(TitlePage), findsOneWidget);
+  });
+}

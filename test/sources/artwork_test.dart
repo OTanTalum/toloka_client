@@ -166,19 +166,19 @@ void main() {
       }
 
       final (translated, two) = await details(ukrainian: 'Пустельна планета.');
-      expect(translated!.genres, ['Фантастика']);
+      expect(translated!.genres, [(id: 878, name: 'Фантастика')]);
       expect(translated.overview, 'Пустельна планета.');
       expect(translated.translated, isTrue);
       expect(two, hasLength(2));
 
       final (fallback, three) = await details(ukrainian: ' ');
-      expect(fallback!.genres, ['Фантастика']);
+      expect(fallback!.genres.single.name, 'Фантастика');
       expect(fallback.overview, 'A desert planet.');
       expect(fallback.translated, isFalse);
       expect(three, hasLength(3));
 
       final (failed, _) = await details(ukrainian: '', englishStatus: 500);
-      expect(failed!.genres, ['Фантастика']);
+      expect(failed!.genres.single.name, 'Фантастика');
       expect(failed.overview, isNull);
     });
 

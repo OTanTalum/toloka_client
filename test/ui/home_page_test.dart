@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -11,7 +10,6 @@ import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
-import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/ui/person_page.dart';
 import 'package:toloka_client/ui/poster_image.dart';
@@ -21,7 +19,7 @@ import 'package:toloka_client/ui/tiles.dart';
 import 'package:toloka_client/ui/title_page.dart';
 import 'package:toloka_client/ui/tv_layout.dart';
 
-import '../sources/fake_http.dart';
+import 'fake_tmdb.dart';
 import 'pump_app.dart';
 
 WatchEntry sintel({required int minute}) {
@@ -282,9 +280,12 @@ void main() {
     await tester.pumpAndSettle();
     await wait();
     expect(find.text('4K'), findsOneWidget);
-    expect(find.text('Немає'), findsOneWidget);
+    expect(find.byIcon(Icons.lock), findsOneWidget);
 
     await tester.tap(find.text('Вонка').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('торенту ще немає'), findsOneWidget);
+    await tester.tap(find.text('Закрити'));
     await tester.pumpAndSettle();
     expect(find.byType(PersonPage), findsOneWidget);
     await tester.tap(
@@ -329,7 +330,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       await wait();
-      expect(find.text('Фантастика, Пригоди'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Фантастика'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Пригоди'), findsOneWidget);
       expect(find.text('Опис із TMDB'), findsOneWidget);
       if (tv) {
         await press(LogicalKeyboardKey.arrowDown);
@@ -430,6 +432,9 @@ void main() {
       await wait();
       await press(tester, LogicalKeyboardKey.arrowRight);
       await press(tester, LogicalKeyboardKey.select);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.byType(PersonPage), findsOneWidget);
       await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.select);
@@ -523,51 +528,6 @@ class _LongName extends DemoSource {
           sourceUrl: Uri.https('a.test'),
         ),
       ]);
-}
-
-Tmdb fakeTmdb({String overview = 'Пол Атрід летить на Арракіс.'}) {
-  Map<String, Object?> film(int id, String title, String original, int year) =>
-      {
-        'id': id,
-        'media_type': 'movie',
-        'title': title,
-        'original_title': original,
-        'release_date': '$year-01-01',
-        'poster_path': '/$id.jpg',
-        'character': 'X',
-      };
-  final dune = film(1, 'Дюна', 'Dune', 2021);
-  final (dio, _) = fakeDio(
-    (request) => reply(
-      jsonEncode(switch (request.uri.path) {
-        '/3/search/multi' => {
-          'results': [
-            dune,
-            film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
-          ],
-        },
-        '/3/movie/1' || '/3/movie/3' => {
-          'overview': overview,
-          'genres': [
-            {'id': 878, 'name': 'Фантастика'},
-            {'id': 12, 'name': 'Пригоди'},
-          ],
-          'credits': {
-            'cast': [
-              {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},
-              for (var i = 0; i < 6; i++)
-                {'id': 10 + i, 'name': 'Актор $i', 'character': 'Y'},
-            ],
-          },
-        },
-        final path when path.startsWith('/3/person/') => {
-          'cast': [dune, film(2, 'Вонка', 'Wonka', 2023)],
-        },
-        final path => throw StateError(path),
-      }),
-    ),
-  );
-  return Tmdb(dio, 'key');
 }
 
 class _Series extends DemoSource {

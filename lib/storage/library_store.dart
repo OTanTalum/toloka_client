@@ -51,6 +51,9 @@ class LibraryStore {
   static const _availableAge = Duration(days: 14);
   static const _missingAge = Duration(days: 3);
 
+  /// Давній фільм навряд чи з'явиться на трекерах за кілька днів.
+  static const _oldMissingAge = Duration(days: 14);
+
   static const _subtitles = 'subtitles';
   static const _delayPrefix = 'subtitle-delay:';
 
@@ -196,12 +199,21 @@ class LibraryStore {
     final saved = await cachedList(_availabilityId(title));
     if (saved == null) return null;
     final age = DateTime.now().difference(saved.fetchedAt);
-    final limit = saved.releases.isEmpty ? _missingAge : _availableAge;
+    final old = (title.year ?? DateTime.now().year) < DateTime.now().year - 1;
+    final limit = saved.releases.isNotEmpty
+        ? _availableAge
+        : old
+        ? _oldMissingAge
+        : _missingAge;
     return age > limit ? null : saved.releases;
   }
 
   Future<void> saveAvailability(TmdbTitle title, List<Release> releases) =>
       cacheList(_availabilityId(title), releases);
+
+  Future<void> forgetAvailability(TmdbTitle title) => (_db.delete(
+    _db.cachedLists,
+  )..where((t) => t.id.equals(_availabilityId(title)))).go();
 
   /// Після підключення джерела відсутнє могло з'явитися.
   Future<void> clearAvailability() => (_db.delete(
