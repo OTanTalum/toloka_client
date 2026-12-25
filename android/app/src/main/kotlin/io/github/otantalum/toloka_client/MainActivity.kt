@@ -13,7 +13,9 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val streamer by lazy { TorrentStreamer(File(noBackupFilesDir, "torrents"), File(cacheDir, "last-video")) }
+    private val streamer by lazy {
+        TorrentStreamer(File(noBackupFilesDir, "torrents"), File(cacheDir, "last-video"), maxBytes = MAX_VIDEO_BYTES)
+    }
     private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
 
     /** Фільм, відкритий у плеєрі. */
@@ -144,5 +146,8 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val NOTIFICATIONS_ASKED = "notifications_asked"
+
+        /** На телефонах і телевізорах мало пам'яті, а фільм у 4K буває понад 40 ГБ. */
+        const val MAX_VIDEO_BYTES = 2L * 1024 * 1024 * 1024
     }
 }

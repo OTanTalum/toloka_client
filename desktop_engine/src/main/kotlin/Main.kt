@@ -29,7 +29,7 @@ fun main(args: Array<String>) {
     val lock = FileOutputStream(File(root, "lock"))
     lock.channel.lock()
 
-    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES, ::createSparse, reopenFile = !WINDOWS)
+    val streamer = TorrentStreamer(File(root, "torrents"), File(root, "last-video"), SPARE_BYTES, createFile = ::createSparse, reopenFile = !WINDOWS)
     val worker = Executors.newSingleThreadExecutor()
     worker.execute { streamer.recover() }
     val checkpoints = Executors.newSingleThreadScheduledExecutor()
