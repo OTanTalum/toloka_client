@@ -5,6 +5,11 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define NAME "Пошук релізів"
+; Так застосунок звався до версії 1.10: від нього лишаються ярлики, а під час
+; встановлення може бути відкрите старе вікно.
+!define OLD_NAME "Пошук релізів"
+; Теку, запис у реєстрі й назву .exe не змінюємо: за ними інсталятор знаходить
+; уже встановлений застосунок.
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\toloka_client"
 
 Name "${NAME}"
@@ -27,8 +32,11 @@ SetCompressor /SOLID lzma
 !macro CloseApp
   retry:
   FindWindow $0 "FLUTTER_RUNNER_WIN32_WINDOW" "${NAME}"
+  ${If} $0 == 0
+    FindWindow $0 "FLUTTER_RUNNER_WIN32_WINDOW" "${OLD_NAME}"
+  ${EndIf}
   StrCmp $0 0 closed
-  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Закрийте «${NAME}» і натисніть OK." /SD IDCANCEL IDOK retry
+  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Закрийте застосунок і натисніть OK." /SD IDCANCEL IDOK retry
   Abort
   closed:
 !macroend
@@ -94,6 +102,8 @@ FunctionEnd
   Delete "$INSTDIR\tmdb.key"
   RMDir /r "$INSTDIR\data"
   RMDir /r "$INSTDIR\engine"
+  Delete "$SMPROGRAMS\${OLD_NAME}.lnk"
+  Delete "$DESKTOP\${OLD_NAME}.lnk"
 !macroend
 
 Section

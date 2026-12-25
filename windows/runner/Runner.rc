@@ -89,6 +89,8 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+            // CompanyName і ProductName задають теку з базою та входами
+            // (%APPDATA%\otantalum\toloka_client), тож їх не змінюємо.
             VALUE "CompanyName", "otantalum" "\0"
             VALUE "FileDescription", "Пошук релізів" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
