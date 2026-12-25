@@ -11,7 +11,6 @@ import 'advisor_state.dart';
 import 'device.dart';
 import 'film_strip.dart';
 import 'formatting.dart';
-import 'home_page.dart';
 import 'motion.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -81,11 +80,11 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> {
   }
 }
 
-class _NoCatalog extends ConsumerWidget {
+class _NoCatalog extends StatelessWidget {
   const _NoCatalog();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Center(
+  Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -93,20 +92,9 @@ class _NoCatalog extends ConsumerWidget {
         children: [
           const Icon(Icons.theaters, size: 56, color: AppColors.textSecondary),
           Text(
-            'Радник порівнює фільми за каталогом TMDB',
+            'У цій збірці немає каталогу фільмів',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const Text(
-            'Додайте ключ TMDB у налаштуваннях, щоб він запрацював.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
-          FilledButton(
-            autofocus: ref.watch(isTvProvider),
-            onPressed: () =>
-                ref.read(homeTabProvider.notifier).open(HomeTab.settings),
-            child: const Text('Відкрити налаштування'),
           ),
         ],
       ),

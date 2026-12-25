@@ -86,14 +86,6 @@ class AccountsPage extends ConsumerWidget {
               ),
             ),
             const _ClearCacheCard(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
-              child: Text(
-                'Каталог TMDB',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            const _TmdbKeyCard(),
             if (ref.watch(updaterProvider) case final updater?) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
@@ -182,102 +174,6 @@ class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
       onTap: _clear,
     ),
   );
-}
-
-class _TmdbKeyCard extends ConsumerStatefulWidget {
-  const _TmdbKeyCard();
-
-  @override
-  ConsumerState<_TmdbKeyCard> createState() => _TmdbKeyCardState();
-}
-
-class _TmdbKeyCardState extends ConsumerState<_TmdbKeyCard> {
-  final _key = TextEditingController();
-  bool _busy = false;
-  String? _message;
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save(String key) async {
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
-    String? message;
-    try {
-      await ref.read(tmdbKeyProvider.notifier).save(key);
-    } on SourceException catch (e) {
-      message = e.status == SourceStatus.blocked
-          ? 'ключ не прийнято'
-          : statusText(e.status);
-    } catch (_) {
-      message = statusText(SourceStatus.failed);
-    }
-    if (!mounted) return;
-    if (message == null) _key.clear();
-    setState(() {
-      _busy = false;
-      _message = message;
-    });
-  }
-
-  void _submit() {
-    final key = _key.text.trim();
-    if (key.isEmpty) {
-      setState(() => _message = 'введіть ключ');
-    } else {
-      _save(key);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final saved = ref.watch(tmdbKeyProvider).isNotEmpty;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            Text(
-              'Ключ: ${_message ?? (saved ? 'збережено' : 'не задано')}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Text(
-              'Дає описи, жанри, акторів і більше постерів. '
-              'Ключ зберігається лише на цьому пристрої.',
-            ),
-            if (_busy) const LinearProgressIndicator(),
-            if (saved)
-              OutlinedButton(
-                onPressed: _busy ? null : () => _save(''),
-                child: const Text('Видалити ключ'),
-              )
-            else ...[
-              TextField(
-                controller: _key,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                onSubmitted: (_) => _busy ? null : _submit(),
-                decoration: const InputDecoration(labelText: 'Ключ API'),
-              ),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: const Text('Зберегти ключ'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _UpdateCard extends ConsumerStatefulWidget {
