@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
-import 'package:toloka_client/ui/next_episode.dart';
-import 'package:toloka_client/ui/theme.dart';
+import 'package:toloka_client/ui/common/theme.dart';
+import 'package:toloka_client/ui/player/next_episode.dart';
 
 const TorrentVideo video = (
   index: 2,

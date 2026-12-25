@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/ui/home_page.dart';
-import 'package:toloka_client/ui/start_page.dart';
-import 'package:toloka_client/ui/theme.dart';
-import 'package:toloka_client/ui/tiles.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/common/theme.dart';
+import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/home/home_page.dart';
+import 'package:toloka_client/ui/home/start_page.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'pump_app.dart';
 

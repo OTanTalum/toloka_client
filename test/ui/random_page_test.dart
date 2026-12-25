@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/ui/advisor/random_page.dart';
 import 'package:toloka_client/ui/providers.dart';
-import 'package:toloka_client/ui/random_page.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'fake_tmdb.dart';
 import 'pump_app.dart';

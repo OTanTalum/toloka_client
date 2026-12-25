@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:toloka_client/storage/subtitle_settings.dart';
 import 'package:toloka_client/torrent/subtitle_tracks.dart';
-import 'package:toloka_client/ui/next_episode.dart';
-import 'package:toloka_client/ui/player_controls.dart';
+import 'package:toloka_client/ui/common/theme.dart';
+import 'package:toloka_client/ui/player/next_episode.dart';
+import 'package:toloka_client/ui/player/player_controls.dart';
+import 'package:toloka_client/ui/player/subtitle_overlay.dart';
 import 'package:toloka_client/ui/providers.dart';
-import 'package:toloka_client/ui/subtitle_overlay.dart';
-import 'package:toloka_client/ui/theme.dart';
 
 import 'fake_player.dart';
 import 'fake_subtitles.dart';

@@ -5,7 +5,7 @@ import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/storage/library_store.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'fake_tmdb.dart';
 import 'pump_app.dart';

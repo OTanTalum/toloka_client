@@ -20,14 +20,14 @@ import '../sources/site_client.dart';
 import '../sources/tmdb.dart';
 import '../sources/toloka_source.dart';
 import '../sources/utp_source.dart';
-import '../storage/credentials.dart';
 import '../storage/cookie_session.dart';
+import '../storage/credentials.dart';
 import '../storage/database.dart';
 import '../storage/library_store.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
-import 'wide_image.dart';
+import 'common/wide_image.dart';
 
 /// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
 const _demo = bool.fromEnvironment('DEMO');

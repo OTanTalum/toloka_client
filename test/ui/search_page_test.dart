@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/ui/player_page.dart';
-import 'package:toloka_client/ui/search_state.dart';
-import 'package:toloka_client/ui/tiles.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/player/player_page.dart';
+import 'package:toloka_client/ui/search/search_state.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'pump_app.dart';
 

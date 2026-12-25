@@ -7,10 +7,10 @@ import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
-import 'package:toloka_client/ui/catalog_tile.dart';
-import 'package:toloka_client/ui/search_state.dart';
-import 'package:toloka_client/ui/tiles.dart';
-import 'package:toloka_client/ui/title_page.dart';
+import 'package:toloka_client/ui/common/catalog_tile.dart';
+import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/search/search_state.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
 
 import '../sources/fake_http.dart';
 import 'fake_tmdb.dart';
