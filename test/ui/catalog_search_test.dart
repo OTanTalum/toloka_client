@@ -1,10 +1,40 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/ui/catalog_tile.dart';
-import 'package:toloka_client/ui/tiles.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/sources/demo_source.dart';
+import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/sources/tmdb.dart';
+import 'package:toloka_client/ui/catalog_tile.dart';
+import 'package:toloka_client/ui/search_state.dart';
+import 'package:toloka_client/ui/tiles.dart';
+import 'package:toloka_client/ui/title_page.dart';
+
+import '../sources/fake_http.dart';
 import 'fake_tmdb.dart';
 import 'pump_app.dart';
+
+/// Відповідає, лише коли [ready] завершено.
+class SlowSite extends DemoSource {
+  final ready = Completer<void>();
+  final queries = <String>[];
+
+  @override
+  Duration get timeout => const Duration(minutes: 1);
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    queries.add(query.title);
+    await ready.future;
+    return super.search(query, cancel: cancel);
+  }
+}
 
 /// Індикатори крутяться, доки відповіді не прийдуть, тож просто минає час.
 Future<void> wait(WidgetTester tester) async {
@@ -79,13 +109,19 @@ void main() {
     final seen = <Uri>[];
     await pumpApp(tester, tmdb: fakeTmdb(seen: seen));
     await search(tester, 'дюна');
+    // Спершу фільми з каталогу, далі те, чого він не знає.
     List<int?> years() => [
+      for (final tile in tester.widgetList<CatalogTile>(
+        find.byType(CatalogTile),
+      ))
+        tile.title.year,
       for (final tile in tester.widgetList<PosterTile>(find.byType(PosterTile)))
         tile.group.year,
     ];
-    expect(years(), hasLength(3));
+    expect(years(), [2021, 2024, 1984]);
+    expect(find.text('Ще на трекерах'), findsOneWidget);
 
-    await tester.tap(find.text('За якістю'));
+    await tester.tap(find.text('За збігом'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('За оцінкою'));
     await wait(tester);
@@ -94,10 +130,61 @@ void main() {
 
     await toggleGenre(tester, 'Фантастика');
     expect(years(), [2024, 2021]);
-    expect(find.textContaining('TMDB не впізнав: 1'), findsOneWidget);
     await toggleGenre(tester, 'Пригоди');
     expect(years(), [2024]);
     expect(seen.where((uri) => uri.path.contains('/discover/')), isEmpty);
+  });
+
+  testWidgets('каталог видно раніше за відповідь трекерів', (tester) async {
+    final site = SlowSite();
+    await pumpApp(tester, tmdb: fakeTmdb(), sources: [site]);
+    await openTab(tester, 'Пошук');
+    await tester.enterText(find.byType(TextField), 'дюна');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(CatalogTile), findsNWidgets(2));
+    expect(find.text('Перевіряємо…'), findsNWidgets(2));
+    expect(find.textContaining('шукаємо на трекерах'), findsOneWidget);
+
+    site.ready.complete();
+    await wait(tester);
+    expect(find.text('Перевіряємо…'), findsNothing);
+    expect(find.text('4K'), findsNWidgets(2));
+    // Плитки взяли роздачі зі спільного пошуку й нічого не питали самі.
+    expect(site.queries, ['дюна']);
+    await tester.tap(find.byType(CatalogTile).first);
+    await wait(tester);
+    expect(find.byType(TitlePage), findsOneWidget);
+  });
+
+  testWidgets('фільму без роздач — замок, фільтр якості його ховає', (
+    tester,
+  ) async {
+    await pumpApp(tester, tmdb: fakeTmdb());
+    await search(tester, 'sintel');
+    await wait(tester);
+    // Sintel каталог не знає, але знайдене на трекері лишається.
+    expect(find.byType(PosterTile), findsOneWidget);
+    expect(find.byType(CatalogTile), findsNWidgets(2));
+    ProviderScope.containerOf(tester.element(find.byType(TextField)))
+        .read(searchProvider.notifier)
+        .toggleQuality(Quality.hd720);
+    await wait(tester);
+    expect(find.byType(CatalogTile), findsNothing);
+    expect(find.byType(PosterTile), findsOneWidget);
+  });
+
+  testWidgets('без відповіді TMDB лишається знайдене на трекерах', (
+    tester,
+  ) async {
+    final (dio, _) = fakeDio((_) => reply('', status: 500));
+    await pumpApp(tester, tmdb: Tmdb(dio, 'key'));
+    await search(tester, 'дюна');
+    await wait(tester);
+    expect(find.byType(PosterTile), findsNWidgets(3));
+    expect(find.textContaining('TMDB не відповідає'), findsOneWidget);
   });
 
   testWidgets('без ключа TMDB жанрів у фільтрах немає', (tester) async {

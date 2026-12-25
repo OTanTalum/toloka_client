@@ -229,6 +229,26 @@ final catalogFactsProvider = FutureProvider.autoDispose
           );
     }, retry: (_, _) => null);
 
+/// Фільми й серіали каталогу за назвою.
+final catalogSearchProvider = StreamProvider.autoDispose
+    .family<List<TmdbTitle>, String>((ref, query) {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return ref.watch(tmdbProvider)?.searchTitles(query, cancel: cancel) ??
+          Stream.value(const []);
+    }, retry: (_, _) => null);
+
+/// Ключові слова фільму з каталогу.
+final titleKeywordsProvider = FutureProvider.autoDispose
+    .family<Set<int>, CatalogRequest>((ref, request) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+              .watch(tmdbProvider)
+              ?.titleKeywords(request.title, cancel: cancel) ??
+          const {};
+    }, retry: (_, _) => null);
+
 typedef CatalogList = ({List<TmdbTitle> titles, bool hasMore, bool failed});
 
 /// Добірка з каталогу TMDB, яка довантажується сторінками.

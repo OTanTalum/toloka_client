@@ -68,14 +68,10 @@ class Tmdb {
     return (
       genres: title.genres,
       rating: title.rating,
-      keywords: {
-        if (keywords)
-          // Та сама відповідь знадобиться сторінці фільму.
-          for (final tag in _keywords(
-            await _page(title, cancel, urgent: false),
-          ))
-            tag.id,
-      },
+      // Та сама відповідь знадобиться сторінці фільму.
+      keywords: keywords
+          ? await titleKeywords(title, cancel: cancel)
+          : const <int>{},
     );
   }
 
@@ -202,6 +198,49 @@ class Tmdb {
     '${Uri(path: 'movie/$film', queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
     cancel,
   );
+
+  /// Фільми й серіали за назвою: список росте з кожною сторінкою.
+  Stream<List<TmdbTitle>> searchTitles(
+    String query, {
+    required CancelSignal cancel,
+  }) async* {
+    const maxPages = 3;
+    final found = <(TitleKind, int), TmdbTitle>{};
+    // Рік у запиті TMDB вважає частиною назви й нічого не знаходить. Але
+    // спершу шукаємо як є: «Той, що біжить по лезу 2049» має число в назві.
+    final dated = RegExp(r'^(.+?)\s+\(?((?:19|20)\d\d)\)?$').firstMatch(query);
+    final attempts = <({String name, int? year})>[
+      (name: query, year: null),
+      if (dated != null) (name: dated[1]!, year: int.parse(dated[2]!)),
+    ];
+    for (final (:name, :year) in attempts) {
+      for (var page = 1; page <= maxPages; page++) {
+        final body = await _get(
+          'search/multi',
+          {'query': name, if (page > 1) 'page': '$page'},
+          cancel,
+          urgent: true,
+        );
+        for (final title in parseTmdbSearch(body)) {
+          if (year != null && title.year != year) continue;
+          found.putIfAbsent((title.kind, title.id), () => title);
+        }
+        if (found.isNotEmpty) yield List.unmodifiable(found.values);
+        if (!_hasMore(body)) break;
+      }
+      if (found.isNotEmpty) return;
+    }
+    yield const [];
+  }
+
+  /// Номери ключових слів фільму чи серіалу.
+  Future<Set<int>> titleKeywords(
+    TmdbTitle title, {
+    required CancelSignal cancel,
+  }) async => {
+    for (final tag in _keywords(await _page(title, cancel, urgent: false)))
+      tag.id,
+  };
 
   /// Сторінка добірки за [query], перша має номер 1.
   Future<CatalogResults> discover(
@@ -337,13 +376,15 @@ TmdbDetails parseTmdbDetails(String body) {
 /// Сторінка добірки. У ній самі фільми або самі серіали, тип не вказано.
 CatalogResults parseCatalogPage(String body, TitleKind kind) => (
   titles: _parse(body, 'results', (m) => _title(m, kind: kind)),
-  hasMore: switch (jsonDecode(body)) {
-    // Далі п'ятисотої сторінки TMDB не віддає.
-    {'page': final int page, 'total_pages': final int total} =>
-      page < total && page < 500,
-    _ => false,
-  },
+  hasMore: _hasMore(body),
 );
+
+bool _hasMore(String body) => switch (jsonDecode(body)) {
+  // Далі п'ятисотої сторінки TMDB не віддає.
+  {'page': final int page, 'total_pages': final int total} =>
+    page < total && page < 500,
+  _ => false,
+};
 
 /// Усі ключові слова зі сторінки фільму чи серіалу. Англійський опис
 /// запитується без них.

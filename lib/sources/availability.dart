@@ -94,20 +94,74 @@ class AvailabilityFinder {
 
   static TitleGroup? _match(List<Release> releases, TmdbTitle title) =>
       groupReleases(releases.where(isVideo))
-          .where((group) => _isSame(group, title))
+          .where((group) => _isSame(group, _names(group), title))
           .firstOrNull;
+}
 
-  static bool _isSame(TitleGroup group, TmdbTitle title) {
-    if (group.kind != title.kind) return false;
-    if (!group.names.map(normalName).any(title.names.contains)) return false;
-    final year = group.year;
-    final expected = title.year;
-    if (year == null || expected == null) return group.kind == TitleKind.series;
-    // Пізній сезон має свій рік, але перший виходить разом із серіалом.
-    final laterSeason =
-        group.kind == TitleKind.series && group.seasons?.first != 1;
-    return laterSeason ? year >= expected - 1 : (year - expected).abs() <= 1;
+Set<String> _names(TitleGroup group) => {...group.names.map(normalName)};
+
+/// [names] — готовий результат [_names]: під час зіставлення двох списків
+/// групу порівнюють багато разів.
+bool _isSame(TitleGroup group, Set<String> names, TmdbTitle title) {
+  if (group.kind != title.kind) return false;
+  if (!names.any(title.names.contains)) return false;
+  final year = group.year;
+  final expected = title.year;
+  if (year == null || expected == null) return group.kind == TitleKind.series;
+  // Пізній сезон має свій рік, але перший виходить разом із серіалом.
+  final laterSeason =
+      group.kind == TitleKind.series && group.seasons?.first != 1;
+  return laterSeason ? year >= expected - 1 : (year - expected).abs() <= 1;
+}
+
+/// Фільм із каталогу та його роздачі; null — серед знайденого їх немає.
+typedef CatalogMatch = ({TmdbTitle title, TitleGroup? group});
+
+/// Знаходить для кожного фільму каталогу його роздачі серед уже знайдених.
+/// Групи, яким фільму не знайшлося, потрапляють до `others`.
+({List<CatalogMatch> titles, List<TitleGroup> others}) matchCatalog(
+  List<TmdbTitle> titles,
+  List<TitleGroup> groups,
+) {
+  int distance(TitleGroup group, TmdbTitle title) =>
+      group.year == null || title.year == null
+      ? 0
+      : (group.year! - title.year!).abs();
+
+  final found = <int, TitleGroup>{};
+  final others = <TitleGroup>[];
+  for (final group in groups) {
+    // Книжка чи саундтрек може мати ту саму назву й рік.
+    final names = group.releases.any(isVideo)
+        ? _names(group)
+        : const <String>{};
+    int? best;
+    for (final (index, title) in titles.indexed) {
+      if (_isSame(group, names, title) &&
+          (best == null ||
+              distance(group, title) < distance(group, titles[best]))) {
+        best = index;
+      }
+    }
+    if (best == null) {
+      others.add(group);
+      continue;
+    }
+    final previous = found[best];
+    final closer =
+        previous == null ||
+        distance(group, titles[best]) < distance(previous, titles[best]);
+    if (closer) found[best] = group;
+    // Друга група того самого фільму не має зникнути.
+    if (previous != null) others.add(closer ? previous : group);
   }
+  return (
+    titles: [
+      for (final (index, title) in titles.indexed)
+        (title: title, group: found[index]),
+    ],
+    others: others,
+  );
 }
 
 final _latin = RegExp('[a-zA-Z]');

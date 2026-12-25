@@ -185,19 +185,7 @@ class PosterTile extends ConsumerWidget {
                     tag: heroTag,
                     child: PosterImage(group: group),
                   ),
-                  Positioned(
-                    left: 8,
-                    top: 8,
-                    child: Row(
-                      spacing: 4,
-                      children: [
-                        if (group.quality case final quality?)
-                          TileBadge(quality.label),
-                        if (group.ukrainian case final ukrainian?)
-                          TileBadge(ukrainian.badge),
-                      ],
-                    ),
-                  ),
+                  Positioned(left: 8, top: 8, child: GroupBadges(group: group)),
                 ],
               ),
             ),
@@ -223,6 +211,22 @@ class PosterTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Найкраща якість і українська доріжка серед роздач.
+class GroupBadges extends StatelessWidget {
+  const GroupBadges({super.key, required this.group});
+
+  final TitleGroup group;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 4,
+    children: [
+      if (group.quality case final quality?) TileBadge(quality.label),
+      if (group.ukrainian case final ukrainian?) TileBadge(ukrainian.badge),
+    ],
+  );
 }
 
 /// Плитка 16:9 «Продовжити перегляд» із прогресом.

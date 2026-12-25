@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/availability.dart';
 import 'package:toloka_client/sources/demo_source.dart';
@@ -267,5 +268,32 @@ void main() {
       }),
     );
     expect([for (final r in roles) r.title.title], ['Big', 'Small']);
+  });
+
+  test('роздачі розкладаються за фільмами каталогу, решта лишається', () {
+    var id = 0;
+    Release release(String title) => describeRelease(
+      id: '${id++}',
+      source: 'a',
+      title: title,
+      sourceUrl: Uri.https('a.test'),
+    );
+    final old = catalog('Дюна', '1984-12-14', original: 'Dune');
+    final fresh = catalog('Дюна', '2021-09-15', original: 'Dune');
+    final (:titles, :others) = matchCatalog(
+      [fresh, old, dune],
+      groupReleases([
+        release('Дюна / Dune (1984) DVDRip Ukr'),
+        release('Дюна / Dune (2021) BDRip 1080p Ukr'),
+        // Той самий фільм з іншим роком не зникає.
+        release('Дюна / Dune (2020) BDRip 720p Ukr'),
+        release('Френк Герберт - Дюна (2021) [FB2]'),
+      ]),
+    );
+    expect([for (final m in titles) m.group?.year], [2021, 1984, null]);
+    expect(
+      [for (final group in others) group.releases.single.title],
+      [contains('(2020)'), contains('FB2')],
+    );
   });
 }

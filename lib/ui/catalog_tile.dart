@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
+import '../search/title_group.dart';
 import '../sources/tmdb.dart';
 import 'device.dart';
 import 'motion.dart';
@@ -20,9 +21,21 @@ class CatalogTile extends ConsumerWidget {
     required this.heroPrefix,
     this.note,
     this.autofocus = false,
+    this.found,
+    this.searching = false,
+    this.complete = false,
   });
 
   final TmdbTitle title;
+
+  /// Уже знайдені роздачі: перевіряти трекери не треба.
+  final TitleGroup? found;
+
+  /// Трекери ще шукають за назвою, і [found] може з'явитися.
+  final bool searching;
+
+  /// Чи має [found] усі роздачі.
+  final bool complete;
 
   /// Відрізняє ту саму плитку в різних блоках однієї сторінки.
   final String heroPrefix;
@@ -34,7 +47,12 @@ class CatalogTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final availability = availabilityProvider(CatalogRequest(title));
-    final state = ref.watch(availability);
+    // Доки йде спільний пошук, окремий запит на кожну плитку зайвий.
+    final state = found != null
+        ? AsyncData(found)
+        : searching
+        ? const AsyncLoading<TitleGroup?>()
+        : ref.watch(availability);
     final group = state.value;
     // Після «Перевірити ще раз» попередня відповідь уже нічого не каже.
     final checking = state.isLoading;
@@ -50,6 +68,7 @@ class CatalogTile extends ConsumerWidget {
 
     final placeholder = TitlePlaceholder(name: title.title);
     final image = switch (title.artwork.poster) {
+      null when group != null => PosterImage(group: group),
       null => placeholder,
       final url => RemoteImage(
         url: url,
@@ -70,7 +89,11 @@ class CatalogTile extends ConsumerWidget {
           'наявність невідома, натисніть, щоб перевірити',
       ].join(', '),
       onTap: group != null
-          ? () => ref.openTitle(group, heroTag: tag)
+          ? () => ref.openTitle(
+              group,
+              heroTag: tag,
+              complete: found != null && complete,
+            )
           : missing
           ? () => _explainLock(context, ref)
           : state.hasError
@@ -95,12 +118,10 @@ class CatalogTile extends ConsumerWidget {
                   Positioned(
                     left: 8,
                     top: 8,
-                    child: switch (group?.quality) {
-                      final quality? => TileBadge(quality.label),
+                    child: switch (group) {
+                      final group? => GroupBadges(group: group),
                       _ when checking => const TileBadge('Перевіряємо…'),
-                      _ when group == null && !missing => const TileBadge(
-                        'Не перевірено',
-                      ),
+                      _ when !missing => const TileBadge('Не перевірено'),
                       _ => const SizedBox.shrink(),
                     },
                   ),

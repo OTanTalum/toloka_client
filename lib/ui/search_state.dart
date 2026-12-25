@@ -81,7 +81,7 @@ class SearchState {
     this.title = '',
     this.filters = const SearchFilters(),
     this.kind,
-    this.sort = SortOrder.quality,
+    this.sort = SortOrder.match,
     this.result,
   });
 

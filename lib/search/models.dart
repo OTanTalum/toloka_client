@@ -50,6 +50,8 @@ extension YearsRange on Years {
 /// Порядок результатів. Без назви список іде з каталогу TMDB, який нічого
 /// не знає про роздачі, тож там є не всі варіанти.
 enum SortOrder {
+  /// Як їх упорядкував пошук TMDB.
+  match('За збігом', inCatalog: false),
   quality('За якістю', inCatalog: false),
   newest('За новизною'),
   popular('За популярністю'),
