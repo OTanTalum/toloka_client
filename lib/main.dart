@@ -56,9 +56,6 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
     supportedLocales: const [Locale('uk')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: appTheme(tv: ref.watch(isTvProvider)),
-    scrollBehavior: ref.watch(isDesktopProvider)
-        ? const DesktopScrollBehavior()
-        : null,
     navigatorKey: _navigator,
     builder: (_, child) => ref.watch(isDesktopProvider)
         ? DesktopShortcuts(navigator: _navigator, child: child!)
