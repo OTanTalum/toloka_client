@@ -30,6 +30,8 @@ class TorrentStreamer(
     private val directory: File,
     cache: File,
     private val spareBytes: Long = 300L * 1024 * 1024,
+    /** Більший файл не зберігається цілком: на диску лише частина навколо місця перегляду. */
+    private val maxBytes: Long = Long.MAX_VALUE,
     private val createFile: (File) -> Unit = {},
     /**
      * Відкривати файл заново для кожного блоку, а не тримати його відображеним у пам'ять.
@@ -112,7 +114,7 @@ class TorrentStreamer(
         val session = session ?: throw StreamException("closed")
         val params = params ?: throw StreamException("closed")
         check(store == null) { "Only one file can be streamed per open()" }
-        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes, createFile).also { store = it }
+        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes, maxBytes, createFile).also { store = it }
         return StreamServer(store).also { server = it }.url
     }
 

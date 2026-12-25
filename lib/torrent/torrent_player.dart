@@ -7,7 +7,7 @@ typedef TorrentFile = ({int index, String name, String path, int size});
 typedef TorrentVideo = TorrentFile;
 
 /// [progress] — частка файлу на диску, від 0 до 1. Якщо [chunked], файл
-/// не вміщується: качається частинами, а переглянуте видаляється.
+/// завеликий: качається частинами, а переглянуте видаляється.
 /// [ahead] — скільки байтів після позиції плеєра вже завантажено.
 typedef TorrentStats = ({
   int downloadRate,

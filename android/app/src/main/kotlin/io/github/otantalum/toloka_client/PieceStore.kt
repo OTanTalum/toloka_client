@@ -21,14 +21,16 @@ import org.libtorrent4j.swig.bitfield
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.settings_pack
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.BitSet
 import kotlin.concurrent.thread
 
 /**
  * Завантажує один файл торента по порядку.
  *
- * Якщо файл уміщується на диску, він качається цілком. Інакше завантаження йде
- * відрізками: наступний готується заздалегідь, переглянутий видаляється.
+ * Якщо файл уміщується на диску й не більший за [maxBytes], він качається цілком.
+ * Інакше завантаження йде відрізками: наступні готуються заздалегідь, переглянуті
+ * видаляються, а разом вони займають не більше за [maxBytes].
  * Кожен відрізок — окреме додавання торента зі своєю текою. Тому libtorrent
  * ніколи не вважає наявними видалені дані й не роздає їх іншим.
  */
@@ -41,6 +43,8 @@ class PieceStore(
     sideIndexes: List<Int> = emptyList(),
     /** Скільки місця на диску не займати. */
     private val spareBytes: Long,
+    /** Скільки місця може зайняти відео. */
+    private val maxBytes: Long,
     /** Готує порожній файл, у який libtorrent писатиме з кінця й середини. */
     private val createFile: (File) -> Unit,
 ) {
@@ -72,6 +76,7 @@ class PieceStore(
     val fileSize = files.fileSize(fileIndex)
     private val firstPiece = (fileOffset / pieceLength).toInt()
     private val lastPiece = ((fileOffset + fileSize - 1) / pieceLength).toInt()
+    private val tailStart = maxOf(firstPiece, lastPiece - (TAIL_BYTES / pieceLength).toInt().coerceAtLeast(1) + 1)
     private val deadlinePieces = (DEADLINE_BYTES / pieceLength).toInt().coerceIn(1, 16)
 
     private val chunked: Boolean
@@ -80,6 +85,9 @@ class PieceStore(
 
     private val stored = mutableListOf<Segment>()
     private var active: Segment? = null
+
+    /** Кінець файлу з індексом контейнера: потрібен для кожного перемотування, тож не видаляється. */
+    private var tail: Segment? = null
     private var handle: TorrentHandle? = null
     private var peers = emptyList<TcpEndpoint>()
     private var position = firstPiece
@@ -115,12 +123,12 @@ class PieceStore(
         val directory = segmentDirectory()
         resumed = cache.take(cacheKey, directory)
         val cached = (resumed?.cardinality() ?: 0) * pieceLength
-        chunked = root.usableSpace - spareBytes + cached < fileSize
+        chunked = minOf(root.usableSpace - spareBytes + cached, maxBytes) < fileSize
         if (chunked && resumed != null) {
             directory.deleteRecursively()
             resumed = null
         }
-        val free = (root.usableSpace - spareBytes).coerceAtLeast(0)
+        val free = (root.usableSpace - spareBytes).coerceIn(0, maxBytes)
         capacityPieces = (free / pieceLength).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (chunked && (free < MIN_CHUNKED_BYTES || capacityPieces < MIN_CHUNKED_PIECES)) {
             val needed = maxOf(MIN_CHUNKED_BYTES, MIN_CHUNKED_PIECES * pieceLength) + spareBytes
@@ -329,12 +337,11 @@ class PieceStore(
         for (piece in from..to) if (directoryWith(piece) == null) wanted.set(piece)
         if (from == firstPiece) {
             // У кінці файлу часто лежить індекс контейнера, плеєр просить його одразу.
-            val tail = (TAIL_BYTES / pieceLength).toInt().coerceAtLeast(1)
-            for (piece in maxOf(firstPiece, lastPiece - tail + 1)..lastPiece) if (directoryWith(piece) == null) wanted.set(piece)
+            for (piece in tailStart..lastPiece) if (directoryWith(piece) == null) wanted.set(piece)
         }
         freeze()
         side.reset()
-        if (!makeRoom(wanted.cardinality(), required)) return
+        if (!makeRoom(wanted.cardinality(), to, required)) return
 
         val directory = segmentDirectory().apply { mkdirs() }
         counter++
@@ -431,16 +438,50 @@ class PieceStore(
         if (segment.have.isEmpty) segment.directory.deleteRecursively() else stored += segment
     }
 
-    private fun makeRoom(pieces: Int, required: Boolean): Boolean {
+    /** Звільняє місце для [pieces] частин відрізка, що закінчується на [to]. */
+    private fun makeRoom(pieces: Int, to: Int, required: Boolean): Boolean {
         if (!chunked) return true
         while (stored.sumOf { it.have.cardinality() } + pieces > capacityPieces) {
-            val victim = stored.filter { it.to < position }.minByOrNull { it.to }
-                ?: stored.takeIf { required }?.maxByOrNull { it.from }
+            val removable = stored.filter { it !== tail }
+            val victim = removable.filter { it.to < position }.minByOrNull { it.to }
+                // Після перемотування назад далекі відрізки не мають заважати ближчим.
+                ?: removable.filter { required || it.from > to }.maxByOrNull { it.from }
                 ?: return false
+            keepTail(victim)
             victim.directory.deleteRecursively()
             stored -= victim
         }
         return true
+    }
+
+    /** Перед видаленням [segment] переносить кінець файлу в окрему теку. */
+    private fun keepTail(segment: Segment) {
+        val pieces = segment.have.get(0, lastPiece + 1).apply { clear(0, tailStart) }
+        if (tail != null || pieces.isEmpty) return
+        val directory = segmentDirectory()
+        counter++
+        val copied = runCatching {
+            val target = fileIn(directory).apply { parentFile!!.mkdirs() }
+            createFile(target)
+            RandomAccessFile(fileIn(segment.directory), "r").use { input ->
+                RandomAccessFile(target, "rw").use { output ->
+                    for (piece in pieces.stream()) {
+                        val start = (piece * pieceLength - fileOffset).coerceAtLeast(0)
+                        val end = minOf((piece + 1) * pieceLength - fileOffset, fileSize)
+                        val buffer = ByteArray((end - start).toInt())
+                        input.seek(start)
+                        input.readFully(buffer)
+                        output.seek(start)
+                        output.write(buffer)
+                    }
+                }
+            }
+        }.isSuccess
+        if (!copied) {
+            directory.deleteRecursively()
+            return
+        }
+        tail = Segment(tailStart, lastPiece, pieces, directory).apply { have.or(pieces) }.also { stored += it }
     }
 
     private fun piecesOf(status: TorrentStatus): BitSet {
