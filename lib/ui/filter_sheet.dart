@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
+import '../sources/catalog.dart';
 import 'device.dart';
 import 'formatting.dart';
+import 'keyword_picker.dart';
 import 'providers.dart';
 import 'search_state.dart';
+import 'theme.dart';
 
 Future<void> showFilters(BuildContext context) => showModalBottomSheet<void>(
   context: context,
@@ -19,7 +22,9 @@ class FilterSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final filters = ref.watch(searchProvider).filters;
+    final SearchState(:filters, :title) = ref.watch(searchProvider);
+    // Без ключа TMDB жанрів і слів узяти ніде.
+    final catalog = ref.watch(tmdbProvider) != null;
     final notifier = ref.read(searchProvider.notifier);
     final sources = ref.watch(sourcesProvider);
 
@@ -67,29 +72,45 @@ class FilterSheet extends ConsumerWidget {
                   ),
               ],
             ),
-            _heading(context, 'Якість'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final quality in Quality.values.reversed)
-                  _chip(
-                    quality.label,
-                    filters.qualities.contains(quality),
-                    () => notifier.toggleQuality(quality),
-                    autofocus: quality == Quality.values.last,
-                  ),
-              ],
-            ),
-            _heading(context, 'Звук'),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _chip(
-                'Українська',
-                filters.ukrainianAudio,
-                () =>
-                    notifier.setUkrainianAudio(value: !filters.ukrainianAudio),
+            if (catalog) ...[
+              _heading(context, 'Жанри'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final MapEntry(key: id, value: name)
+                      in filmGenres.entries)
+                    _chip(
+                      name,
+                      filters.genres.contains(id),
+                      () => notifier.toggleGenre(id),
+                      autofocus: id == filmGenres.keys.first,
+                    ),
+                ],
               ),
-            ),
+              _heading(context, 'Ключові слова'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final keyword in filters.keywords)
+                    _chip(
+                      keyword.name,
+                      true,
+                      () => notifier.toggleKeyword(keyword),
+                    ),
+                  _choice(
+                    icon: Icons.add,
+                    label: 'Додати слово',
+                    onPressed: () async {
+                      final picked = await pickKeyword(context);
+                      if (picked != null &&
+                          !filters.keywords.contains(picked)) {
+                        notifier.toggleKeyword(picked);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
             _heading(context, 'Роки виходу'),
             Wrap(
               spacing: 8,
@@ -133,6 +154,37 @@ class FilterSheet extends ConsumerWidget {
                   },
                 ),
               ],
+            ),
+            if (catalog && title.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 20),
+                child: Text(
+                  'Далі — властивості роздач. Вони діють, коли введено назву.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+            _heading(context, 'Якість'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final quality in Quality.values.reversed)
+                  _chip(
+                    quality.label,
+                    filters.qualities.contains(quality),
+                    () => notifier.toggleQuality(quality),
+                    autofocus: !catalog && quality == Quality.values.last,
+                  ),
+              ],
+            ),
+            _heading(context, 'Звук'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _chip(
+                'Українська',
+                filters.ukrainianAudio,
+                () =>
+                    notifier.setUkrainianAudio(value: !filters.ukrainianAudio),
+              ),
             ),
             _heading(context, 'Сезон'),
             _choice(

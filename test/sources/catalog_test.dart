@@ -99,6 +99,45 @@ void main() {
     }
   });
 
+  test('жанри потрібні всі, слово — будь-яке', () {
+    bool matches(
+      TitleKind kind,
+      Set<int> has, {
+      Set<int> genres = const {},
+      Set<int> words = const {},
+    }) => matchesFacts(
+      (genres: has, rating: null, keywords: {9882}),
+      kind: kind,
+      genres: genres,
+      keywords: words,
+    );
+    expect(matches(TitleKind.film, {878, 27}, genres: {878, 27}), isTrue);
+    expect(matches(TitleKind.film, {878}, genres: {878, 27}), isFalse);
+    // Серіал має свій номер фантастики, а жахів там немає.
+    expect(matches(TitleKind.series, {10765}, genres: {878}), isTrue);
+    expect(matches(TitleKind.series, {10765}, genres: {27}), isFalse);
+    expect(matches(TitleKind.film, {}, words: {9882, 1}), isTrue);
+    expect(matches(TitleKind.film, {}, words: {1}), isFalse);
+  });
+
+  test('кілька голосів — ще не оцінка', () {
+    double? rating(int votes) => parseTmdbSearch(
+      jsonEncode({
+        'results': [
+          {
+            'id': 1,
+            'media_type': 'movie',
+            'title': 'A',
+            'vote_average': 9,
+            'vote_count': votes,
+          },
+        ],
+      }),
+    ).single.rating;
+    expect(rating(19), isNull);
+    expect(rating(20), 9);
+  });
+
   test('жанри фільмів і серіалів зіставляються', () {
     Set<int> toSeries(int id) =>
         matchingGenres(id, from: TitleKind.film, to: TitleKind.series);

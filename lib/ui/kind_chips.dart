@@ -9,16 +9,20 @@ class KindChips extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelected,
+    this.all = true,
   });
 
   final TitleKind? selected;
   final ValueChanged<TitleKind?> onSelected;
 
+  /// Чи можна показати все разом.
+  final bool all;
+
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 8,
     children: [
-      for (final kind in [null, ...TitleKind.values])
+      for (final kind in [if (all) null, ...TitleKind.values])
         ChoiceChip(
           label: Text(kind?.plural ?? 'Усе'),
           selected: kind == selected,
