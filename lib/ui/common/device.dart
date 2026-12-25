@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -22,6 +23,44 @@ Future<bool> detectTv() async {
     return false;
   }
 }
+
+/// Назва пристрою, за якою людина впізнає його серед своїх.
+final deviceNameProvider = FutureProvider<String>((ref) async {
+  String? name;
+  if (runsOnDesktop) {
+    name = Platform.localHostname;
+  } else {
+    try {
+      name = await const MethodChannel('toloka_client/device')
+          .invokeMethod<String>('name');
+    } on PlatformException {
+      // Нижче є запасна назва.
+    } on MissingPluginException {
+      // Так само.
+    }
+  }
+  name = name?.trim() ?? '';
+  return name.isEmpty ? 'Пристрій' : String.fromCharCodes(name.runes.take(40));
+}, retry: (_, _) => null);
+
+/// Посилання kinotoloka://…, якими відкрито застосунок. Лише на Android.
+final linksProvider = StreamProvider<Uri>((ref) async* {
+  if (!Platform.isAndroid) return;
+  const channel = MethodChannel('toloka_client/links');
+  final links = StreamController<Uri>();
+  ref.onDispose(() {
+    channel.setMethodCallHandler(null);
+    links.close();
+  });
+  void add(Object? link) {
+    if (link is! String || links.isClosed) return;
+    if (Uri.tryParse(link) case final uri?) links.add(uri);
+  }
+
+  channel.setMethodCallHandler((call) async => add(call.arguments));
+  add(await channel.invokeMethod<String>('initial'));
+  yield* links.stream;
+}, retry: (_, _) => null);
 
 /// Мобільний інтернет: 4K автоматично не вибирається.
 final meteredProvider = StreamProvider<bool>((ref) async* {

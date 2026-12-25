@@ -178,7 +178,7 @@ class _History extends ConsumerWidget {
   }
 
   Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
-    final shared = ref.read(sharedHistoryProvider).value?.access != null;
+    final shared = ref.read(sharedHistoryProvider).syncedAt != null;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -186,7 +186,7 @@ class _History extends ConsumerWidget {
         content: Text(
           shared
               ? 'Місця, де зупинився перегляд, теж зникнуть. '
-                    'Історія спільна, тож очиститься на всіх пристроях.'
+                    'Історія очиститься на всіх ваших пристроях.'
               : 'Місця, де зупинився перегляд, теж зникнуть.',
         ),
         actions: [

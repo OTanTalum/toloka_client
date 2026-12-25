@@ -20,8 +20,8 @@ import '../player/subtitle_panel.dart';
 import '../providers.dart';
 import '../search/search_state.dart';
 import '../title/release_actions.dart';
+import 'devices_section.dart';
 import 'log_page.dart';
-import 'shared_history_card.dart';
 
 /// Налаштування: вхід у всі джерела, яким потрібен акаунт.
 class AccountsPage extends ConsumerStatefulWidget {
@@ -113,14 +113,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 ),
               for (final source in accounts)
                 AccountCard(key: ValueKey(source.id), source: source),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
-                child: Text(
-                  'Спільна історія',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              const SharedHistoryCard(),
+              const DevicesSection(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
                 child: Text(
