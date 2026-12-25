@@ -325,7 +325,8 @@ void main() {
     final page = find.byType(PersonPage);
     expect(
       find.descendant(of: page, matching: find.text('Прибуття')),
-      findsOneWidget,
+      // Назва буває й на місці ще не завантаженого постера.
+      findsWidgets,
     );
     // Це його роль, а не робота в групі.
     expect(
