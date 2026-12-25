@@ -38,6 +38,14 @@ String formatSeasons(Seasons seasons) => seasons.first == seasons.last
     ? 'Сезон ${seasons.first}'
     : 'Сезони ${seasons.first}–${seasons.last}';
 
+/// «2020», «2019–2021», «від 2019» або «до 2021».
+String formatYears(Years years) => switch (years) {
+  (from: null, to: null) => unknown,
+  (from: final from?, to: null) => 'від $from',
+  (from: null, to: final to?) => 'до $to',
+  (:final from?, :final to?) => from == to ? '$from' : '$from–$to',
+};
+
 String statusText(SourceStatus status) => switch (status) {
   SourceStatus.pending => 'шукаємо…',
   SourceStatus.ok => 'готово',

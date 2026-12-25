@@ -72,8 +72,11 @@ void main() {
       ukrainian: Ukrainian.dub,
     );
     bool ok(SearchQuery q) => passesFilters(r, q);
-    expect(ok(SearchQuery(title: '', year: 2021, season: 2)), isTrue);
-    expect(ok(SearchQuery(title: '', year: 1984)), isFalse);
+    expect(
+      ok(SearchQuery(title: '', years: (from: 2021, to: 2021), season: 2)),
+      isTrue,
+    );
+    expect(ok(SearchQuery(title: '', years: (from: 1984, to: 1984))), isFalse);
     expect(ok(SearchQuery(title: '', season: 4)), isFalse);
     expect(ok(SearchQuery(title: '', qualities: {Quality.sd})), isFalse);
     final ukrainian = SearchQuery(title: '', ukrainianAudio: true);

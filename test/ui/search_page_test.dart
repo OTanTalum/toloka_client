@@ -8,6 +8,8 @@ import 'package:toloka_client/ui/title_page.dart';
 import 'pump_app.dart';
 
 Future<void> openTile(WidgetTester tester, [int index = 0]) async {
+  await tester.ensureVisible(find.byType(PosterTile).at(index));
+  await tester.pumpAndSettle();
   await tester.tap(find.byType(PosterTile).at(index));
   await tester.pumpAndSettle();
 }
@@ -54,7 +56,7 @@ void main() {
     await search(tester, 'дюна');
     await tester.tap(find.text('Фільтри'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Будь-який рік'));
+    await tester.tap(find.text('До року'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.widgetWithText(TextButton, '1984'),
@@ -68,14 +70,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(find.text('Рік: 1984'), findsOneWidget);
+    expect(find.text('Роки: до 1984'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
     expect(find.byType(PosterTile), findsOneWidget);
 
     // Повторно відкрита сітка показує вибране, «Будь-який рік» скидає.
     await tester.tap(find.text('Фільтри'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ActionChip, '1984'));
+    await tester.tap(find.widgetWithText(ActionChip, 'До 1984'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, '1984'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Будь-який рік'));
@@ -86,9 +88,49 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(find.text('Рік: 1984'), findsNothing);
+    expect(find.textContaining('Роки: '), findsNothing);
     expect(find.text('Сезон 2'), findsOneWidget);
     expect(find.byType(PosterTile), findsNothing);
+  });
+
+  testWidgets('межі років не міняються місцями', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TextField)),
+    );
+    container.read(searchProvider.notifier).setYears((from: 2019, to: 2020));
+    await tester.pumpAndSettle();
+    expect(find.text('Роки: 2019–2020'), findsOneWidget);
+    await tester.tap(find.text('Фільтри'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Від 2019'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '2022'));
+    await tester.pumpAndSettle();
+    expect(container.read(searchProvider).filters.years, (
+      from: 2022,
+      to: 2022,
+    ));
+    expect(find.text('Рік: 2022'), findsOneWidget);
+  });
+
+  testWidgets('сортування впорядковує вже знайдене', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна');
+    List<int?> years() => [
+      for (final tile in tester.widgetList<PosterTile>(find.byType(PosterTile)))
+        tile.group.year,
+    ];
+    final before = years();
+    await tester.tap(find.text('За якістю'));
+    await tester.pumpAndSettle();
+    expect(find.text('За оцінкою'), findsNothing);
+    await tester.tap(find.text('За новизною'));
+    await tester.pumpAndSettle();
+    expect(find.text('За новизною'), findsOneWidget);
+    expect(years(), before.toList()..sort((a, b) => b!.compareTo(a!)));
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('фільтр дати ховає невідому дату', (tester) async {

@@ -41,6 +41,24 @@ void main() {
     expect(query({1}), isNot(query({2})));
   });
 
+  test('сортування й роки добірки', () {
+    Map<String, String> parameters(SortOrder sort, Years years) => CatalogQuery(
+      kind: TitleKind.film,
+      sort: sort,
+      years: years,
+    ).parameters(DateTime(2026, 12, 25));
+    final popular = parameters(SortOrder.popular, (from: 2010, to: 2015));
+    expect(popular['sort_by'], 'popularity.desc');
+    expect(popular['primary_release_date.gte'], '2010-01-01');
+    expect(popular['primary_release_date.lte'], '2015-12-31');
+    final rating = parameters(SortOrder.rating, (from: null, to: 2026));
+    expect(rating['sort_by'], 'vote_average.desc');
+    expect(rating['vote_count.gte'], '200');
+    // Цей рік ще триває, майбутніх прем'єр не показуємо.
+    expect(rating['primary_release_date.lte'], '2026-12-25');
+    expect(rating, isNot(contains('primary_release_date.gte')));
+  });
+
   test('ключові слова: досить одного, запити з різними словами різні', () {
     const query = CatalogQuery(kind: TitleKind.film, keywords: {4238, 818});
     expect(query.parameters(DateTime(2026))['with_keywords'], '818|4238');

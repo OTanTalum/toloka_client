@@ -7,6 +7,7 @@ import '../sources/catalog.dart';
 import 'catalog_tile.dart';
 import 'device.dart';
 import 'providers.dart';
+import 'sort_chip.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
@@ -33,6 +34,7 @@ class CatalogPage extends ConsumerStatefulWidget {
 
 class _CatalogPageState extends ConsumerState<CatalogPage> {
   late TitleKind _kind = widget.kind;
+  SortOrder _sort = SortOrder.newest;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +43,7 @@ class _CatalogPageState extends ConsumerState<CatalogPage> {
     return Scaffold(
       appBar: AppBar(),
       body: CustomScrollView(
-        key: ValueKey(_kind),
+        key: ValueKey((_kind, _sort)),
         scrollCacheExtent: CatalogGrid.cacheExtent(tv: tv),
         slivers: [
           SliverPadding(
@@ -57,12 +59,13 @@ class _CatalogPageState extends ConsumerState<CatalogPage> {
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                   ),
-                  if (widget.queries.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Wrap(
-                        spacing: 8,
-                        children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (widget.queries.length > 1)
                           for (final kind in TitleKind.values)
                             ChoiceChip(
                               label: Text(kind.plural),
@@ -76,14 +79,25 @@ class _CatalogPageState extends ConsumerState<CatalogPage> {
                               ),
                               onSelected: (_) => setState(() => _kind = kind),
                             ),
-                        ],
-                      ),
+                        SortChip(
+                          options: [
+                            for (final order in SortOrder.values)
+                              if (order.inCatalog) order,
+                          ],
+                          selected: _sort,
+                          onSelected: (sort) => setState(() => _sort = sort),
+                        ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),
           ),
-          CatalogGrid(query: widget.queries[_kind]!, autofocus: tv),
+          CatalogGrid(
+            query: widget.queries[_kind]!.sortedBy(_sort),
+            autofocus: tv,
+          ),
         ],
       ),
     );
