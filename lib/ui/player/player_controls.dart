@@ -12,6 +12,9 @@ import '../../log.dart';
 import '../../storage/subtitle_settings.dart';
 import '../../torrent/subtitle_tracks.dart';
 import '../common/theme.dart';
+import '../together/player_room.dart';
+import '../together/room_overlay.dart';
+import '../together/room_panel.dart';
 import 'next_episode.dart';
 import 'subtitle_overlay.dart';
 import 'subtitle_panel.dart';
@@ -25,6 +28,8 @@ class PlayerControls extends StatefulWidget {
     required this.video,
     required this.subtitles,
     required this.next,
+    required this.room,
+    required this.onStartRoom,
     required this.title,
     required this.status,
   });
@@ -32,6 +37,8 @@ class PlayerControls extends StatefulWidget {
   final VideoController video;
   final PlayerSubtitles subtitles;
   final NextEpisode next;
+  final PlayerRoom room;
+  final RoomStarter onStartRoom;
   final String title;
   final ValueListenable<String> status;
 
@@ -50,16 +57,24 @@ class _PlayerControlsState extends State<PlayerControls> {
   /// Без dispose: панель повідомляє про зникнення вже після цього віджета.
   final _controlsShown = ValueNotifier(0);
 
+  /// Чи триває спільний перегляд. Решта змін кімнати панелі не стосується.
+  late final _together = ValueNotifier(widget.room.active);
+
   Player get _player => widget.video.player;
 
   @override
   void initState() {
     super.initState();
+    widget.room.addListener(_onRoom);
     _prepare();
   }
 
+  void _onRoom() => _together.value = widget.room.active;
+
   @override
   void dispose() {
+    widget.room.removeListener(_onRoom);
+    _together.dispose();
     ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     super.dispose();
   }
@@ -99,7 +114,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     seekGesture: true,
     // Пів секунди на піксель незалежно від тривалості фільму.
     horizontalGestureSensitivity: max(1, _player.state.duration.inSeconds * 2),
-    speedUpOnLongPress: true,
+    // Під час спільного перегляду швидкість одна на всіх.
+    speedUpOnLongPress: !widget.room.active,
     verticalGestureSensitivity: 250,
     volumeGesture: _volume != null,
     brightnessGesture: _brightness != null,
@@ -131,6 +147,7 @@ class _PlayerControlsState extends State<PlayerControls> {
         )
       else
         const Spacer(),
+      RoomButton(room: widget.room, onStart: widget.onStartRoom),
       SpeedMenu(player: _player),
       AudioMenu(player: _player),
       SubtitlesButton(subtitles: widget.subtitles),
@@ -163,41 +180,47 @@ class _PlayerControlsState extends State<PlayerControls> {
       );
     }
     final compact = PlayerFrame.isCompact(context);
-    return MaterialVideoControlsTheme(
-      normal: _theme(fullscreen: false, compact: compact),
-      fullscreen: _theme(fullscreen: true, compact: false),
-      child: Video(
-        controller: widget.video,
-        subtitleViewConfiguration: hiddenSubtitleView,
-        controls: (state) {
-          // Кнопки під повзунком стоять лише там, де відео до самого низу.
-          final bottom = state.isFullscreen() || compact ? 104.0 : 64.0;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ValueListenableBuilder(
-                valueListenable: _controlsShown,
-                builder: (_, shown, _) => SubtitleOverlay(
-                  player: _player,
-                  subtitles: widget.subtitles,
-                  lift: shown > 0 ? bottom : 0,
-                ),
-              ),
-              // Після повороту керування саме не помітило б нового вигляду.
-              KeyedSubtree(
-                key: ValueKey(compact),
-                child: MaterialVideoControls(state),
-              ),
-              NextEpisodeOverlay(
-                next: widget.next,
-                margin: EdgeInsets.fromLTRB(16, 16, 16, bottom),
-              ),
-            ],
-          );
-        },
-      ),
+    return ListenableBuilder(
+      listenable: _together,
+      builder: (context, _) => _video(compact: compact),
     );
   }
+
+  Widget _video({required bool compact}) => MaterialVideoControlsTheme(
+    normal: _theme(fullscreen: false, compact: compact),
+    fullscreen: _theme(fullscreen: true, compact: false),
+    child: Video(
+      controller: widget.video,
+      subtitleViewConfiguration: hiddenSubtitleView,
+      controls: (state) {
+        // Кнопки під повзунком стоять лише там, де відео до самого низу.
+        final bottom = state.isFullscreen() || compact ? 104.0 : 64.0;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ValueListenableBuilder(
+              valueListenable: _controlsShown,
+              builder: (_, shown, _) => SubtitleOverlay(
+                player: _player,
+                subtitles: widget.subtitles,
+                lift: shown > 0 ? bottom : 0,
+              ),
+            ),
+            // Після повороту керування саме не помітило б нового вигляду.
+            KeyedSubtree(
+              key: ValueKey(compact),
+              child: MaterialVideoControls(state),
+            ),
+            RoomOverlay(room: widget.room),
+            NextEpisodeOverlay(
+              next: widget.next,
+              margin: EdgeInsets.fromLTRB(16, 16, 16, bottom),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// media_kit не повідомляє, чи видно керування, але прибирає його з дерева.

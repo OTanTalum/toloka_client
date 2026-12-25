@@ -9,6 +9,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../torrent/subtitle_tracks.dart';
 import '../common/motion.dart';
 import '../common/theme.dart';
+import '../together/player_room.dart';
+import '../together/room_overlay.dart';
+import '../together/room_panel.dart';
 import 'mini_window.dart';
 import 'next_episode.dart';
 import 'player_controls.dart';
@@ -24,6 +27,8 @@ class DesktopPlayerControls extends StatefulWidget {
     required this.video,
     required this.subtitles,
     required this.next,
+    required this.room,
+    required this.onStartRoom,
     required this.title,
     required this.status,
   });
@@ -31,6 +36,8 @@ class DesktopPlayerControls extends StatefulWidget {
   final VideoController video;
   final PlayerSubtitles subtitles;
   final NextEpisode next;
+  final PlayerRoom room;
+  final RoomStarter onStartRoom;
   final String title;
   final ValueListenable<String> status;
 
@@ -178,6 +185,9 @@ class _DesktopPlayerControlsState extends State<DesktopPlayerControls> {
       const MaterialDesktopVolumeButton(),
       const MaterialDesktopPositionIndicator(),
       const Spacer(),
+      ExcludeFocus(
+        child: RoomButton(room: widget.room, onStart: widget.onStartRoom),
+      ),
       ExcludeFocus(child: SpeedMenu(player: _player)),
       ExcludeFocus(child: AudioMenu(player: _player)),
       ExcludeFocus(child: SubtitlesButton(subtitles: widget.subtitles)),
@@ -247,6 +257,7 @@ class _DesktopPlayerControlsState extends State<DesktopPlayerControls> {
         )
       else
         MaterialDesktopVideoControls(state),
+      RoomOverlay(room: widget.room),
       NextEpisodeOverlay(
         next: widget.next,
         margin: mini

@@ -10,7 +10,7 @@ enum NextEpisodeStatus { hidden, offered, loading }
 /// Перехід до наступної серії: за пів хвилини до кінця пропонує її,
 /// а коли відео закінчилося, вмикає.
 class NextEpisode extends ChangeNotifier {
-  NextEpisode({required this.onPlay});
+  NextEpisode({required this.onPlay, this.onDecline});
 
   static const offerBefore = Duration(seconds: 30);
 
@@ -18,6 +18,7 @@ class NextEpisode extends ChangeNotifier {
   static const maxUnattended = 3;
 
   final void Function(TorrentVideo video) onPlay;
+  final VoidCallback? onDecline;
 
   TorrentVideo? _video;
   NextEpisodeStatus _status = NextEpisodeStatus.hidden;
@@ -70,6 +71,7 @@ class NextEpisode extends ChangeNotifier {
   }
 
   void decline() {
+    if (!_declined) onDecline?.call();
     _unattended = 0;
     _declined = true;
     _show(NextEpisodeStatus.hidden);

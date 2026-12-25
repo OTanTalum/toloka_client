@@ -71,6 +71,7 @@ class LibraryStore {
 
   static const historyLimit = 100;
   static const _queryLimit = 10;
+  static const _viewer = 'viewer-name';
 
   /// Дані TMDB не можна зберігати довше пів року.
   static const _artworkAge = Duration(days: 90);
@@ -307,6 +308,11 @@ class LibraryStore {
 
   Future<void> saveSubtitleSettings(SubtitleSettings settings) =>
       _savePreference(_subtitles, settings.toJson());
+
+  /// Ім'я для спільного перегляду; null — людина його ще не міняла.
+  Future<String?> viewerName() async => await _preference(_viewer) as String?;
+
+  Future<void> saveViewerName(String name) => _savePreference(_viewer, name);
 
   /// Затримка виправляє розбіжність одного файлу, тому на інші не діє.
   Future<Duration> subtitleDelay(Release release, String fileName) async {
