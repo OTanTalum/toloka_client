@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../log.dart';
 import '../search/models.dart';
 import '../sources/release_source.dart';
 import '../update/updater.dart';
@@ -12,6 +13,8 @@ import 'focus_cue.dart';
 import 'formatting.dart';
 import 'home_page.dart';
 import 'home_state.dart';
+import 'log_page.dart';
+import 'motion.dart';
 import 'providers.dart';
 import 'release_actions.dart';
 import 'remote_field.dart';
@@ -145,6 +148,28 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 ),
                 _UpdateCard(updater: updater),
               ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                child: Text(
+                  'Допомога',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: FocusFrame(
+                  child: ListTile(
+                    leading: const Icon(Icons.bug_report_outlined),
+                    title: const Text('Журнал помилок'),
+                    subtitle: const Text(
+                      'Лишається на пристрої, його можна скопіювати',
+                    ),
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push<void>(fadeRoute(context, const LogPage())),
+                  ),
+                ),
+              ),
               if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
             ],
           ),
@@ -200,7 +225,7 @@ class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
       try {
         await clear();
       } catch (e) {
-        debugPrint('Cache: $e');
+        appLog.add('Кеш', e);
         cleared = false;
       }
     }
@@ -263,7 +288,7 @@ class _UpdateCardState extends ConsumerState<_UpdateCard> {
     } on SourceException catch (e) {
       message = 'Не вдалося оновити: ${statusText(e.status)}';
     } catch (e) {
-      debugPrint('Update: $e');
+      appLog.add('Оновлення', e);
       message = 'Не вдалося оновити';
     }
     if (!mounted) return;

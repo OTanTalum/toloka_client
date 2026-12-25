@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:volume_controller/volume_controller.dart';
 
+import '../log.dart';
 import '../storage/subtitle_settings.dart';
 import '../torrent/subtitle_tracks.dart';
 import 'next_episode.dart';
@@ -77,7 +78,7 @@ class _PlayerControlsState extends State<PlayerControls> {
       _volume = await VolumeController.instance.getVolume();
       _brightness = await ScreenBrightnessPlatform.instance.application;
     } on PlatformException catch (e) {
-      debugPrint('Player levels: $e');
+      appLog.add('Гучність і яскравість', e);
     }
     if (mounted) setState(() => _ready = true);
   }
