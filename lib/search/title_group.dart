@@ -84,6 +84,14 @@ class TitleGroup {
   /// Постер, який джерело віддало разом із роздачею.
   Uri? get previewUrl => _first((r) => r.previewUrl);
 
+  /// Скільки людей роздає найпопулярнішу з роздач. null — невідомо.
+  int? get seeders => releases
+      .map((r) => r.seeders)
+      .nonNulls
+      .fold(null, (most, n) => most == null || n > most ? n : most);
+
+  bool hasSeeders(int count) => (seeders ?? 0) >= count;
+
   bool isSameTitle(TitleGroup other) => keys.any(other.keys.contains);
 
   T? _first<T extends Object>(T? Function(Release) read) =>

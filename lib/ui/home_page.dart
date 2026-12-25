@@ -8,6 +8,7 @@ import 'advisor_state.dart';
 import 'device.dart';
 import 'home_state.dart';
 import 'library_page.dart';
+import 'random_page.dart';
 import 'search_page.dart';
 import 'start_page.dart';
 import 'theme.dart';
@@ -18,11 +19,21 @@ enum HomeTab {
   home('Головна', Icons.home_outlined, Icons.home),
   search('Пошук', Icons.search, Icons.search),
   advisor('Радник', Icons.theaters_outlined, Icons.theaters),
+  random('Рандом', Icons.casino_outlined, Icons.casino),
   library('Моє', Icons.bookmark_border, Icons.bookmark),
-  settings('Налаштування', Icons.settings_outlined, Icons.settings);
+  settings(
+    'Налаштування',
+    Icons.settings_outlined,
+    Icons.settings,
+    short: 'Налашт.',
+  );
 
-  const HomeTab(this.label, this.icon, this.selectedIcon);
+  const HomeTab(this.label, this.icon, this.selectedIcon, {String? short})
+    : shortLabel = short ?? label;
   final String label;
+
+  /// Для меню телефона: шість повних назв на ньому не вміщуються.
+  final String shortLabel;
   final IconData icon;
   final IconData selectedIcon;
 }
@@ -198,8 +209,8 @@ class _HomePageState extends ConsumerState<HomePage>
               bottomNavigationBar: wide
                   ? null
                   : MediaQuery.withClampedTextScaling(
-                      // «Налаштування» має вміститися в п'яту частину екрана.
-                      maxScaleFactor: MediaQuery.sizeOf(context).width / 430,
+                      // Назва має вміститися в шосту частину екрана.
+                      maxScaleFactor: MediaQuery.sizeOf(context).width / 360,
                       child: NavigationBar(
                         selectedIndex: tab.index,
                         onDestinationSelected: open,
@@ -208,7 +219,8 @@ class _HomePageState extends ConsumerState<HomePage>
                             NavigationDestination(
                               icon: TabIcon(tab: t),
                               selectedIcon: TabIcon(tab: t, selected: true),
-                              label: t.label,
+                              label: t.shortLabel,
+                              tooltip: t.label,
                             ),
                         ],
                       ),
@@ -221,6 +233,7 @@ class _HomePageState extends ConsumerState<HomePage>
     HomeTab.home => const StartPage(),
     HomeTab.search => const SearchPage(),
     HomeTab.advisor => const AdvisorPage(),
+    HomeTab.random => const RandomPage(),
     HomeTab.library => const LibraryPage(),
     HomeTab.settings => const AccountsPage(),
   };

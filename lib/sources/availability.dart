@@ -87,6 +87,44 @@ class AvailabilityFinder {
     return null;
   }
 
+  /// Роздачі фільму, якщо одну з них зараз роздають щонайменше [minSeeders]
+  /// людей; null — таких немає. Збережена відповідь не знає, скільки людей
+  /// роздає нині, тож сайти питаються знову, але лише за оригінальною назвою.
+  Future<TitleGroup?> findSeeded(
+    TmdbTitle title, {
+    required int minSeeders,
+    required CancelSignal cancel,
+  }) async {
+    final saved = await _store.availability(title);
+    if (saved != null && saved.isEmpty) return null;
+
+    SourceException? failure;
+    var answered = false;
+    for (final source in _sources) {
+      try {
+        final page = await _queues[source.id]!.get(
+          trackerQuery(title),
+          cancel,
+          urgent: true,
+        );
+        answered = true;
+        final found = _match(page.releases, title);
+        if (found == null || !found.hasSeeders(minSeeders)) continue;
+        await _store.saveAvailability(title, found.releases);
+        return found;
+      } on SourceException catch (e) {
+        // Про збій каже джерело, до якого людина увійшла.
+        if (failure == null || e.status != SourceStatus.authRequired) {
+          failure = e;
+        }
+      }
+    }
+    if (!answered) {
+      throw failure ?? const SourceException(SourceStatus.authRequired);
+    }
+    return null;
+  }
+
   /// Забуває відповідь, щоб [find] перевірив трекери знову.
   Future<void> forget(TmdbTitle title) async {
     for (final queue in _queues.values) {

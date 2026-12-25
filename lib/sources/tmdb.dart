@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 
@@ -193,6 +194,31 @@ class Tmdb {
     await _get('discover/${_type(kind)}', parameters, cancel, urgent: true),
     kind,
   );
+
+  /// Випадкова сторінка `discover`, не далі [_randomPages].
+  Future<List<TmdbTitle>> randomTitles(
+    TitleKind kind,
+    Map<String, String> parameters, {
+    required Random random,
+    required CancelSignal cancel,
+  }) async {
+    Future<String> load(int page) => _get(
+      'discover/${_type(kind)}',
+      {...parameters, 'page': '$page'},
+      cancel,
+      urgent: true,
+    );
+    // Скільки сторінок усього, каже лише відповідь.
+    final first = await load(1);
+    final total = switch (jsonDecode(first)) {
+      {'total_pages': final int total} => total,
+      _ => 1,
+    };
+    final page = 1 + random.nextInt(total.clamp(1, _randomPages));
+    return parseCatalogPage(page == 1 ? first : await load(page), kind).titles;
+  }
+
+  static const _randomPages = 25;
 
   /// Що TMDB радить до фільму чи серіалу. Тип завжди той самий.
   Future<List<FilmCandidate>> similarFilms(
