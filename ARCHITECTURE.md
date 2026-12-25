@@ -239,6 +239,7 @@ toloka_client/
     ui/
   pubspec.yaml
   README.md
+  DEVELOPMENT.md
   ARCHITECTURE.md
 ```
 
