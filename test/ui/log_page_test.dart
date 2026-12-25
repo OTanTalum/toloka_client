@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/log.dart';
 import 'package:toloka_client/ui/home/home_page.dart';
@@ -34,7 +35,11 @@ void main() {
       } else {
         await openTab(tester, 'Налаштування');
       }
-      await tester.scrollUntilVisible(find.text('Журнал помилок'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Журнал помилок'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Журнал помилок'));
       await tester.pumpAndSettle();

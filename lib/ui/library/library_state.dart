@@ -107,6 +107,9 @@ class LibraryNotifier extends AsyncNotifier<LibraryState> {
     state = AsyncData(current.withEntry(entry));
   }
 
+  /// Історію змінив обмін з іншими пристроями.
+  Future<void> reload() => _change((_) async {});
+
   Future<void> clearHistory() => _change((_) => _store.clearHistory());
 
   Future<void> saveQuery(String query) =>

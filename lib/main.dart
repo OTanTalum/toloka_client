@@ -16,6 +16,7 @@ import 'ui/common/device.dart';
 import 'ui/common/focus_cue.dart';
 import 'ui/common/theme.dart';
 import 'ui/home/home_page.dart';
+import 'ui/library/shared_history.dart';
 import 'ui/providers.dart';
 
 Future<void> main() async {
@@ -80,17 +81,21 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Кінотолока',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('uk'),
-    supportedLocales: const [Locale('uk')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: appTheme(tv: ref.watch(isTvProvider)),
-    navigatorKey: _navigator,
-    builder: (_, child) => ref.watch(isDesktopProvider)
-        ? DesktopShortcuts(navigator: _navigator, child: child!)
-        : child!,
-    home: const HomePage(),
-  );
+  Widget build(BuildContext context) {
+    // Обмін триває, доки застосунок відкрито, зокрема й під час перегляду.
+    ref.listen(sharedHistoryProvider, (_, _) {});
+    return MaterialApp(
+      title: 'Кінотолока',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('uk'),
+      supportedLocales: const [Locale('uk')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: appTheme(tv: ref.watch(isTvProvider)),
+      navigatorKey: _navigator,
+      builder: (_, child) => ref.watch(isDesktopProvider)
+          ? DesktopShortcuts(navigator: _navigator, child: child!)
+          : child!,
+      home: const HomePage(),
+    );
+  }
 }
