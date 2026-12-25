@@ -172,7 +172,7 @@ class _RoomPanelState extends ConsumerState<RoomPanel> {
       'почекає.',
       style: TextStyle(color: AppColors.textSecondary),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: 24),
     _nameField(),
     const SizedBox(height: 16),
     FilledButton.icon(
@@ -199,7 +199,7 @@ class _RoomPanelState extends ConsumerState<RoomPanel> {
     return [
       _Invitation(session: session),
       const SizedBox(height: 16),
-      if (!view.playing)
+      if (!view.playing) ...[
         FilledButton.icon(
           autofocus: true,
           onPressed: () {
@@ -209,7 +209,8 @@ class _RoomPanelState extends ConsumerState<RoomPanel> {
           icon: const Icon(Icons.play_arrow),
           label: Text(late == 0 ? 'Дивитися' : 'Дивитися, коли всі готові'),
         ),
-      const SizedBox(height: 16),
+        const SizedBox(height: 16),
+      ],
       Text(
         'Глядачі: ${view.members.length}',
         style: Theme.of(context).textTheme.titleSmall,
@@ -222,7 +223,7 @@ class _RoomPanelState extends ConsumerState<RoomPanel> {
           me: member.id == view.me,
           playing: view.running,
         ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 20),
       _nameField(),
       const SizedBox(height: 8),
       Align(
