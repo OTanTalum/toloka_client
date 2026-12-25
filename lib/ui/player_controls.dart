@@ -358,7 +358,8 @@ class _PlayerMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
-    icon: Icon(icon, color: Colors.white),
+    color: Colors.white,
+    icon: Icon(icon),
     onPressed: () => _open(context),
   );
 }
@@ -424,7 +425,8 @@ class SubtitlesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Субтитри',
-    icon: const Icon(Icons.subtitles_outlined, color: Colors.white),
+    color: Colors.white,
+    icon: const Icon(Icons.subtitles_outlined),
     onPressed: () => showSubtitlePanel(context, subtitles: subtitles),
   );
 }

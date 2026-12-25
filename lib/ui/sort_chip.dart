@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../search/models.dart';
+import 'focus_cue.dart';
 import 'theme.dart';
 
 /// Показує поточний порядок і дає вибрати інший.
@@ -41,15 +42,17 @@ class _SortChipState extends State<SortChip> {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final order in widget.options)
-                ListTile(
-                  autofocus: order == widget.selected,
-                  selected: order == widget.selected,
-                  leading: Icon(
-                    order == widget.selected ? Icons.check : null,
-                    color: AppColors.accent,
+                FocusFrame(
+                  child: ListTile(
+                    autofocus: order == widget.selected,
+                    selected: order == widget.selected,
+                    leading: Icon(
+                      order == widget.selected ? Icons.check : null,
+                      color: AppColors.accent,
+                    ),
+                    title: Text(order.label),
+                    onTap: () => Navigator.pop(context, order),
                   ),
-                  title: Text(order.label),
-                  onTap: () => Navigator.pop(context, order),
                 ),
             ],
           ),
@@ -62,7 +65,7 @@ class _SortChipState extends State<SortChip> {
   @override
   Widget build(BuildContext context) => ActionChip(
     focusNode: _focus,
-    avatar: const Icon(Icons.sort, size: 18),
+    avatar: const ChipIcon(Icons.sort),
     label: Text(widget.selected.label),
     tooltip: 'Сортування',
     onPressed: _choose,

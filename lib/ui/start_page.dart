@@ -381,7 +381,9 @@ class _BannerInfo extends ConsumerWidget {
             FilledButton.icon(
               autofocus: tv && best == null,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0x4DFFFFFF),
+                backgroundColor: tv
+                    ? AppColors.surfaceHigh
+                    : const Color(0x4DFFFFFF),
                 foregroundColor: AppColors.text,
               ),
               onPressed: open,

@@ -184,7 +184,8 @@ class _DesktopPlayerControlsState extends State<DesktopPlayerControls> {
       ExcludeFocus(
         child: IconButton(
           tooltip: 'Поверх усіх вікон',
-          icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white),
+          color: Colors.white,
+          icon: const Icon(Icons.picture_in_picture_alt),
           onPressed: _openMini,
         ),
       ),

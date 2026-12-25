@@ -112,10 +112,20 @@ class TileFrame extends StatelessWidget {
     decoration: BoxDecoration(
       borderRadius: tileRadius,
       border: focused
-          ? Border.all(color: AppColors.accent, width: 3)
+          ? Border.all(color: AppColors.focus, width: 4)
           : Border.all(color: const Color(0x14FFFFFF)),
     ),
-    child: ClipRRect(borderRadius: tileRadius, child: child),
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      // Темна лінія відділяє рамку від світлого постера.
+      decoration: BoxDecoration(
+        borderRadius: tileRadius,
+        border: focused
+            ? Border.all(color: AppColors.background, width: 6)
+            : null,
+      ),
+      child: ClipRRect(borderRadius: tileRadius, child: child),
+    ),
   );
 }
 
