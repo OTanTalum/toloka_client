@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -8,21 +9,63 @@ import '../sources/release_source.dart';
 import '../update/updater.dart';
 import 'device.dart';
 import 'formatting.dart';
+import 'home_page.dart';
 import 'home_state.dart';
 import 'providers.dart';
 import 'release_actions.dart';
+import 'remote_field.dart';
 import 'search_state.dart';
 import 'subtitle_panel.dart';
 import 'theme.dart';
 
 /// Налаштування: вхід у всі джерела, яким потрібен акаунт.
-class AccountsPage extends ConsumerWidget {
+class AccountsPage extends ConsumerStatefulWidget {
   const AccountsPage({super.key});
 
+  @override
+  ConsumerState<AccountsPage> createState() => _AccountsPageState();
+}
+
+class _AccountsPageState extends ConsumerState<AccountsPage> {
   static const _maxWidth = 840.0;
 
+  final _content = FocusNode(canRequestFocus: false, skipTraversal: true);
+  final _scroll = ScrollController();
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    _focusFirst();
+  }
+
+  @override
+  void dispose() {
+    _content.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Інакше з меню фокус потрапляє на найближче за висотою поле — «Пароль».
+  void _focusFirst() {
+    if (!ref.read(isTvProvider)) return;
+    // Чекає, доки меню саме пересуне фокус.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (!mounted) return;
+        _scroll.jumpTo(0);
+        final nodes = _content.traversalDescendants;
+        if (nodes.isEmpty) return;
+        // Порядок вузлів не збігається з порядком на екрані.
+        nodes.reduce((a, b) => b.rect.top < a.rect.top ? b : a).requestFocus();
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(homeTabProvider, (_, tab) {
+      if (tab == HomeTab.settings) _focusFirst();
+    });
     final accounts = ref
         .watch(sourcesProvider)
         .whereType<AccountSource>()
@@ -32,72 +75,76 @@ class AccountsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(titleSpacing: edge, title: const Text('Налаштування')),
       body: SafeArea(
-        child: ListView(
-          // Поля вводу на весь широкий екран незручні.
-          padding: EdgeInsets.fromLTRB(
-            edge - 4,
-            12,
-            max(edge - 4, width - _maxWidth),
-            12,
-          ),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(4),
-              child: Text(
-                'Акаунти',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+        child: Focus(
+          focusNode: _content,
+          child: ListView(
+            controller: _scroll,
+            // Поля вводу на весь широкий екран незручні.
+            padding: EdgeInsets.fromLTRB(
+              edge - 4,
+              12,
+              max(edge - 4, width - _maxWidth),
+              12,
             ),
-            const Padding(
-              padding: EdgeInsets.all(4),
-              child: Text(
-                'Пароль надсилається лише на сайт джерела й не зберігається. '
-                'На пристрої лишається зашифрована сесія.',
-              ),
-            ),
-            if (accounts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(4),
-                child: Text('Підключеним джерелам вхід не потрібен.'),
-              ),
-            for (final source in accounts)
-              AccountCard(key: ValueKey(source.id), source: source),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
-              child: Text(
-                'Перегляд',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: const Icon(Icons.subtitles_outlined),
-                title: const Text('Субтитри'),
-                subtitle: const Text('Розмір, висота, колір і фон'),
-                onTap: () => showSubtitlePanel(context),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
-              child: Text(
-                'Місце на пристрої',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            const _ClearCacheCard(),
-            if (ref.watch(updaterProvider) case final updater?) ...[
+            children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                padding: const EdgeInsets.all(4),
                 child: Text(
-                  'Оновлення',
+                  'Акаунти',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-              _UpdateCard(updater: updater),
+              const Padding(
+                padding: EdgeInsets.all(4),
+                child: Text(
+                  'Пароль надсилається лише на сайт джерела й не зберігається. '
+                  'На пристрої лишається зашифрована сесія.',
+                ),
+              ),
+              if (accounts.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Text('Підключеним джерелам вхід не потрібен.'),
+                ),
+              for (final source in accounts)
+                AccountCard(key: ValueKey(source.id), source: source),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                child: Text(
+                  'Перегляд',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(Icons.subtitles_outlined),
+                  title: const Text('Субтитри'),
+                  subtitle: const Text('Розмір, висота, колір і фон'),
+                  onTap: () => showSubtitlePanel(context),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                child: Text(
+                  'Місце на пристрої',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              const _ClearCacheCard(),
+              if (ref.watch(updaterProvider) case final updater?) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                  child: Text(
+                    'Оновлення',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                _UpdateCard(updater: updater),
+              ],
+              if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
             ],
-            if (ref.watch(tmdbProvider) != null) const _TmdbNotice(),
-          ],
+          ),
         ),
       ),
     );
@@ -318,6 +365,11 @@ class AccountCard extends ConsumerStatefulWidget {
 class _AccountCardState extends ConsumerState<AccountCard> {
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _passwordField = GlobalKey<RemoteFieldState>();
+  final _card = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  /// «Увійти» або «Вийти», залежно від стану.
+  final _button = FocusNode();
   bool _busy = true;
   bool _signedIn = false;
   String _message = 'перевіряємо…';
@@ -332,6 +384,8 @@ class _AccountCardState extends ConsumerState<AccountCard> {
   void dispose() {
     _username.dispose();
     _password.dispose();
+    _card.dispose();
+    _button.dispose();
     super.dispose();
   }
 
@@ -353,21 +407,34 @@ class _AccountCardState extends ConsumerState<AccountCard> {
       message = statusText(SourceStatus.failed);
     }
     if (!mounted) return;
+    // Поля або кнопка під фокусом пульта зараз зникнуть.
+    final keepFocus =
+        ref.read(isTvProvider) && signedIn != _signedIn && _card.hasFocus;
     setState(() {
       _busy = false;
       _signedIn = signedIn;
       _message = message;
     });
+    if (!keepFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _button.requestFocus();
+    });
   }
 
   Future<void> _login() async {
+    if (_busy) return;
     final username = _username.text.trim();
     final password = _password.text;
     if (username.isEmpty || password.isEmpty) {
       setState(() => _message = 'введіть логін і пароль');
       return;
     }
-    FocusScope.of(context).unfocus();
+    // Без фокуса пульт перескочив би до наступної картки.
+    if (ref.read(isTvProvider)) {
+      _button.requestFocus();
+    } else {
+      FocusScope.of(context).unfocus();
+    }
     await _check(
       () => widget.source.login(username, password),
       authRequired: 'логін або пароль не прийнято',
@@ -382,50 +449,62 @@ class _AccountCardState extends ConsumerState<AccountCard> {
   }
 
   Future<void> _logout() async {
+    if (_busy) return;
     await widget.source.logout();
     await _check(widget.source.verify);
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
-        children: [
-          Text(
-            '${widget.source.displayName}: $_message',
-            style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context) {
+    // Вимкнена кнопка загубила б фокус пульта.
+    final disabled = _busy && !ref.watch(isTvProvider);
+    return Focus(
+      focusNode: _card,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(
+                '${widget.source.displayName}: $_message',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (_busy) const LinearProgressIndicator(),
+              if (_signedIn)
+                OutlinedButton(
+                  focusNode: _button,
+                  onPressed: disabled ? null : _logout,
+                  child: const Text('Вийти'),
+                )
+              else ...[
+                RemoteField(
+                  controller: _username,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _passwordField.currentState?.edit(),
+                  decoration: const InputDecoration(labelText: 'Логін'),
+                ),
+                RemoteField(
+                  key: _passwordField,
+                  controller: _password,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onSubmitted: (_) => _login(),
+                  decoration: const InputDecoration(labelText: 'Пароль'),
+                ),
+                FilledButton(
+                  focusNode: _button,
+                  onPressed: disabled ? null : _login,
+                  child: const Text('Увійти'),
+                ),
+              ],
+            ],
           ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_signedIn)
-            OutlinedButton(
-              onPressed: _busy ? null : _logout,
-              child: const Text('Вийти'),
-            )
-          else ...[
-            TextField(
-              controller: _username,
-              autocorrect: false,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Логін'),
-            ),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              onSubmitted: (_) => _busy ? null : _login(),
-              decoration: const InputDecoration(labelText: 'Пароль'),
-            ),
-            FilledButton(
-              onPressed: _busy ? null : _login,
-              child: const Text('Увійти'),
-            ),
-          ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -210,6 +210,9 @@ Future<void> search(WidgetTester tester, String title) async {
   if (find.byType(TextField).evaluate().isEmpty) {
     await openTab(tester, 'Пошук');
   }
+  // На телевізорі поле приймає текст лише після натискання.
+  await tester.tap(find.byType(TextField));
+  await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField), title);
   await tester.testTextInput.receiveAction(TextInputAction.search);
   await tester.pumpAndSettle();
