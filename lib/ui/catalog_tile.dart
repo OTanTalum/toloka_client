@@ -22,13 +22,6 @@ class CatalogTile extends ConsumerWidget {
     this.autofocus = false,
   });
 
-  static const _grey = ColorFilter.matrix([
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-
   final TmdbTitle title;
 
   /// Відрізняє ту саму плитку в різних блоках однієї сторінки.
@@ -96,13 +89,9 @@ class CatalogTile extends ConsumerWidget {
                   if (group != null)
                     ImageHero(tag: tag, child: image)
                   else if (missing)
-                    Opacity(
-                      opacity: 0.45,
-                      child: ColorFiltered(colorFilter: _grey, child: image),
-                    )
+                    LockedImage(child: image)
                   else
                     Opacity(opacity: 0.7, child: image),
-                  if (missing) const Center(child: _Lock()),
                   Positioned(
                     left: 8,
                     top: 8,
@@ -167,15 +156,40 @@ class CatalogTile extends ConsumerWidget {
   }
 }
 
-class _Lock extends StatelessWidget {
-  const _Lock();
+/// Сіре зображення із замком: торенту немає.
+class LockedImage extends StatelessWidget {
+  const LockedImage({super.key, this.iconSize = 28, required this.child});
+
+  static const _grey = ColorFilter.matrix([
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
+  final double iconSize;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
-    decoration: BoxDecoration(color: Color(0xCC0B0D12), shape: BoxShape.circle),
-    child: Padding(
-      padding: EdgeInsets.all(12),
-      child: Icon(Icons.lock, size: 28, color: AppColors.text),
-    ),
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Opacity(
+        opacity: 0.45,
+        child: ColorFiltered(colorFilter: _grey, child: child),
+      ),
+      Center(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Color(0xCC0B0D12),
+            shape: BoxShape.circle,
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(iconSize * 0.42),
+            child: Icon(Icons.lock, size: iconSize, color: AppColors.text),
+          ),
+        ),
+      ),
+    ],
   );
 }

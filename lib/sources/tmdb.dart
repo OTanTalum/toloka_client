@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../advisor/film_traits.dart';
 import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
@@ -19,11 +20,24 @@ class Tmdb {
     : _queue = RequestQueue(
         (path, cancel) => _load(dio, key, Uri.parse(path), cancel),
         gap: gap,
+      ),
+      _films = List.generate(
+        3,
+        (_) => RequestQueue(
+          (path, cancel) async =>
+              parseFilmTraits(await _load(dio, key, Uri.parse(path), cancel)),
+          gap: gap,
+        ),
       );
 
   /// Відповіді за адресою без ключа. TMDB просить не перевищувати
   /// приблизно 40 запитів за секунду, черга з паузою робить не більше семи.
   final RequestQueue<String> _queue;
+
+  /// Радник бере десятки фільмів за раз, тому пам'ятає лише потрібні йому
+  /// ознаки, а не цілі відповіді, і має кілька черг. Разом із [_queue] вони
+  /// роблять до 28 запитів за секунду.
+  final List<RequestQueue<FilmTraits>> _films;
 
   /// Збій передає [SourceException]: [SourceStatus.blocked] — ключ недійсний.
   Future<void> verify() =>
@@ -113,6 +127,44 @@ class Tmdb {
       cancel,
       urgent: true,
     ),
+  );
+
+  /// Фільм із каталогу для збереженої на пристрої групи.
+  Future<TmdbTitle?> findTitle(
+    TitleGroup group, {
+    required CancelSignal cancel,
+  }) => _find(group, cancel);
+
+  Future<List<FilmCandidate>> searchFilms(
+    String query, {
+    required CancelSignal cancel,
+  }) async => parseFilmList(
+    await _get('search/movie', {'query': query}, cancel, urgent: true),
+  );
+
+  /// Фільми за умовами `discover/movie`.
+  Future<List<FilmCandidate>> discoverFilms(
+    Map<String, String> parameters, {
+    required CancelSignal cancel,
+  }) async => parseFilmList(
+    await _get('discover/movie', parameters, cancel, urgent: true),
+  );
+
+  /// Що TMDB радить до фільму.
+  Future<List<FilmCandidate>> similarFilms(
+    int film, {
+    required CancelSignal cancel,
+  }) async => parseFilmList(
+    await _get('movie/$film/recommendations', const {}, cancel, urgent: true),
+  );
+
+  /// Ознаки фільму, за якими радник порівнює його з іншими.
+  Future<FilmTraits> filmTraits(
+    int film, {
+    required CancelSignal cancel,
+  }) => _films[film % _films.length].get(
+    '${Uri(path: 'movie/$film', queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
+    cancel,
   );
 
   /// Сторінка добірки за [query], перша має номер 1.
@@ -354,6 +406,10 @@ List<T> _parse<T extends Object>(
     throw const SourceException(SourceStatus.parseError);
   }
 }
+
+/// Фільм зі списку або сторінки, де тип не вказано.
+TmdbTitle? parseTmdbFilm(Map<String, Object?> m) =>
+    _title(m, kind: TitleKind.film);
 
 /// [kind] — тип, якщо відповідь його не вказує.
 TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {

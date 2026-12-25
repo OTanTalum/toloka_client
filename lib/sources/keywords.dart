@@ -287,13 +287,16 @@ const _moods = {
   324713, // whimsical
 };
 
+/// Слово не описує сам фільм, тож показувати й порівнювати його не варто.
+bool isServiceKeyword(int id) => _service.contains(id) || _isMood(id);
+
 /// Слова, які варто показати: спершу перекладені, далі англійські.
 List<TmdbTag> readableKeywords(List<TmdbTag> keywords) {
   final seen = <String>{};
   final translated = <TmdbTag>[];
   final english = <TmdbTag>[];
   for (final (:id, :name) in keywords) {
-    if (_service.contains(id) || _isMood(id)) continue;
+    if (isServiceKeyword(id)) continue;
     final ukrainian = ukrainianKeywords[id];
     // Кілька англійських слів можуть мати один переклад.
     if (!seen.add(ukrainian ?? name)) continue;
