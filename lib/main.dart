@@ -81,7 +81,7 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Пошук релізів',
+    title: 'Кінотолока',
     debugShowCheckedModeBanner: false,
     locale: const Locale('uk'),
     supportedLocales: const [Locale('uk')],

@@ -6,7 +6,7 @@
 #include "utils.h"
 
 namespace {
-constexpr wchar_t kTitle[] = L"Пошук релізів";
+constexpr wchar_t kTitle[] = L"Кінотолока";
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,

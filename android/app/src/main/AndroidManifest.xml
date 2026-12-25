@@ -13,7 +13,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <application
         android:banner="@drawable/tv_banner"
-        android:label="Пошук релізів"
+        android:label="Кінотолока"
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
