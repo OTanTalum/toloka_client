@@ -182,6 +182,38 @@ void main() {
       expect(failed.overview, isNull);
     });
 
+    test(
+      'рекомендації — з тієї самої відповіді, без постера не беруться',
+      () async {
+        final (dio, seen) = fakeDio(
+          (request) => reply(
+            request.uri.path.endsWith('multi')
+                ? results([film('Dune', '2021-09-15')])
+                : jsonEncode({
+                    'recommendations': {
+                      'results': [
+                        {
+                          'id': 4,
+                          'media_type': 'movie',
+                          'title': 'Arrival',
+                          'poster_path': '/a.jpg',
+                        },
+                        {'id': 5, 'media_type': 'movie', 'title': 'Unknown'},
+                      ],
+                    },
+                  }),
+          ),
+        );
+        final tmdb = Tmdb(dio, 'k', gap: Duration.zero);
+        final group = titled('Dune (2021) 1080p');
+        final cancel = CancelSignal();
+        final found = await tmdb.findRecommendations(group, cancel: cancel);
+        expect(found.single.title, 'Arrival');
+        await tmdb.findRecommendations(group, cancel: cancel);
+        expect(seen, hasLength(2));
+      },
+    );
+
     test('незрозуміла відповідь — помилка джерела', () {
       for (final body in ['<html>', '{}', '[]']) {
         for (final parse in [

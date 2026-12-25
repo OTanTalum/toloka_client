@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
@@ -49,7 +51,10 @@ class AvailabilityFinder {
     final saved = await _store.availability(title);
     if (saved != null) return _match(saved, title);
 
-    await Future.any([Future<void>.delayed(settle), cancel.whenCancelled]);
+    final settled = Completer<void>();
+    final timer = Timer(settle, settled.complete);
+    await Future.any([settled.future, cancel.whenCancelled]);
+    timer.cancel();
     if (cancel.isCancelled) throw const SourceException(SourceStatus.failed);
 
     SourceException? failure;

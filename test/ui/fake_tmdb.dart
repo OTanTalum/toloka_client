@@ -37,6 +37,14 @@ Tmdb fakeTmdb({
             {'id': 878, 'name': 'Фантастика'},
             {'id': 12, 'name': 'Пригоди'},
           ],
+          'recommendations': {
+            'results': [
+              film(4, 'Прибуття', 'Arrival', 2016),
+              film(2, 'Вонка', 'Wonka', 2023),
+              if (request.uri.path.endsWith('1'))
+                film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
+            ],
+          },
           'credits': {
             'cast': [
               {'id': 7, 'name': 'Timothée Chalamet', 'character': 'Paul'},

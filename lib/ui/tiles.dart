@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
@@ -335,6 +336,7 @@ class TileRail extends ConsumerWidget {
     required this.itemWidth,
     required this.itemHeight,
     required this.itemBuilder,
+    this.cacheExtent,
   });
 
   final String title;
@@ -342,6 +344,9 @@ class TileRail extends ConsumerWidget {
   final double itemWidth;
   final double itemHeight;
   final IndexedWidgetBuilder itemBuilder;
+
+  /// Скільки готувати за краєм екрана; null — типово.
+  final ScrollCacheExtent? cacheExtent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -369,6 +374,7 @@ class TileRail extends ConsumerWidget {
                 builder: (controller) => ListView.separated(
                   controller: controller,
                   scrollDirection: Axis.horizontal,
+                  scrollCacheExtent: cacheExtent,
                   clipBehavior: Clip.none,
                   padding: EdgeInsets.symmetric(horizontal: metrics.edge),
                   itemCount: itemCount,

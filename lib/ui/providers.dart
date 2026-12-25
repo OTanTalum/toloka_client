@@ -191,6 +191,16 @@ final castProvider = FutureProvider.autoDispose
           const [];
     }, retry: (_, _) => null);
 
+final recommendationsProvider = FutureProvider.autoDispose
+    .family<List<TmdbTitle>, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+              .watch(tmdbProvider)
+              ?.findRecommendations(group, cancel: cancel) ??
+          const [];
+    }, retry: (_, _) => null);
+
 final filmographyProvider = FutureProvider.autoDispose
     .family<List<TmdbRole>, int>((ref, person) async {
       final cancel = CancelSignal();
