@@ -87,7 +87,17 @@ class SourceException implements Exception {
 
 /// Сигнал скасування, не прив'язаний до конкретного HTTP-клієнта.
 class CancelSignal {
-  final _completer = Completer<void>();
+  CancelSignal() : this._(Completer(), background: false);
+
+  CancelSignal._(this._completer, {required this.background});
+
+  final Completer<void> _completer;
+
+  /// Людина не чекає саме на цей запит, тож він поступається іншим.
+  final bool background;
+
+  /// Той самий сигнал, але для фонового запиту.
+  CancelSignal inBackground() => CancelSignal._(_completer, background: true);
 
   bool get isCancelled => _completer.isCompleted;
   Future<void> get whenCancelled => _completer.future;

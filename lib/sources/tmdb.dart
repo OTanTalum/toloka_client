@@ -30,6 +30,8 @@ class Tmdb {
             path.startsWith('tv/') ? TitleKind.series : TitleKind.film,
           ),
           gap: gap,
+          // Один підбір бере близько ста фільмів, а ознаки займають мало.
+          limit: 1000,
         ),
       );
 

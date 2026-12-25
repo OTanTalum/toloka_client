@@ -127,4 +127,65 @@ void main() {
         );
     expect(await store.favorites(), isEmpty);
   });
+
+  test('прибирає лише те, чого вже не прочитає', () async {
+    final now = DateTime.now();
+    DateTime daysAgo(int days) => now.subtract(Duration(days: days));
+    for (final (key, days) in [('new', 89), ('old', 91)]) {
+      await db
+          .into(db.artworks)
+          .insert(
+            ArtworksCompanion.insert(
+              key: key,
+              tmdb: true,
+              checkedAt: daysAgo(days),
+            ),
+          );
+    }
+    for (final (id, days) in [
+      ('available:film:1', 13),
+      ('available:film:2', 15),
+      ('latest', 15),
+    ]) {
+      await db
+          .into(db.cachedLists)
+          .insert(
+            CachedListsCompanion.insert(
+              id: id,
+              data: '[]',
+              fetchedAt: daysAgo(days),
+            ),
+          );
+    }
+    final [group] = groupReleases([release]);
+    for (var i = 0; i < LibraryStore.historyLimit + 5; i++) {
+      await store.saveEntry(
+        WatchEntry(
+          group: group,
+          release: release,
+          fileName: '$i.mkv',
+          position: const Duration(minutes: 1),
+          duration: const Duration(minutes: 40),
+          watchedAt: now.subtract(Duration(hours: i)),
+        ),
+      );
+    }
+
+    final history = await store.history();
+    await store.prune();
+    expect(
+      [for (final a in await db.select(db.artworks).get()) a.key],
+      ['new'],
+    );
+    expect(
+      {for (final list in await db.select(db.cachedLists).get()) list.id},
+      {'available:film:1', 'latest'},
+    );
+    final left = await db.select(db.watchPositions).get();
+    expect(left, hasLength(LibraryStore.historyLimit));
+    expect(
+      [for (final entry in await store.history()) entry.fileName],
+      [for (final entry in history) entry.fileName],
+    );
+  });
 }

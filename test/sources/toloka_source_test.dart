@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/site_client.dart';
+import 'package:toloka_client/sources/site_gate.dart';
 import 'package:toloka_client/sources/toloka_source.dart';
 import 'package:toloka_client/storage/cookie_session.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
@@ -53,7 +54,12 @@ Release topic(String id) => Release(
 
 TolokaSource source(dynamic dio, [String? cookies = '{"toloka_sid":"s"}']) =>
     TolokaSource(
-      SiteClient(dio, CookieSession(MemoryStore(cookies)), tolokaBase),
+      SiteClient(
+        dio,
+        CookieSession(MemoryStore(cookies)),
+        tolokaBase,
+        gate: SiteGate(gap: Duration.zero),
+      ),
       pageGap: Duration.zero,
     );
 
@@ -159,8 +165,14 @@ void main() {
         },
       );
     });
-    await TolokaSource(SiteClient(dio, CookieSession(store), tolokaBase))
-        .login('я', 'p&ss');
+    await TolokaSource(
+      SiteClient(
+        dio,
+        CookieSession(store),
+        tolokaBase,
+        gate: SiteGate(gap: Duration.zero),
+      ),
+    ).login('я', 'p&ss');
     expect(seen.map((r) => r.method), ['GET', 'POST', 'GET']);
     expect('${seen[1].uri}', 'https://toloka.to/login.php');
     expect(Uri.splitQueryString(seen[1].body)['password'], 'p&ss');
