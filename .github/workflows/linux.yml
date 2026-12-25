@@ -30,7 +30,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           if [ -z "$TMDB_API_KEY" ]; then
-            echo "::error::Add the TMDB_API_KEY secret, see README.md"
+            echo "::error::Add the TMDB_API_KEY secret, see DEVELOPMENT.md"
             exit 1
           fi
       - uses: actions/setup-java@v5

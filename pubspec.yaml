@@ -79,6 +79,8 @@ flutter:
   uses-material-design: true
 
   assets:
+    - LICENSE
+    - assets/licenses/
     - assets/fonts/OFL.txt
     - assets/images/tmdb.png
   fonts:

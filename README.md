@@ -1,72 +1,47 @@
 # Кінотолока
 
-Кінотолока — Flutter-застосунок для пошуку релізів на Android-планшеті й телефоні. Працює також на Android TV з пульта, на Windows і Linux. Показує новинки й шукає на Утопії (utp.to), Толоці (toloka.to) та Мазепі (mazepa.to), групує роздачі за фільмом, пам'ятає обране та місце, де зупинився перегляд, радить схожі фільми за кількома вибраними, вибирає випадковий за настроєм, дає magnet-посилання та програє відео через P2P, поки файл послідовно завантажується. Рішення й подальші етапи описані в [ARCHITECTURE.md](ARCHITECTURE.md).
+[![Тести](https://github.com/OTanTalum/toloka_client/actions/workflows/test.yml/badge.svg)](https://github.com/OTanTalum/toloka_client/actions/workflows/test.yml)
+[![Останній реліз](https://img.shields.io/github/v/release/OTanTalum/toloka_client?label=%D1%80%D0%B5%D0%BB%D1%96%D0%B7)](https://github.com/OTanTalum/toloka_client/releases/latest)
+[![Ліцензія GPL-3.0](https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-GPL--3.0-blue)](LICENSE)
 
-## Запуск
+Один пошук на трьох українських трекерах, із плеєром, який починає показ, поки файл ще завантажується. Працює на телефоні, планшеті, Android TV, Windows і Linux.
 
-Потрібні Flutter 3.47+ (Dart 3.13+) та Android SDK.
+![Головний екран на комп'ютері](docs/screenshots/home.jpg)
 
-```sh
-flutter pub get
-flutter run
-```
+## Завантажити
 
-Далі відкрийте «Налаштування» в меню та увійдіть в Утопію, Толоку або Мазепу своїм логіном і паролем. Паролі не зберігаються, лишаються тільки зашифровані сесії.
+| Пристрій | Файл |
+|---|---|
+| Телефон, планшет або телевізор з Android | [toloka-arm64.apk](https://github.com/OTanTalum/toloka_client/releases/latest/download/toloka-arm64.apk) |
+| Старіший Android, 32-розрядний, зокрема багато TV-стіків | [toloka-arm32.apk](https://github.com/OTanTalum/toloka_client/releases/latest/download/toloka-arm32.apk) |
+| Windows 10 або 11 | [toloka-setup.exe](https://github.com/OTanTalum/toloka_client/releases/latest/download/toloka-setup.exe) |
+| Linux: Ubuntu 24.04, Debian 13, Fedora 40, Mint 22, Arch або новіші | [toloka-linux.AppImage](https://github.com/OTanTalum/toloka_client/releases/latest/download/toloka-linux.AppImage) |
 
-### Без акаунтів
+- **Android** попросить дозвіл на встановлення з невідомого джерела.
+- **Windows** може показати попередження SmartScreen, бо інсталятор не має платного підпису.
+- **Linux** не потребує встановлення: `chmod +x toloka-linux.AppImage`, потім запустіть файл.
 
-```sh
-flutter run --dart-define=DEMO=true
-```
+Після запуску відкрийте «Налаштування» та увійдіть в Утопію, Толоку або Мазепу своїм акаунтом. Пароль надсилається лише на сайт трекера й не зберігається: на пристрої лишається зашифрована сесія. Далі застосунок оновлюється кнопкою «Оновити застосунок».
 
-Замість трекерів будуть вигадані релізи. Для «sintel» працюють magnet і перегляд: це вільний фільм Blender Foundation.
+## Що вміє
 
-## Перевірка
+- **Спільний пошук.** Шукає одразу на [Утопії](https://utp.to), [Толоці](https://toloka.to) та [Мазепі](https://mazepa.to) і збирає всі роздачі фільму в одну плитку. Є фільтри за якістю, українським звуком, роком і жанром.
+- **Перегляд без очікування.** Відео вмикається, поки файл завантажується. Можна змінити якість, звукову доріжку й субтитри, а наступна серія запускається сама.
+- **Сторінка фільму.** Опис, жанри, актори, знімальна група, скріншоти й рекомендації.
+- **Радник.** Додайте до п'яти улюблених фільмів чи серіалів, і він підбере схожі.
+- **Рандом.** Вибирає фільм за настроєм, якщо не знаєте, що ввімкнути.
+- **Моє.** Обране, історія та місце, де зупинився перегляд.
+- **Телевізор.** Окремий інтерфейс для пульта.
+- **Комп'ютер.** Клавіатура й маленьке вікно поверх інших.
 
-```sh
-flutter analyze
-flutter test
-```
+![Сторінка фільму на комп'ютері](docs/screenshots/title.jpg)
 
-Те саме GitHub Actions (`.github/workflows/test.yml`) запускає для кожного pull request і перед релізом: якщо щось не пройшло, реліз не вийде. Коли змінено `android/` або залежності, `android.yml` ще до злиття перевіряє, чи складається APK.
+<p>
+  <img src="docs/screenshots/phone-home.jpg" width="300" alt="Головний екран на телефоні">
+  <img src="docs/screenshots/phone-title.jpg" width="300" alt="Сторінка фільму на телефоні">
+</p>
 
-Після зміни таблиць у `lib/storage/database.dart` оновіть згенерований код:
-
-```sh
-dart run build_runner build
-```
-
-## Складання APK
-
-```sh
-flutter build apk --debug     # build/app/outputs/flutter-apk/app-debug.apk
-flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk
-```
-
-Постери, широкі зображення, описи, жанри, ключові слова, рекомендації, актори, знімальна група й радник працюють через каталог TMDB. Його ключ API (короткий v3 або токен v4) вшивається під час складання, користувач про нього не знає:
-
-```sh
-flutter build apk --release --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
-```
-
-Без ключа зображення беруться лише зі сторінок роздач, а описів, жанрів, добірок, рекомендацій, акторів і радника немає. Для релізів ключ лежить у секреті репозиторію `TMDB_API_KEY`; без нього реліз не збереться. Не додавайте ключ у репозиторій. З готового застосунку його можна дістати, тож якщо ним почне користуватися хтось інший, створіть новий на TMDB, оновіть секрет і випустіть нову версію.
-
-## Windows
-
-Потрібні Windows 10 чи 11, Visual Studio з C++ та ATL, JDK 21 і Gradle 8.14+.
-
-```sh
-gradle -p desktop_engine bundle    # торент-рушій із власною мінімальною Java
-flutter build windows --release    # build/windows/x64/runner/Release
-```
-
-Те саме робить GitHub Actions (`.github/workflows/windows.yml`): архів `toloka-windows-x64` можна завантажити внизу сторінки запуску в розділі Artifacts.
-
-Інсталятор складається на Linux з розпакованого архіву:
-
-```sh
-makensis -DAPP="$PWD/app" -DOUT="$PWD/toloka-setup.exe" windows/installer.nsi
-```
+## Клавіші на комп'ютері
 
 | Клавіша | У плеєрі |
 |---|---|
@@ -80,33 +55,33 @@ makensis -DAPP="$PWD/app" -DOUT="$PWD/toloka-setup.exe" windows/installer.nsi
 
 Маленьке вікно можна тягнути за будь-яке місце відео й змінювати за краї та кути; подвійний клік повертає звичайне.
 
-У Linux клавіші й маленьке вікно ті самі.
-
 На інших екранах Esc, Alt+← і бокова кнопка миші повертають назад, F5 оновлює новинки, Ctrl+F відкриває пошук.
 
-## Linux
+## Як це зроблено
 
-Застосунок — один файл `toloka-linux.AppImage` для 64-розрядних Intel та AMD: Ubuntu 24.04, Debian 13, Fedora 40, Linux Mint 22, Arch або новіші. Встановлювати нічого не треба:
+Застосунок написано на Flutter. Торент-рушій на Kotlin використовує libtorrent, а відео показує mpv. Власного сервера немає: пошук, розбір сторінок і сортування відбуваються на пристрої. Докладніше в [ARCHITECTURE.md](ARCHITECTURE.md).
 
-```sh
-chmod +x toloka-linux.AppImage
-./toloka-linux.AppImage
-```
-
-Входи в трекери зберігає сховище ключів системи: GNOME Keyring або KWallet. Без нього входити доведеться після кожного запуску. Відео й база лежать у `~/.cache/io.github.otantalum.toloka_client` і `~/.local/share/io.github.otantalum.toloka_client`.
-
-Для складання потрібні JDK 21, Gradle 8.14+ і бібліотеки з `.github/workflows/linux.yml`:
+Спробувати без акаунтів можна в демонстраційному режимі з вигаданими роздачами. Потрібні Flutter 3.47+ та Android SDK:
 
 ```sh
-gradle -p desktop_engine bundle                       # торент-рушій
-flutter build linux --release                         # build/linux/x64/release/bundle
-linux/appimage/build.sh dist/toloka-linux.AppImage    # один файл з усіма бібліотеками
+flutter pub get
+flutter run --dart-define=DEMO=true
 ```
 
-## Нова версія
+Як складати, перевіряти й випускати версії, описано в [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Кнопка «Оновити застосунок» у «Налаштуваннях» бере найновіший [реліз на GitHub](https://github.com/OTanTalum/toloka_client/releases). Щоб випустити його, збільште `version` у `pubspec.yaml` (обидві частини, наприклад `1.2.0+3`) і злийте зміни в `main`. `.github/workflows/release.yml` складе APK, інсталятор та AppImage і опублікує реліз `v1.2.0`. Якщо версія не змінилася, нового релізу не буде.
+## Відповідальне використання
 
-## Підпис APK
+Кінотолока — клієнт до сторонніх сайтів. Вона не зберігає й не розміщує фільмів і не обходить обмежень доступу. Поки ви дивитеся, застосунок також роздає завантажене іншим. Дивіться й роздавайте лише те, на що маєте право, і дотримуйтеся правил трекера та законів своєї країни.
 
-Android ставить оновлення лише з тим самим підписом, що й у встановленого застосунку. Release-збірка підписується ключем `~/.android/debug.keystore`; для релізів він лежить у секреті репозиторію `ANDROID_KEYSTORE` (base64), а `release.yml` звіряє підпис готових APK перед публікацією. Інше місце ключа задає змінна `TOLOKA_KEYSTORE`. Не втратьте цей ключ і не додавайте його в репозиторій: з іншим застосунок доведеться видаляти й ставити заново.
+Проєкт неофіційний і не пов'язаний з Утопією, Толокою, Мазепою чи TMDB.
+
+## Ліцензія
+
+Код поширюється за [GPL-3.0](LICENSE). Компоненти інших авторів перелічено в [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+<img src="assets/images/tmdb.png" width="120" alt="TMDB">
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+На скріншотах — вільні фільми [Blender Foundation](https://studio.blender.org/films/).
