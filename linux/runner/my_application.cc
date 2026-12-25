@@ -54,7 +54,7 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_title(window, "Пошук релізів");
+  gtk_window_set_title(window, "Кінотолока");
   g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
   if (executable) {
     g_autofree gchar* directory = g_path_get_dirname(executable);

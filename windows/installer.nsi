@@ -4,7 +4,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-!define NAME "Пошук релізів"
+!define NAME "Кінотолока"
 ; Так застосунок звався до версії 1.10: від нього лишаються ярлики, а під час
 ; встановлення може бути відкрите старе вікно.
 !define OLD_NAME "Пошук релізів"

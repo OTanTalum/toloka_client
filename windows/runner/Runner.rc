@@ -92,7 +92,7 @@ BEGIN
             // CompanyName і ProductName задають теку з базою та входами
             // (%APPDATA%\otantalum\toloka_client), тож їх не змінюємо.
             VALUE "CompanyName", "otantalum" "\0"
-            VALUE "FileDescription", "Пошук релізів" "\0"
+            VALUE "FileDescription", "Кінотолока" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "toloka_client" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 otantalum" "\0"
