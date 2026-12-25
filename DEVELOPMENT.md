@@ -28,6 +28,12 @@ flutter analyze
 flutter test
 ```
 
+Обмін історією можна перевірити зі справжнім сервером, запустивши його поруч:
+
+```sh
+KINOTOLOKA_SERVER=http://127.0.0.1:8787 flutter test test/ui/shared_history_test.dart
+```
+
 Те саме GitHub Actions (`.github/workflows/test.yml`) запускає для кожного pull request і перед релізом: якщо щось не пройшло, реліз не вийде. Коли змінено `android/` або залежності, `android.yml` ще до злиття перевіряє, чи складається APK.
 
 Після зміни таблиць у `lib/storage/database.dart` оновіть згенерований код:

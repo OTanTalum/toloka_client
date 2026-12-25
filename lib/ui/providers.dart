@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' show ImageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
@@ -24,7 +27,9 @@ import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
 import '../storage/library_store.dart';
-import '../sync/history_server.dart';
+import '../sync/account.dart';
+import '../sync/server_address.dart';
+import '../sync/server_client.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
@@ -74,14 +79,64 @@ final libraryStoreProvider = Provider(
   (ref) => LibraryStore(ref.watch(databaseProvider)),
 );
 
-final historyServerProvider = Provider(
-  (ref) => HistoryServer(ref.watch(dioProvider)),
+/// Адреса сервера; null — його немає, і все, що від нього залежить, сховано.
+///
+/// Береться з файла в репозиторії, без зв'язку — остання відома. Доки файл
+/// порожній, діє адреса, яку людина ввела в застосунку 1.11.
+final serverUrlProvider = FutureProvider<Uri?>((ref) async {
+  const fixed = String.fromEnvironment('SERVER_URL');
+  if (fixed.isNotEmpty) return ServerAddress.parse(fixed);
+  final store = ref.watch(libraryStoreProvider);
+  final fetched = await ServerAddress(ref.watch(dioProvider)).fetch();
+  if (fetched != null) await store.saveServerUrl(fetched);
+  return ServerAddress.parse(fetched ?? await store.serverUrl()) ??
+      await _enteredServer();
+}, retry: (_, _) => null);
+
+Future<Uri?> _enteredServer() async {
+  try {
+    final saved = await const SecureTokenStore('history_server').read();
+    return switch (jsonDecode(saved ?? 'null')) {
+      {'url': final String url} => ServerAddress.parse(url),
+      _ => null,
+    };
+  } on PlatformException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+final accountProvider = AsyncNotifierProvider<AccountNotifier, Account>(
+  AccountNotifier.new,
 );
 
-/// Адреса й код сервера спільної історії.
-final historyAccessStoreProvider = Provider<TokenStore>(
-  (ref) => const SecureTokenStore('history_server'),
-);
+/// Анонімний акаунт цього пристрою. Перший створюється сам.
+class AccountNotifier extends AsyncNotifier<Account> {
+  @override
+  Future<Account> build() async {
+    final store = ref.watch(libraryStoreProvider);
+    if (await store.account() case final account?) return account;
+    final account = Account.create();
+    await store.saveAccount(account);
+    return account;
+  }
+
+  /// Переходить на інший акаунт. Історія пристрою додасться до нього.
+  Future<void> replace(Account account) async {
+    await future;
+    await ref.read(libraryStoreProvider).saveAccount(account);
+    if (ref.mounted) state = AsyncData(account);
+  }
+}
+
+/// Запити до сервера від імені акаунта; null — сервера немає.
+final serverClientProvider = FutureProvider<ServerClient?>((ref) async {
+  final url = await ref.watch(serverUrlProvider.future);
+  if (url == null || !ref.mounted) return null;
+  final account = await ref.watch(accountProvider.future);
+  return ServerClient(ref.watch(dioProvider), url, account);
+}, retry: (_, _) => null);
 
 /// Усі роздачі фільму. Збережене й новинки знають лише частину з них.
 final titleReleasesProvider = StreamProvider.autoDispose
