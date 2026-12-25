@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../advisor/film_traits.dart';
 import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
@@ -19,11 +20,24 @@ class Tmdb {
     : _queue = RequestQueue(
         (path, cancel) => _load(dio, key, Uri.parse(path), cancel),
         gap: gap,
+      ),
+      _films = List.generate(
+        3,
+        (_) => RequestQueue(
+          (path, cancel) async =>
+              parseFilmTraits(await _load(dio, key, Uri.parse(path), cancel)),
+          gap: gap,
+        ),
       );
 
   /// Відповіді за адресою без ключа. TMDB просить не перевищувати
   /// приблизно 40 запитів за секунду, черга з паузою робить не більше семи.
   final RequestQueue<String> _queue;
+
+  /// Радник бере десятки фільмів за раз, тому пам'ятає лише потрібні йому
+  /// ознаки, а не цілі відповіді, і має кілька черг. Разом із [_queue] вони
+  /// роблять до 28 запитів за секунду.
+  final List<RequestQueue<FilmTraits>> _films;
 
   /// Збій передає [SourceException]: [SourceStatus.blocked] — ключ недійсний.
   Future<void> verify() =>
@@ -45,6 +59,42 @@ class Tmdb {
     if (title == null) return const [];
     return parseTmdbCast(await _page(title, cancel));
   }
+
+  /// Жанри, оцінка й, за потреби, ключові слова знайденого на трекерах.
+  /// null — фільму немає або збіг непевний.
+  Future<CatalogFacts?> findFacts(
+    TitleGroup group, {
+    required bool keywords,
+    required CancelSignal cancel,
+  }) async {
+    final title = await _find(group, cancel);
+    if (title == null) return null;
+    return (
+      genres: title.genres,
+      rating: title.rating,
+      keywords: {
+        if (keywords)
+          // Та сама відповідь знадобиться сторінці фільму.
+          for (final tag in _keywords(
+            await _page(title, cancel, urgent: false),
+          ))
+            tag.id,
+      },
+    );
+  }
+
+  /// Ключові слова за початком англійського слова.
+  Future<List<TmdbTag>> searchKeywords(
+    String query, {
+    required CancelSignal cancel,
+  }) async => [
+    for (final (:id, :name) in _parse(
+      await _get('search/keyword', {'query': query}, cancel, urgent: true),
+      'results',
+      _tag,
+    ))
+      (id: id, name: ukrainianKeywords[id] ?? name),
+  ];
 
   /// Що TMDB радить подивитися після цього фільму чи серіалу.
   Future<List<TmdbTitle>> findRecommendations(
@@ -90,11 +140,15 @@ class Tmdb {
 
   /// Опис, жанри, ключові слова, актори й рекомендації однією відповіддю;
   /// черга її пам'ятає.
-  Future<String> _page(TmdbTitle title, CancelSignal cancel) => _get(
+  Future<String> _page(
+    TmdbTitle title,
+    CancelSignal cancel, {
+    bool urgent = true,
+  }) => _get(
     _path(title),
     {'append_to_response': '${_credits(title.kind)},keywords,recommendations'},
     cancel,
-    urgent: true,
+    urgent: urgent,
   );
 
   static String _path(TmdbTitle title) =>
@@ -113,6 +167,44 @@ class Tmdb {
       cancel,
       urgent: true,
     ),
+  );
+
+  /// Фільм із каталогу для збереженої на пристрої групи.
+  Future<TmdbTitle?> findTitle(
+    TitleGroup group, {
+    required CancelSignal cancel,
+  }) => _find(group, cancel);
+
+  Future<List<FilmCandidate>> searchFilms(
+    String query, {
+    required CancelSignal cancel,
+  }) async => parseFilmList(
+    await _get('search/movie', {'query': query}, cancel, urgent: true),
+  );
+
+  /// Фільми за умовами `discover/movie`.
+  Future<List<FilmCandidate>> discoverFilms(
+    Map<String, String> parameters, {
+    required CancelSignal cancel,
+  }) async => parseFilmList(
+    await _get('discover/movie', parameters, cancel, urgent: true),
+  );
+
+  /// Що TMDB радить до фільму.
+  Future<List<FilmCandidate>> similarFilms(
+    int film, {
+    required CancelSignal cancel,
+  }) async => parseFilmList(
+    await _get('movie/$film/recommendations', const {}, cancel, urgent: true),
+  );
+
+  /// Ознаки фільму, за якими радник порівнює його з іншими.
+  Future<FilmTraits> filmTraits(
+    int film, {
+    required CancelSignal cancel,
+  }) => _films[film % _films.length].get(
+    '${Uri(path: 'movie/$film', queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
+    cancel,
   );
 
   /// Сторінка добірки за [query], перша має номер 1.
@@ -204,7 +296,14 @@ typedef TmdbTitle = ({
   Set<String> names,
   int? year,
   Artwork artwork,
+  Set<int> genres,
+
+  /// null — оцінок замало, щоб їм довіряти.
+  double? rating,
 });
+
+/// Те, чого трекери не знають про фільм.
+typedef CatalogFacts = ({Set<int> genres, double? rating, Set<int> keywords});
 
 /// Жанр або ключове слово.
 typedef TmdbTag = ({int id, String name});
@@ -227,24 +326,13 @@ List<TmdbTitle> parseTmdbSearch(String body) => _parse(body, 'results', _title);
 
 TmdbDetails parseTmdbDetails(String body) {
   final genres = _parse(body, 'genres', _tag);
-  final root = jsonDecode(body) as Map;
-  // Англійський опис запитується без ключових слів.
-  final keywords = switch (root['keywords']) {
-    final Map<String, Object?> list => _parse(
-      body,
-      list.containsKey('results') ? 'results' : 'keywords',
-      within: const ['keywords'],
-      _tag,
-    ),
-    _ => const <TmdbTag>[],
-  };
-  final overview = switch (root['overview']) {
+  final overview = switch ((jsonDecode(body) as Map)['overview']) {
     final String text => text.trim(),
     _ => '',
   };
   return (
     genres: genres,
-    keywords: readableKeywords(keywords),
+    keywords: readableKeywords(_keywords(body)),
     overview: overview.isEmpty ? null : overview,
     translated: overview.isNotEmpty,
   );
@@ -260,6 +348,19 @@ CatalogResults parseCatalogPage(String body, TitleKind kind) => (
     _ => false,
   },
 );
+
+/// Усі ключові слова зі сторінки фільму чи серіалу. Англійський опис
+/// запитується без них.
+List<TmdbTag> _keywords(String body) =>
+    switch ((jsonDecode(body) as Map)['keywords']) {
+      final Map<String, Object?> list => _parse(
+        body,
+        list.containsKey('results') ? 'results' : 'keywords',
+        within: const ['keywords'],
+        _tag,
+      ),
+      _ => const [],
+    };
 
 TmdbTag? _tag(Map<String, Object?> m) => switch (m) {
   {'id': final int id, 'name': final String name} when name.isNotEmpty => (
@@ -355,6 +456,10 @@ List<T> _parse<T extends Object>(
   }
 }
 
+/// Фільм зі списку або сторінки, де тип не вказано.
+TmdbTitle? parseTmdbFilm(Map<String, Object?> m) =>
+    _title(m, kind: TitleKind.film);
+
 /// [kind] — тип, якщо відповідь його не вказує.
 TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
   kind ??= switch (m['media_type']) {
@@ -362,6 +467,8 @@ TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
     'tv' => TitleKind.series,
     _ => null,
   };
+  const minVotes = 20;
+  final votes = m['vote_count'];
   final id = m['id'];
   final title = m['title'] ?? m['name'];
   final original = m['original_title'] ?? m['original_name'] ?? title;
@@ -379,6 +486,15 @@ TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
       poster: _image('w500', m['poster_path']),
       wide: _image('w1280', m['backdrop_path']),
     ),
+    genres: switch (m['genre_ids']) {
+      final List<Object?> ids => ids.whereType<int>().toSet(),
+      _ => const {},
+    },
+    rating: switch (m['vote_average']) {
+      final num rating when votes is num && votes >= minVotes =>
+        rating.toDouble(),
+      _ => null,
+    },
   );
 }
 

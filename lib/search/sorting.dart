@@ -3,12 +3,18 @@ import 'title_group.dart';
 
 /// Впорядковує знайдене на трекерах. Невідоме значення — в кінці, рівні
 /// лишаються в порядку пошуку, тобто за якістю.
-List<TitleGroup> sortGroups(List<TitleGroup> groups, SortOrder order) {
-  final keys = switch (order) {
-    SortOrder.newest => (TitleGroup g) => [_year(g), _added(g)],
-    SortOrder.added => (TitleGroup g) => [_added(g)],
-    SortOrder.popular => (TitleGroup g) => [_seeders(g)],
-    SortOrder.quality || SortOrder.rating => null,
+/// [rating] — оцінка з каталогу, трекери її не знають.
+List<TitleGroup> sortGroups(
+  List<TitleGroup> groups,
+  SortOrder order, {
+  double? Function(TitleGroup group)? rating,
+}) {
+  final List<num> Function(TitleGroup)? keys = switch (order) {
+    SortOrder.newest => (g) => [_year(g), _added(g)],
+    SortOrder.added => (g) => [_added(g)],
+    SortOrder.popular => (g) => [_seeders(g)],
+    SortOrder.rating => (g) => [rating?.call(g) ?? -1],
+    SortOrder.quality => null,
   };
   if (keys == null) return groups;
   final rows = [

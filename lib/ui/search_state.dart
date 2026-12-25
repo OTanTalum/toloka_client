@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
+import '../sources/tmdb.dart';
 import 'providers.dart';
 
 class SearchFilters {
   const SearchFilters({
+    this.genres = const {},
+    this.keywords = const {},
     this.qualities = const {},
     this.sources = const {},
     this.ukrainianAudio = false,
@@ -15,6 +18,11 @@ class SearchFilters {
     this.addedFrom,
   });
 
+  /// Номери з переліку жанрів фільмів у TMDB. Потрібні всі.
+  final Set<int> genres;
+
+  /// Досить одного з них.
+  final Set<TmdbTag> keywords;
   final Set<Quality> qualities;
 
   /// Порожня множина — усі джерела.
@@ -25,6 +33,8 @@ class SearchFilters {
   final DateTime? addedFrom;
 
   bool get isEmpty =>
+      genres.isEmpty &&
+      keywords.isEmpty &&
       qualities.isEmpty &&
       sources.isEmpty &&
       !ukrainianAudio &&
@@ -32,8 +42,22 @@ class SearchFilters {
       season == null &&
       addedFrom == null;
 
+  /// Чи є за чим шукати в каталозі без назви.
+  bool get describeCatalog =>
+      genres.isNotEmpty || keywords.isNotEmpty || !years.isAny;
+
+  /// Чи є умови, про які каталог нічого не знає.
+  bool get describeReleases =>
+      qualities.isNotEmpty ||
+      sources.isNotEmpty ||
+      ukrainianAudio ||
+      season != null ||
+      addedFrom != null;
+
   /// Поля, які можна скинути до null, передаються функцією.
   SearchFilters copyWith({
+    Set<int>? genres,
+    Set<TmdbTag>? keywords,
     Set<Quality>? qualities,
     Set<String>? sources,
     bool? ukrainianAudio,
@@ -41,6 +65,8 @@ class SearchFilters {
     int? Function()? season,
     DateTime? Function()? addedFrom,
   }) => SearchFilters(
+    genres: genres ?? this.genres,
+    keywords: keywords ?? this.keywords,
     qualities: qualities ?? this.qualities,
     sources: sources ?? this.sources,
     ukrainianAudio: ukrainianAudio ?? this.ukrainianAudio,
@@ -90,6 +116,14 @@ class SearchNotifier extends Notifier<SearchState> {
 
   /// Повторює пошук, наприклад після підключення джерела.
   void refresh() => _run(state.title, state.filters, fresh: true);
+
+  void toggleGenre(int id) => _filter(
+    state.filters.copyWith(genres: _toggle(state.filters.genres, id)),
+  );
+
+  void toggleKeyword(TmdbTag keyword) => _filter(
+    state.filters.copyWith(keywords: _toggle(state.filters.keywords, keyword)),
+  );
 
   void toggleQuality(Quality quality) => _filter(
     state.filters.copyWith(

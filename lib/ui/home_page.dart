@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'accounts_page.dart';
+import 'advisor_page.dart';
+import 'advisor_state.dart';
 import 'device.dart';
 import 'home_state.dart';
 import 'library_page.dart';
@@ -13,6 +15,7 @@ import 'tv_layout.dart';
 enum HomeTab {
   home('Головна', Icons.home_outlined, Icons.home),
   search('Пошук', Icons.search, Icons.search),
+  advisor('Радник', Icons.theaters_outlined, Icons.theaters),
   library('Моє', Icons.bookmark_border, Icons.bookmark),
   settings('Налаштування', Icons.settings_outlined, Icons.settings);
 
@@ -90,7 +93,13 @@ class _HomePageState extends ConsumerState<HomePage>
     return PopScope(
       canPop: tab == HomeTab.home,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) open(HomeTab.home.index);
+        if (didPop) return;
+        // З результатів радника «Назад» веде до вибору фільмів.
+        if (tab == HomeTab.advisor &&
+            ref.read(advisorProvider.notifier).back()) {
+          return;
+        }
+        open(HomeTab.home.index);
       },
       child: tv
           ? TvShell(selected: tab, onSelected: open, child: body)
@@ -132,8 +141,8 @@ class _HomePageState extends ConsumerState<HomePage>
               bottomNavigationBar: wide
                   ? null
                   : MediaQuery.withClampedTextScaling(
-                      // «Налаштування» має вміститися в чверть екрана.
-                      maxScaleFactor: MediaQuery.sizeOf(context).width / 360,
+                      // «Налаштування» має вміститися в п'яту частину екрана.
+                      maxScaleFactor: MediaQuery.sizeOf(context).width / 430,
                       child: NavigationBar(
                         selectedIndex: tab.index,
                         onDestinationSelected: open,
@@ -154,6 +163,7 @@ class _HomePageState extends ConsumerState<HomePage>
   Widget _page(HomeTab tab) => switch (tab) {
     HomeTab.home => const StartPage(),
     HomeTab.search => const SearchPage(),
+    HomeTab.advisor => const AdvisorPage(),
     HomeTab.library => const LibraryPage(),
     HomeTab.settings => const AccountsPage(),
   };

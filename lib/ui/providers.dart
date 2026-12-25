@@ -211,6 +211,39 @@ final filmographyProvider = FutureProvider.autoDispose
           const [];
     }, retry: (_, _) => null);
 
+/// Під час пошуку групи створюються заново, тому порівнюються ключі.
+class FactsRequest {
+  const FactsRequest(this.group, {required this.keywords});
+
+  final TitleGroup group;
+
+  /// Ключові слова коштують окремого запиту.
+  final bool keywords;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FactsRequest &&
+      other.group.key == group.key &&
+      other.keywords == keywords;
+
+  @override
+  int get hashCode => Object.hash(group.key, keywords);
+}
+
+/// null — TMDB не впізнав фільму.
+final catalogFactsProvider = FutureProvider.autoDispose
+    .family<CatalogFacts?, FactsRequest>((ref, request) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+          .watch(tmdbProvider)
+          ?.findFacts(
+            request.group,
+            keywords: request.keywords,
+            cancel: cancel,
+          );
+    }, retry: (_, _) => null);
+
 typedef CatalogList = ({List<TmdbTitle> titles, bool hasMore, bool failed});
 
 /// Добірка з каталогу TMDB, яка довантажується сторінками.

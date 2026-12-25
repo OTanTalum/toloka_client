@@ -19,6 +19,9 @@ Tmdb fakeTmdb({
         'release_date': '$year-01-01',
         'poster_path': '/$id.jpg',
         'character': 'X',
+        'genre_ids': [878, if (id == 3) 12],
+        'vote_average': id == 3 ? 8.2 : 7.8,
+        'vote_count': 1000,
       };
   final dune = film(1, 'Дюна', 'Dune', 2021);
   final (dio, _) = fakeDio((request) {
@@ -67,6 +70,12 @@ Tmdb fakeTmdb({
           'results': request.uri.queryParameters['page'] == '1'
               ? [dune, film(2, 'Вонка', 'Wonka', 2023)]
               : [film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024)],
+        },
+        '/3/search/keyword' => {
+          'results': [
+            {'id': 9882, 'name': 'space'},
+            {'id': 3388, 'name': 'space colony'},
+          ],
         },
         '/3/discover/tv' => {'page': 1, 'total_pages': 1, 'results': []},
         final path when path.startsWith('/3/person/') => {
