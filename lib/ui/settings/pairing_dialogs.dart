@@ -21,7 +21,7 @@ Future<void> showAddDevice(BuildContext context) => showDialog<void>(
   builder: (_) => const _AddDeviceDialog(),
 );
 
-/// Питає код зі старого пристрою. [code] — уже відомий, із QR-коду.
+/// Питає код зі старого пристрою. [code] — уже відомий, із посилання.
 Future<void> showJoinAccount(BuildContext context, {String? code}) =>
     showDialog<void>(
       context: context,
@@ -318,7 +318,13 @@ class _JoinDialogState extends ConsumerState<_JoinDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(_waiting ? 'Підтвердьте на іншому пристрої' : 'Ввести код'),
+    title: Text(
+      _waiting
+          ? 'Підтвердьте на іншому пристрої'
+          : widget.code != null
+          ? 'Це ваш пристрій?'
+          : 'Ввести код',
+    ),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -329,6 +335,10 @@ class _JoinDialogState extends ConsumerState<_JoinDialog> {
             _waiting
                 ? 'Там з’явилося запитання, чи додати цей пристрій. '
                       'Натисніть «Додати».'
+                : widget.code != null
+                ? 'Цей код прийшов із посилання. Продовжуйте, лише якщо '
+                      'щойно відсканували його з власного пристрою. Інакше '
+                      'вашу історію побачить той, хто надіслав посилання.'
                 : 'На пристрої, де вже є ваша історія, відкрийте '
                       '«Налаштування» → «Додати пристрій». '
                       'Історія цього пристрою додасться до спільної.',
@@ -354,16 +364,12 @@ class _JoinDialogState extends ConsumerState<_JoinDialog> {
     ),
     actions: [
       TextButton(
-        autofocus: _waiting,
+        autofocus: _waiting || widget.code != null,
         onPressed: () => Navigator.pop(context),
         child: const Text('Скасувати'),
       ),
       if (!_waiting)
-        FilledButton(
-          autofocus: widget.code != null,
-          onPressed: _send,
-          child: const Text('Підключити'),
-        ),
+        FilledButton(onPressed: _send, child: const Text('Підключити')),
     ],
   );
 }

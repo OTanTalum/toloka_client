@@ -95,7 +95,7 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
     // Обмін триває, доки застосунок відкрито, зокрема й під час перегляду.
     ref.listen(sharedHistoryProvider, (_, _) {});
     ref.listen(linksProvider, (_, link) {
-      if (link.value case final link?) _open(link);
+      if (link.value case final link?) _open(link.uri);
     });
     return MaterialApp(
       title: 'Кінотолока',

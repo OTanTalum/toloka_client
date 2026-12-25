@@ -82,7 +82,7 @@ class Box {
     try {
       final packed = await _cipher.decrypt(
         SecretBox.fromConcatenation(
-          decodeBytes(text),
+          decodeBytes(text.trim()),
           nonceLength: _nonceLength,
           macLength: _cipher.macAlgorithm.macLength,
         ),

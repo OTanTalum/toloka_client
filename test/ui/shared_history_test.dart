@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/sync/pairing.dart';
+import 'package:toloka_client/sync/server_client.dart';
 import 'package:toloka_client/ui/common/device.dart';
 import 'package:toloka_client/ui/home/home_page.dart';
 import 'package:toloka_client/ui/library/library_state.dart';
@@ -157,6 +159,26 @@ void main() {
     expect(await history(phone), [('Дюна', 50)]);
   });
 
+  test('чужа відмова не стирає акаунта', () async {
+    final phone = device();
+    await watch(phone, _entry(47, ago: 100));
+    await sync(phone);
+    final account = await phone.read(accountProvider.future);
+    // Так відповідає портал Wi-Fi, а не сервер.
+    server.failure = 403;
+    await sync(phone);
+    final state = phone.read(sharedHistoryProvider);
+    expect((state.detached, state.problem), (false, ServerProblem.other));
+    // Позначка іншого пристрою теж не підходить.
+    server.failure = null;
+    final client = (await phone.read(serverClientProvider.future))!;
+    server.accounts.values.single.removed[account.device] = await client
+        .removalMark('00' * 16);
+    await sync(phone);
+    expect(phone.read(sharedHistoryProvider).detached, isFalse);
+    expect(await phone.read(accountProvider.future), same(account));
+  }, skip: _real != null);
+
   test('очищення діє на всіх пристроях', () async {
     final computer = device();
     final tv = device();
@@ -284,7 +306,7 @@ void main() {
     }, skip: _real != null);
   }
 
-  testWidgets('код із QR уже набрано, а помилку видно', (tester) async {
+  testWidgets('код із посилання питає, чи пристрій свій', (tester) async {
     await openSettings(tester, tv: false);
     showJoinAccount(
       tester.element(find.byType(HomePage)),
@@ -292,6 +314,12 @@ void main() {
     ).ignore();
     await tester.pumpAndSettle();
     expect(find.text('000000'), findsOneWidget);
+    expect(find.text('Це ваш пристрій?'), findsOneWidget);
+    // Випадкове натискання має скасувати, а не віддати історію.
+    expect(
+      Focus.of(tester.element(find.text('Скасувати'))).hasPrimaryFocus,
+      isTrue,
+    );
     await tester.tap(find.text('Підключити'));
     await tester.pumpAndSettle();
     expect(find.text('Код неправильний або вже не діє'), findsOneWidget);
@@ -299,6 +327,27 @@ void main() {
     await tester.tap(find.text('Підключити'));
     await tester.pumpAndSettle();
     expect(find.text('У коді має бути 6 цифр'), findsOneWidget);
+  }, skip: _real != null);
+
+  testWidgets('те саме посилання спрацьовує щоразу', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('toloka_client/links'),
+      (_) async => null,
+    );
+    await openSettings(tester, tv: false);
+    for (var i = 0; i < 2; i++) {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'toloka_client/links',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('open', 'kinotoloka://pair/123456'),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Це ваш пристрій?'), findsOneWidget);
+      await tester.tap(find.text('Скасувати'));
+      await tester.pumpAndSettle();
+    }
   }, skip: _real != null);
 
   testWidgets('без сервера розділу немає', (tester) async {

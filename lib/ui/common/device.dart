@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -43,18 +44,26 @@ final deviceNameProvider = FutureProvider<String>((ref) async {
   return name.isEmpty ? 'Пристрій' : String.fromCharCodes(name.runes.take(40));
 }, retry: (_, _) => null);
 
-/// Посилання kinotoloka://…, якими відкрито застосунок. Лише на Android.
-final linksProvider = StreamProvider<Uri>((ref) async* {
-  if (!Platform.isAndroid) return;
+/// Посилання, яким відкрито застосунок. Навмисно без порівняння: те саме
+/// посилання, натиснуте вдруге, має знову спрацювати.
+class AppLink {
+  AppLink(this.uri);
+
+  final Uri uri;
+}
+
+/// Посилання kinotoloka://…. Лише на Android.
+final linksProvider = StreamProvider<AppLink>((ref) async* {
+  if (defaultTargetPlatform != TargetPlatform.android) return;
   const channel = MethodChannel('toloka_client/links');
-  final links = StreamController<Uri>();
+  final links = StreamController<AppLink>();
   ref.onDispose(() {
     channel.setMethodCallHandler(null);
     links.close();
   });
   void add(Object? link) {
     if (link is! String || links.isClosed) return;
-    if (Uri.tryParse(link) case final uri?) links.add(uri);
+    if (Uri.tryParse(link) case final uri?) links.add(AppLink(uri));
   }
 
   channel.setMethodCallHandler((call) async => add(call.arguments));
