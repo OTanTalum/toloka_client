@@ -27,7 +27,7 @@ class ArtworkFinder {
     final saved = await _store.artwork(group, tmdb: _tmdb != null);
     if (saved != null) return saved;
 
-    var poster = group.posterRelease.previewUrl;
+    var poster = group.previewUrl;
     Uri? backdrop;
     SourceException? failure;
     bool enough() => poster != null && (!wide || backdrop != null);

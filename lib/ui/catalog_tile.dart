@@ -9,11 +9,12 @@ import 'motion.dart';
 import 'poster_image.dart';
 import 'providers.dart';
 import 'release_actions.dart';
+import 'title_page.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
 /// Плитка фільму з каталогу TMDB. Кольоровий є на трекерах і відкривається,
-/// сірий із замком — ні. Перевіряє наявність, доки стоїть на екрані.
+/// сірий із замком і причиною — ні. Перевіряє наявність, доки стоїть на екрані.
 class CatalogTile extends ConsumerWidget {
   const CatalogTile({
     super.key,
@@ -24,6 +25,7 @@ class CatalogTile extends ConsumerWidget {
     this.found,
     this.searching = false,
     this.complete = false,
+    this.onFound,
   });
 
   final TmdbTitle title;
@@ -36,6 +38,9 @@ class CatalogTile extends ConsumerWidget {
 
   /// Чи має [found] усі роздачі.
   final bool complete;
+
+  /// Плитка сама знайшла роздачі, яких не було в [found].
+  final ValueChanged<TitleGroup>? onFound;
 
   /// Відрізняє ту саму плитку в різних блоках однієї сторінки.
   final String heroPrefix;
@@ -53,10 +58,22 @@ class CatalogTile extends ConsumerWidget {
         : searching
         ? const AsyncLoading<TitleGroup?>()
         : ref.watch(availability);
+    if (onFound case final onFound? when found == null && !searching) {
+      ref.listen(availability, (_, next) {
+        if (next.value case final group?) onFound(group);
+      });
+    }
     final group = state.value;
     // Після «Перевірити ще раз» попередня відповідь уже нічого не каже.
     final checking = state.isLoading;
     final missing = !checking && state.hasValue && group == null;
+    final reason = missing
+        ? MissingReason.of(
+            title,
+            ref.watch(releaseDatesProvider(CatalogRequest(title))).value,
+            DateTime.now(),
+          )
+        : null;
     final tag = '$heroPrefix/${title.kind.name}/${title.id}';
     final style = Theme.of(context).textTheme.titleSmall;
     final name = missing ? AppColors.textSecondary : AppColors.text;
@@ -83,10 +100,10 @@ class CatalogTile extends ConsumerWidget {
         if (details.isNotEmpty) details,
         if (checking)
           'перевіряємо наявність'
-        else if (missing)
-          'торенту немає'
+        else if (reason != null)
+          'подивитися не можна: ${reason.label.toLowerCase()}'
         else if (group == null)
-          'наявність невідома, натисніть, щоб перевірити',
+          'наявність невідома',
       ].join(', '),
       onTap: group != null
           ? () => ref.openTitle(
@@ -94,11 +111,16 @@ class CatalogTile extends ConsumerWidget {
               heroTag: tag,
               complete: found != null && complete,
             )
-          : missing
-          ? () => _explainLock(context, ref)
-          : state.hasError
-          ? () => ref.invalidate(availability)
-          : null,
+          : () {
+              // Сторінка перевірить ще раз.
+              if (state.hasError) ref.invalidate(availability);
+              Navigator.of(context).push<void>(
+                fadeRoute(
+                  context,
+                  CatalogTitlePage(title: title, heroTag: tag),
+                ),
+              );
+            },
       builder: (_, focused) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -111,8 +133,8 @@ class CatalogTile extends ConsumerWidget {
                 children: [
                   if (group != null)
                     ImageHero(tag: tag, child: image)
-                  else if (missing)
-                    LockedImage(child: image)
+                  else if (reason != null)
+                    LockedImage(reason: reason.label, child: image)
                   else
                     Opacity(opacity: 0.7, child: image),
                   Positioned(
@@ -149,37 +171,16 @@ class CatalogTile extends ConsumerWidget {
       ),
     );
   }
-
-  Future<void> _explainLock(BuildContext context, WidgetRef ref) async {
-    final again = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title.title),
-        content: const Text('На підключених трекерах торенту ще немає.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Закрити'),
-          ),
-          FilledButton(
-            autofocus: ref.read(isTvProvider),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Перевірити ще раз'),
-          ),
-        ],
-      ),
-    );
-    if (again != true || !context.mounted) return;
-    await ref.read(availabilityFinderProvider).forget(title);
-    if (context.mounted) {
-      ref.invalidate(availabilityProvider(CatalogRequest(title)));
-    }
-  }
 }
 
-/// Сіре зображення із замком: торенту немає.
+/// Сіре зображення із замком: торенту немає. Причина — смугою внизу.
 class LockedImage extends StatelessWidget {
-  const LockedImage({super.key, this.iconSize = 28, required this.child});
+  const LockedImage({
+    super.key,
+    this.iconSize = 28,
+    this.reason,
+    required this.child,
+  });
 
   static const _grey = ColorFilter.matrix([
     0.2126, 0.7152, 0.0722, 0, 0, //
@@ -189,6 +190,7 @@ class LockedImage extends StatelessWidget {
   ]);
 
   final double iconSize;
+  final String? reason;
   final Widget child;
 
   @override
@@ -199,18 +201,48 @@ class LockedImage extends StatelessWidget {
         opacity: 0.45,
         child: ColorFiltered(colorFilter: _grey, child: child),
       ),
-      Center(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: Color(0xCC0B0D12),
-            shape: BoxShape.circle,
+      if (reason case final reason?)
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ColoredBox(
+            color: AppColors.text,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 5,
+                children: [
+                  const Icon(Icons.lock, size: 15, color: AppColors.background),
+                  Flexible(
+                    child: Text(
+                      reason,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.background,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          child: Padding(
-            padding: EdgeInsets.all(iconSize * 0.42),
-            child: Icon(Icons.lock, size: iconSize, color: AppColors.text),
+        )
+      else
+        Center(
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Color(0xCC0B0D12),
+              shape: BoxShape.circle,
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(iconSize * 0.42),
+              child: Icon(Icons.lock, size: iconSize, color: AppColors.text),
+            ),
           ),
         ),
-      ),
     ],
   );
 }

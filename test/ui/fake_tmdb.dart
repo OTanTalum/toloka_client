@@ -5,10 +5,11 @@ import 'package:toloka_client/sources/tmdb.dart';
 import '../sources/fake_http.dart';
 
 /// Каталог із двох «Дюн» на трекерах і «Вонки», якої там немає.
-/// [seen] отримує всі запити.
+/// [seen] отримує всі запити, [search] — назви, які знаходить пошук.
 Tmdb fakeTmdb({
   String overview = 'Пол Атрід летить на Арракіс.',
   List<Uri>? seen,
+  List<String> search = const ['Дюна', 'Дюна: Частина друга'],
 }) {
   Map<String, Object?> film(int id, String title, String original, int year) =>
       {
@@ -24,16 +25,22 @@ Tmdb fakeTmdb({
         'vote_count': 1000,
       };
   final dune = film(1, 'Дюна', 'Dune', 2021);
+  final wonka = film(2, 'Вонка', 'Wonka', 2023);
   final (dio, _) = fakeDio((request) {
     seen?.add(request.uri);
     return reply(
       jsonEncode(switch (request.uri.path) {
         '/3/search/multi' => {
           'results': [
-            dune,
-            film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
+            for (final item in [
+              dune,
+              film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024),
+              wonka,
+            ])
+              if (search.contains(item['title'])) item,
           ],
         },
+        '/3/movie/2' => {...wonka, 'overview': 'Шоколад.', 'genres': []},
         '/3/movie/1' || '/3/movie/3' => {
           'overview': overview,
           'genres': [

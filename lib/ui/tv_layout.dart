@@ -95,10 +95,11 @@ class _TvShellState extends State<TvShell> {
               children: [
                 SizedBox(
                   width: 48,
-                  child: Icon(
-                    selected ? tab.selectedIcon : tab.icon,
+                  child: TabIcon(
+                    tab: tab,
+                    selected: selected,
                     color: color,
-                    semanticLabel: _open ? null : tab.label,
+                    label: _open ? null : tab.label,
                   ),
                 ),
                 if (_open)

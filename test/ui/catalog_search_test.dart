@@ -119,7 +119,7 @@ void main() {
         tile.group.year,
     ];
     expect(years(), [2021, 2024, 1984]);
-    expect(find.text('Ще на трекерах'), findsOneWidget);
+    expect(find.textContaining('Ще на трекерах'), findsOneWidget);
 
     await tester.tap(find.text('За збігом'));
     await tester.pumpAndSettle();
@@ -151,6 +151,8 @@ void main() {
     site.ready.complete();
     await wait(tester);
     expect(find.text('Перевіряємо…'), findsNothing);
+    expect(find.textContaining('Можна дивитися'), findsOneWidget);
+    expect(find.textContaining('Поки не подивитися'), findsNothing);
     expect(find.text('4K'), findsNWidgets(2));
     // Плитки взяли роздачі зі спільного пошуку й нічого не питали самі.
     expect(site.queries, ['дюна']);
@@ -174,6 +176,35 @@ void main() {
     await wait(tester);
     expect(find.byType(CatalogTile), findsNothing);
     expect(find.byType(PosterTile), findsOneWidget);
+  });
+
+  testWidgets('після повернення з фільму список лишається на місці', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: const Size(400, 700), tmdb: fakeTmdb());
+    await search(tester, 'дюна');
+    await wait(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    double offset() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    final before = offset();
+    expect(before, greaterThan(100));
+    await tester.tap(find.byType(CatalogTile).first);
+    await wait(tester);
+    await tester.tap(find.byType(BackButton));
+    await wait(tester);
+    expect(offset(), before);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('без відповіді TMDB лишається знайдене на трекерах', (

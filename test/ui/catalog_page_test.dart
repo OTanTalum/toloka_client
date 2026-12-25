@@ -39,8 +39,13 @@ void main() {
 
     await tester.tap(find.text('Вонка').last);
     await tester.pumpAndSettle();
+    await wait(tester);
     await tester.tap(find.text('Перевірити ще раз'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(find.text('Перевіряємо трекери…'), findsOneWidget);
+    await wait(tester);
+    expect(find.text('Подивитися поки не можна'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
     await wait(tester);
     expect(find.byIcon(Icons.lock), findsOneWidget);
 

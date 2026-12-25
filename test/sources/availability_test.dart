@@ -108,7 +108,8 @@ void main() {
     ]);
     expect(await find(finder([site]), dune), isNull);
     expect(await find(finder([site]), dune), isNull);
-    expect(site.queries, hasLength(1));
+    // Обидві назви, але лише раз.
+    expect(site.queries, ['Dune Part Two', 'Дюна Частина друга']);
   });
 
   test('відсутність давнього фільму пам’ятається довше', () async {
@@ -142,7 +143,7 @@ void main() {
     expect(await find(service, dune), isNull);
     await service.forget(dune);
     expect(await find(service, dune), hasLength(1));
-    expect(site.queries, hasLength(2));
+    expect(site.queries, hasLength(3));
   });
 
   test('прогорнута плитка не коштує запиту', () async {
@@ -295,5 +296,48 @@ void main() {
       [for (final group in others) group.releases.single.title],
       [contains('(2020)'), contains('FB2')],
     );
+  });
+
+  test('причина: прем’єра попереду, прокат чи просто немає', () {
+    final now = DateTime(2026, 12, 25);
+    ReleaseDates dates(Map<String, List<(int, String)>> byCountry) =>
+        parseReleaseDates(
+          jsonEncode({
+            'results': [
+              for (final MapEntry(:key, :value) in byCountry.entries)
+                {
+                  'iso_3166_1': key,
+                  'release_dates': [
+                    for (final (type, date) in value)
+                      {'type': type, 'release_date': '${date}T00:00:00.000Z'},
+                  ],
+                },
+            ],
+          }),
+        );
+    MissingReason reason(String? released, ReleaseDates? known) =>
+        MissingReason.of(catalog('X', released), known, now);
+
+    final running = dates({
+      'US': [(1, '2026-12-02'), (3, '2026-12-18')],
+      'UA': [(3, '2026-12-17'), (3, '2027-06-01')],
+    });
+    expect(running.cinema, DateTime.utc(2026, 12, 17));
+    expect(running.digital, isNull);
+    expect(reason('2026-12-15', running), MissingReason.cinema);
+    // Уже є онлайн або в кіно не показували.
+    expect(
+      reason(
+        '2026-12-01',
+        dates({
+          'US': [(3, '2026-12-01'), (4, '2026-12-20')],
+        }),
+      ),
+      MissingReason.none,
+    );
+    expect(reason('2026-12-15', dates({})), MissingReason.none);
+    expect(reason('2026-12-15', null), MissingReason.none);
+    expect(reason('2027-05-01', null), MissingReason.upcoming);
+    expect(reason(null, null), MissingReason.none);
   });
 }

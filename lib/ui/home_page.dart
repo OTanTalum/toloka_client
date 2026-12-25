@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../storage/library_store.dart';
 import 'accounts_page.dart';
 import 'advisor_page.dart';
 import 'advisor_state.dart';
@@ -11,6 +12,7 @@ import 'search_page.dart';
 import 'start_page.dart';
 import 'theme.dart';
 import 'tv_layout.dart';
+import 'waiting_state.dart';
 
 enum HomeTab {
   home('Головна', Icons.home_outlined, Icons.home),
@@ -34,6 +36,40 @@ class HomeTabNotifier extends Notifier<HomeTab> {
   HomeTab build() => HomeTab.home;
 
   void open(HomeTab tab) => state = tab;
+}
+
+/// Значок розділу. На «Моє» видно, скільки очікуваних фільмів з'явилося.
+class TabIcon extends ConsumerWidget {
+  const TabIcon({
+    super.key,
+    required this.tab,
+    this.selected = false,
+    this.color,
+    this.label,
+  });
+
+  final HomeTab tab;
+  final bool selected;
+  final Color? color;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = tab == HomeTab.library
+        ? ref.watch(waitingProvider.select((w) => w.value?.arrived.length ?? 0))
+        : 0;
+    return Badge(
+      isLabelVisible: count > 0,
+      label: Text('$count'),
+      backgroundColor: AppColors.accent,
+      textColor: AppColors.background,
+      child: Icon(
+        selected ? tab.selectedIcon : tab.icon,
+        color: color,
+        semanticLabel: label,
+      ),
+    );
+  }
 }
 
 /// Меню: знизу на телефоні, збоку на планшеті й телевізорі.
@@ -67,6 +103,27 @@ class _HomePageState extends ConsumerState<HomePage>
     _visited.add(tab);
     ref.listen(homeTabProvider, (_, _) {
       if (!MediaQuery.disableAnimationsOf(context)) _switch.forward(from: 0);
+    });
+    // Тримає перевірку очікуваних фільмів, доки застосунок відкрито.
+    ref.listen(waitingProvider, (before, now) {
+      final known = {
+        for (final e in before?.value?.arrived ?? const <WaitingEntry>[])
+          e.title.id,
+      };
+      // Перше завантаження — не новина: про це каже позначка в меню.
+      if (before?.value == null) return;
+      for (final entry in now.value?.arrived ?? const <WaitingEntry>[]) {
+        if (known.contains(entry.title.id)) continue;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('На трекерах з’явилося: ${entry.title.title}'),
+            action: SnackBarAction(
+              label: 'Відкрити',
+              onPressed: () => ref.openArrived(entry),
+            ),
+          ),
+        );
+      }
     });
     void open(int index) =>
         ref.read(homeTabProvider.notifier).open(HomeTab.values[index]);
@@ -128,8 +185,8 @@ class _HomePageState extends ConsumerState<HomePage>
                         destinations: [
                           for (final t in HomeTab.values)
                             NavigationRailDestination(
-                              icon: Icon(t.icon),
-                              selectedIcon: Icon(t.selectedIcon),
+                              icon: TabIcon(tab: t),
+                              selectedIcon: TabIcon(tab: t, selected: true),
                               label: Text(t.label),
                             ),
                         ],
@@ -149,8 +206,8 @@ class _HomePageState extends ConsumerState<HomePage>
                         destinations: [
                           for (final t in HomeTab.values)
                             NavigationDestination(
-                              icon: Icon(t.icon),
-                              selectedIcon: Icon(t.selectedIcon),
+                              icon: TabIcon(tab: t),
+                              selectedIcon: TabIcon(tab: t, selected: true),
                               label: t.label,
                             ),
                         ],

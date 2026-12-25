@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -36,7 +38,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   /// Кожен фільм — запит до TMDB, тож дуже довгу видачу варто звузити назвою.
   static const _factsLimit = 100;
 
+  /// Непоміченого фільму може бути десятки, а нижче ще є роздачі.
+  static const _missingLimit = 12;
+
   final _text = TextEditingController();
+
+  /// Знайдене плитками вже після спільного пошуку.
+  final _late = <CatalogRequest, TitleGroup>{};
+  bool _allMissing = false;
   final _filtersFocus = FocusNode();
   final _textFocus = FocusNode();
 
@@ -54,9 +63,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (ref.read(isTvProvider)) {
       FocusScope.of(context).nextFocus();
     } else {
-      FocusScope.of(context).unfocus();
+      // Саме з поля: інакше після повернення з фільму воно знову отримає
+      // фокус і прокрутить результати нагору.
+      _textFocus.unfocus();
     }
     final title = _text.text.trim();
+    setState(() {
+      _late.clear();
+      _allMissing = false;
+    });
     // Після збою той самий запит має спробувати ще раз.
     ref.invalidate(catalogSearchProvider(title));
     ref.read(searchProvider.notifier).submit(title);
@@ -401,6 +416,16 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     ];
     final (:groups, :checked, :total, :unknown) = _arrange(all, state);
     final checking = checked < total;
+    final available = <CatalogMatch>[];
+    final missing = <TmdbTitle>[];
+    for (final (:title, :group) in titles) {
+      final known = group ?? _late[CatalogRequest(title)];
+      known == null
+          ? missing.add(title)
+          : available.add((title: title, group: known));
+    }
+    final shown = _allMissing ? missing.length : _missingLimit;
+    final answered = result.sources.any((s) => !s.status.isError);
     // Фільтри, збої джерел і незавантажені сторінки могли сховати
     // частину роздач.
     final complete =
@@ -449,34 +474,58 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
           ),
         ),
-        if (titles.isNotEmpty)
+        if (available.isNotEmpty) ...[
+          _heading('Можна дивитися', available.length, edge),
           PosterGrid(
-            itemCount: titles.length,
+            itemCount: available.length,
             itemBuilder: (_, index) {
-              final (:title, :group) = titles[index];
+              final (:title, :group) = available[index];
               return CatalogTile(
                 key: ValueKey((title.kind, title.id)),
                 title: title,
                 heroPrefix: 'search',
                 found: group,
-                searching: !result.isComplete,
-                complete: complete,
+                complete: complete && !_late.containsKey(CatalogRequest(title)),
               );
             },
           ),
-        if (titles.isNotEmpty && groups.isNotEmpty)
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(edge, 20, edge, 0),
-            sliver: SliverToBoxAdapter(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Ще на трекерах',
-                  style: Theme.of(context).textTheme.titleLarge,
+        ],
+        if (missing.isNotEmpty) ...[
+          _heading(
+            !result.isComplete
+                ? 'Шукаємо на трекерах'
+                : answered
+                ? 'Поки не подивитися'
+                : 'Наявність невідома',
+            missing.length,
+            edge,
+          ),
+          PosterGrid(
+            itemCount: min(shown, missing.length),
+            itemBuilder: (_, index) {
+              final title = missing[index];
+              return CatalogTile(
+                key: ValueKey((title.kind, title.id)),
+                title: title,
+                heroPrefix: 'search',
+                searching: !result.isComplete,
+                onFound: (group) =>
+                    setState(() => _late[CatalogRequest(title)] = group),
+              );
+            },
+          ),
+          if (missing.length > shown)
+            SliverToBoxAdapter(
+              child: Center(
+                child: TextButton(
+                  onPressed: () => setState(() => _allMissing = true),
+                  child: Text('Показати ще ${missing.length - shown}'),
                 ),
               ),
             ),
-          ),
+        ],
+        if (titles.isNotEmpty && groups.isNotEmpty)
+          _heading('Ще на трекерах', groups.length, edge),
         if (groups.isNotEmpty)
           PosterSliverGrid(
             groups: groups,
@@ -487,6 +536,27 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ],
     ];
   }
+
+  Widget _heading(String text, int count, double edge) => SliverPadding(
+    padding: EdgeInsets.fromLTRB(edge, 20, edge, 0),
+    sliver: SliverToBoxAdapter(
+      child: Semantics(
+        header: true,
+        child: Text.rich(
+          TextSpan(
+            text: text,
+            children: [
+              TextSpan(
+                text: '  $count',
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ),
+    ),
+  );
 
   Widget _recent(double edge) {
     final queries = ref.watch(libraryProvider).value?.queries ?? const [];

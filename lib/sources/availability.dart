@@ -59,23 +59,26 @@ class AvailabilityFinder {
 
     SourceException? failure;
     var answered = false;
-    for (final source in _sources) {
-      try {
-        final page = await _queues[source.id]!.get(trackerQuery(title), cancel);
-        answered = true;
-        final found = _match(page.releases, title);
-        if (found != null) {
-          // Решту роздач дошукає сторінка фільму.
-          await _store.saveAvailability(title, found.releases);
-          return found;
+    // Трекер може знати лише одну з назв.
+    for (final query in _queries(title)) {
+      for (final source in _sources) {
+        try {
+          final page = await _queues[source.id]!.get(query, cancel);
+          answered = true;
+          final found = _match(page.releases, title);
+          if (found != null) {
+            // Решту роздач дошукає сторінка фільму.
+            await _store.saveAvailability(title, found.releases);
+            return found;
+          }
+          // Потрібна роздача могла лишитися на наступній сторінці.
+          if (page.nextCursor != null) {
+            failure = const SourceException(SourceStatus.failed);
+          }
+        } on SourceException catch (e) {
+          // Непідключене джерело нічого не каже про наявність.
+          if (e.status != SourceStatus.authRequired) failure = e;
         }
-        // Потрібна роздача могла лишитися на наступній сторінці.
-        if (page.nextCursor != null) {
-          failure = const SourceException(SourceStatus.failed);
-        }
-      } on SourceException catch (e) {
-        // Непідключене джерело нічого не каже про наявність.
-        if (e.status != SourceStatus.authRequired) failure = e;
       }
     }
     if (failure != null) throw failure;
@@ -87,10 +90,15 @@ class AvailabilityFinder {
   /// Забуває відповідь, щоб [find] перевірив трекери знову.
   Future<void> forget(TmdbTitle title) async {
     for (final queue in _queues.values) {
-      queue.forget(trackerQuery(title));
+      _queries(title).forEach(queue.forget);
     }
     await _store.forgetAvailability(title);
   }
+
+  static Set<String> _queries(TmdbTitle title) => {
+    trackerQuery(title),
+    _plain(title.title),
+  };
 
   static TitleGroup? _match(List<Release> releases, TmdbTitle title) =>
       groupReleases(releases.where(isVideo))
@@ -170,6 +178,6 @@ final _punctuation = RegExp(r"[^\p{L}\p{N}'’]+", unicode: true);
 /// Трекери пишуть оригінальну назву латиницею. Розділові знаки заважають
 /// збігу: «Dune: Part Two» там буває і без двокрапки.
 String trackerQuery(TmdbTitle title) =>
-    (_latin.hasMatch(title.original) ? title.original : title.title)
-        .replaceAll(_punctuation, ' ')
-        .trim();
+    _plain(_latin.hasMatch(title.original) ? title.original : title.title);
+
+String _plain(String name) => name.replaceAll(_punctuation, ' ').trim();

@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/title_group.dart';
+import '../sources/availability.dart';
 import '../sources/tmdb.dart';
 import 'catalog_page.dart';
 import 'catalog_tile.dart';
@@ -68,6 +69,33 @@ class _RecommendationsBlockState extends ConsumerState<RecommendationsBlock> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _check();
       });
+    }
+    // Замість фільму, якого немає, радимо лише те, що можна дивитися.
+    final instead = widget.group.releases.isEmpty;
+    final checked = instead && _seen
+        ? ref.watch(watchableProvider(widget.group)).value
+        : null;
+    final found = checked?.found ?? const <CatalogMatch>[];
+    if (instead && (found.isNotEmpty || !(checked?.done ?? false))) {
+      return TileRail(
+        title: 'Схоже, що можна дивитися',
+        // Доки нічого не знайдено, ряд лише тримає місце.
+        itemCount: found.isEmpty ? 1 : found.length,
+        itemWidth: width,
+        itemHeight: PosterTile.height(context, width, tv: tv),
+        itemBuilder: (_, index) {
+          if (found.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final (:title, :group) = found[index];
+          return CatalogTile(
+            key: ValueKey((title.kind, title.id)),
+            title: title,
+            heroPrefix: 'recommended',
+            found: group,
+          );
+        },
+      );
     }
     return TileRail(
       title: 'Рекомендації',

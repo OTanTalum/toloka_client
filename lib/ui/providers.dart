@@ -343,6 +343,48 @@ final availabilityProvider = FutureProvider.autoDispose
           .find(request.title, cancel: cancel);
     }, retry: (_, _) => null);
 
+/// null — дата давня або невідома, тож у кіно фільм уже не йде.
+final releaseDatesProvider = FutureProvider.autoDispose
+    .family<ReleaseDates?, CatalogRequest>((ref, request) async {
+      final title = request.title;
+      final released = title.released;
+      if (title.kind == TitleKind.series ||
+          released == null ||
+          DateTime.now().difference(released) > cinemaRun) {
+        return null;
+      }
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.releaseDates(title, cancel: cancel);
+    }, retry: (_, _) => null);
+
+typedef WatchableList = ({List<CatalogMatch> found, bool done});
+
+/// Кілька рекомендацій, які є на трекерах. Перевіряє по одній і зупиняється,
+/// щойно їх досить.
+final watchableProvider = StreamProvider.autoDispose
+    .family<WatchableList, TitleGroup>((ref, group) async* {
+      const enough = 5;
+      const attempts = 8;
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final finder = ref.watch(availabilityFinderProvider);
+      final titles = await ref.watch(recommendationsProvider(group).future);
+      final found = <CatalogMatch>[];
+      for (final title in titles.take(attempts)) {
+        if (found.length == enough || cancel.isCancelled) break;
+        try {
+          final match = await finder.find(title, cancel: cancel);
+          if (match == null) continue;
+          found.add((title: title, group: match));
+          yield (found: [...found], done: false);
+        } on SourceException {
+          // Невідоме не радимо.
+        }
+      }
+      yield (found: found, done: true);
+    }, retry: (_, _) => null);
+
 final iconFilterProvider = Provider(
   (ref) => IconFilter(ref.watch(dioProvider)),
 );

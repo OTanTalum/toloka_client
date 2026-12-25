@@ -126,7 +126,7 @@ final bannerProvider = FutureProvider.autoDispose<HomeBannerData?>((ref) async {
       ref.watch(homeProvider.select((home) => home.value?.latest)) ??
       const <TitleGroup>[];
   final groups = latest.where((g) => kind == null || g.kind == kind);
-  bool hasPoster(TitleGroup g) => g.posterRelease.previewUrl != null;
+  bool hasPoster(TitleGroup g) => g.previewUrl != null;
   final chosen = [
     ...groups.where(hasPoster),
     ...groups.where((g) => !hasPoster(g)),
