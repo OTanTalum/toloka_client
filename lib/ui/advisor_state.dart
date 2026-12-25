@@ -15,24 +15,31 @@ class AdvisorState {
     this.running = false,
     this.step,
     this.ranking,
+    this.kind,
     this.failure,
   });
 
-  /// Вибрані фільми, до [FilmAdvisor.maxPicks].
+  /// Вибрані фільми й серіали, до [FilmAdvisor.maxPicks].
   final List<TmdbTitle> picks;
   final Preferences preferences;
   final bool running;
 
-  /// Перебіг підбору. null — дані вибраних фільмів ще завантажуються.
+  /// Перебіг підбору. null — дані вибраного ще завантажуються.
   final AdvisorStep? step;
 
-  /// Знайдені фільми від найсхожішого. null — ще не підбирали.
+  /// Знайдене від найсхожішого. null — ще не підбирали.
   final List<FilmMatch>? ranking;
+
+  /// Що показувати в результатах. null — і фільми, і серіали.
+  final TitleKind? kind;
   final SourceStatus? failure;
 
   bool get isFull => picks.length >= FilmAdvisor.maxPicks;
 
-  bool isPicked(TmdbTitle title) => picks.any((p) => p.id == title.id);
+  bool isPicked(TmdbTitle title) => picks.any((p) => _same(p, title));
+
+  static bool _same(TmdbTitle a, TmdbTitle b) =>
+      a.id == b.id && a.kind == b.kind;
 }
 
 final advisorProvider = NotifierProvider<AdvisorNotifier, AdvisorState>(
@@ -40,7 +47,8 @@ final advisorProvider = NotifierProvider<AdvisorNotifier, AdvisorState>(
 );
 
 class AdvisorNotifier extends Notifier<AdvisorState> {
-  static const _shown = 40;
+  /// Окремо фільмів і серіалів.
+  static const _shown = 30;
 
   CancelSignal? _cancel;
 
@@ -52,14 +60,14 @@ class AdvisorNotifier extends Notifier<AdvisorState> {
     return const AdvisorState();
   }
 
-  /// Додає фільм або прибирає вже вибраний. Шостий не додається.
+  /// Додає або прибирає вже вибране. Шосте не додається.
   void toggle(TmdbTitle title) {
     final picked = state.isPicked(title);
     if (!picked && state.isFull) return;
     state = AdvisorState(
       picks: [
         for (final p in state.picks)
-          if (p.id != title.id) p,
+          if (!AdvisorState._same(p, title)) p,
         if (!picked) title,
       ],
       preferences: state.preferences,
@@ -104,8 +112,17 @@ class AdvisorNotifier extends Notifier<AdvisorState> {
       preferences: preferences,
       step: state.step,
       ranking: matches == null ? null : _rank(matches, preferences),
+      kind: state.kind,
     );
   }
+
+  void setKind(TitleKind? kind) => state = AdvisorState(
+    picks: state.picks,
+    preferences: state.preferences,
+    step: state.step,
+    ranking: state.ranking,
+    kind: kind,
+  );
 
   /// Повертає до вибору фільмів. false — він уже на екрані.
   bool back() {
@@ -118,10 +135,18 @@ class AdvisorNotifier extends Notifier<AdvisorState> {
   static List<FilmMatch> _rank(
     List<FilmMatch> matches,
     Preferences preferences,
-  ) => rankFilms(matches, preferences).take(_shown).toList();
+  ) {
+    final left = {for (final kind in TitleKind.values) kind: _shown};
+    return [
+      for (final match in rankFilms(matches, preferences))
+        if ((left[match.film.title.kind] = left[match.film.title.kind]! - 1) >=
+            0)
+          match,
+    ];
+  }
 }
 
-/// Фільми за назвою. Порожня назва — порожній список.
+/// Фільми й серіали за назвою. Порожня назва — порожній список.
 final advisorSearchProvider = FutureProvider.autoDispose
     .family<List<TmdbTitle>, String>((ref, query) async {
       final tmdb = ref.watch(tmdbProvider);
@@ -131,21 +156,30 @@ final advisorSearchProvider = FutureProvider.autoDispose
       // Доки людина друкує, запиту немає.
       await Future<void>.delayed(const Duration(milliseconds: 400));
       if (cancel.isCancelled) return const [];
-      final found = await tmdb.searchFilms(query, cancel: cancel);
-      return [for (final film in found) film.title];
+      // Першої сторінки досить: далі йдуть зовсім віддалені назви.
+      return tmdb.searchTitles(query, cancel: cancel).first;
     }, retry: (_, _) => null);
 
-/// Відомі фільми, з яких легко почати вибір.
+/// Відомі фільми й серіали впереміш, з яких легко почати вибір.
 final popularFilmsProvider = FutureProvider<List<TmdbTitle>>((ref) async {
   final cancel = CancelSignal();
   ref.onDispose(cancel.cancel);
-  final found = await ref.watch(tmdbProvider)?.discoverFilms(const {
-    'sort_by': 'vote_count.desc',
-  }, cancel: cancel);
-  return [for (final film in found ?? const []) film.title];
+  final tmdb = ref.watch(tmdbProvider);
+  if (tmdb == null) return const [];
+  final lists = await Future.wait([
+    for (final kind in TitleKind.values)
+      tmdb.discoverFilms(kind, const {
+        'sort_by': 'vote_count.desc',
+      }, cancel: cancel),
+  ]);
+  return [
+    for (var i = 0; lists.any((list) => i < list.length); i++)
+      for (final list in lists)
+        if (i < list.length) list[i].title,
+  ];
 }, retry: (_, _) => null);
 
-/// Переглянуті й обрані фільми, знайдені в каталозі.
+/// Переглянуте й обране, знайдене в каталозі.
 final ownFilmsProvider = FutureProvider.autoDispose<List<TmdbTitle>>((
   ref,
 ) async {
@@ -158,14 +192,14 @@ final ownFilmsProvider = FutureProvider.autoDispose<List<TmdbTitle>>((
   final groups = [
     for (final entry in library.titles) entry.group,
     ...library.favoriteTitles,
-  ].where((group) => group.kind == TitleKind.film);
-  final found = <int, TmdbTitle>{};
+  ];
+  final found = <(TitleKind, int), TmdbTitle>{};
   for (final group in groups.take(limit)) {
     try {
       final title = await tmdb.findTitle(group, cancel: cancel);
-      if (title != null) found[title.id] = title;
+      if (title != null) found[(title.kind, title.id)] = title;
     } on SourceException {
-      // Без одного фільму підказка лишається корисною.
+      // Без однієї назви підказка лишається корисною.
     }
   }
   return found.values.toList();

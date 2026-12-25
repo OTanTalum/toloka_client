@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../advisor/similarity.dart';
+import '../search/models.dart';
 import 'advisor_results.dart';
 import 'advisor_state.dart';
 import 'device.dart';
@@ -12,15 +13,18 @@ import 'theme.dart';
 
 String formatScore(double score) => '${(score * 100).round()}%';
 
-/// Чим фільм схожий на вибрані, від найвагомішого.
+/// Чим фільм чи серіал схожий на вибрані, від найвагомішого.
 List<String> matchReasons(FilmMatch match) => [
   for (final MapEntry(key: name, value: films) in match.directors.entries)
-    'Режисер $name, як у ${_films(films)}',
+    '${_author(match)} $name, як у ${_films(films)}',
   if (match.keywords.isNotEmpty) match.keywords.take(3).join(', '),
   if (match.moods.isNotEmpty) match.moods.take(3).join(', '),
   if (match.crew.isNotEmpty) _crew(match),
   if (match.genres.isNotEmpty) match.genres.join(', '),
 ];
+
+String _author(FilmMatch match) =>
+    match.film.title.kind == TitleKind.series ? 'Автор' : 'Режисер';
 
 String _films(List<String> films) => films.map((f) => '«$f»').join(' та ');
 
@@ -159,7 +163,7 @@ class _MatchSheet extends ConsumerWidget {
                       ),
                       Text(
                         [
-                          if (title.year case final year?) '$year',
+                          kindAndYear(title),
                           availabilityText(availability),
                         ].join(' · '),
                         style: const TextStyle(color: AppColors.textSecondary),
@@ -182,7 +186,10 @@ class _MatchSheet extends ConsumerWidget {
                 autofocus: tv,
                 onPressed: () {
                   Navigator.of(context).pop();
-                  ref.openTitle(group, heroTag: 'advisor/${title.id}');
+                  ref.openTitle(
+                    group,
+                    heroTag: 'advisor/${title.kind.name}/${title.id}',
+                  );
                 },
                 icon: const Icon(Icons.info_outline),
                 label: const Text('Докладніше'),
@@ -227,7 +234,7 @@ class _MatchSheet extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  trait.label,
+                  trait == Trait.director ? _author(match) : trait.label,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../advisor/film_advisor.dart';
+import '../search/models.dart';
 import '../sources/tmdb.dart';
 import 'motion.dart';
 import 'poster_image.dart';
@@ -29,7 +30,13 @@ class CatalogPoster extends StatelessWidget {
   }
 }
 
-/// Кіноплівка з п'ятьма кадрами: вибрані фільми й вільні місця.
+/// Рік, а для серіалу ще й тип.
+String kindAndYear(TmdbTitle title) => [
+  if (title.year case final year?) '$year',
+  if (title.kind == TitleKind.series) title.kind.label,
+].join(' · ');
+
+/// Кіноплівка з п'ятьма кадрами: вибране й вільні місця.
 class FilmStrip extends ConsumerWidget {
   const FilmStrip({
     super.key,
@@ -119,13 +126,13 @@ class FilmStrip extends ConsumerWidget {
     );
     if (remove == null) {
       return Semantics(
-        key: ValueKey(title.id),
+        key: ValueKey((title.kind, title.id)),
         label: title.title,
         child: ClipRRect(borderRadius: BorderRadius.circular(6), child: image),
       );
     }
     return FocusableTile(
-      key: ValueKey(title.id),
+      key: ValueKey((title.kind, title.id)),
       label: 'Прибрати: ${title.title}',
       onTap: () => remove(title),
       builder: (_, focused) => TileFrame(

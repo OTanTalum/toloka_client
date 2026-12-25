@@ -63,21 +63,21 @@ Future<void> start(WidgetTester tester) async {
 
 void main() {
   testWidgets('вибір, список за схожістю і повернення', (tester) async {
-    await open(tester);
+    await open(tester, size: const Size(390, 1600));
     await pick(tester, 'Соляріс');
     await pick(tester, 'Космос');
     expect(find.text('Підібрати схожі · 2'), findsOne);
     await start(tester);
 
-    // Найсхожіший на банері, решта списком.
-    expect(find.text('найсхожіший'), findsOne);
+    // Найсхожіше на банері, решта окремими блоками.
+    expect(find.text('найсхожіше'), findsOne);
     expect(find.text('Близький'), findsOne);
     expect(
       tester.getTopLeft(find.text('Середній').last).dy,
       lessThan(tester.getTopLeft(find.text('Далекий').last).dy),
     );
-    expect(find.byType(LockedImage), findsNWidgets(2));
-    expect(find.textContaining('немає торенту'), findsNWidgets(2));
+    expect(find.byType(LockedImage), findsNWidgets(4));
+    expect(find.textContaining('немає торенту'), findsNWidgets(4));
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -87,6 +87,27 @@ void main() {
     expect(find.byType(AdvisorPage), findsNothing);
   });
 
+  testWidgets('фільми й серіали розділено', (tester) async {
+    await open(tester, size: const Size(390, 1600));
+    await pick(tester, 'Соляріс');
+    await pick(tester, 'Станція');
+    await start(tester);
+    double top(String text) => tester.getTopLeft(find.text(text).last).dy;
+    // «Фільми» й «Серіали» — і в перемикачі, і заголовками блоків.
+    expect(top('Фільми'), lessThan(top('Середній')));
+    expect(top('Середній'), lessThan(top('Серіали')));
+    expect(top('Серіали'), lessThan(top('Кухня')));
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pumpAndSettle();
+    expect(find.text('Кухня'), findsWidgets);
+    expect(find.text('Середній'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Фільми'));
+    await tester.pumpAndSettle();
+    expect(find.text('Середній'), findsWidgets);
+    expect(find.text('Кухня'), findsNothing);
+  });
+
   testWidgets('шостий фільм не додається', (tester) async {
     await open(tester);
     for (final title in ['Соляріс', 'Космос', 'Близький', 'Далекий']) {
@@ -94,7 +115,7 @@ void main() {
     }
     await pick(tester, 'Середній');
     await pick(tester, 'Короткий');
-    expect(find.textContaining('Уже вибрано 5 фільмів'), findsOne);
+    expect(find.textContaining('Уже вибрано 5 назв'), findsOne);
     expect(container(tester).read(advisorProvider).picks, hasLength(5));
     // Вибраний фільм прибирається повторним натисканням.
     await pick(tester, 'Середній');
@@ -216,7 +237,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await start(tester);
-      expect(find.text('найсхожіший'), findsOne);
+      expect(find.text('найсхожіше'), findsOne);
       await tester.ensureVisible(find.text('Важливе'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Важливе'));

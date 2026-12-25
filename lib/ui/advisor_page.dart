@@ -16,7 +16,7 @@ import 'providers.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
-/// Радник: вибір до п'яти фільмів, підбір і список схожих.
+/// Радник: вибір до п'яти фільмів і серіалів, підбір і список схожих.
 class AdvisorPage extends ConsumerStatefulWidget {
   const AdvisorPage({super.key});
 
@@ -134,7 +134,7 @@ class _PickPageState extends ConsumerState<_PickPage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
-            content: Text('Уже вибрано 5 фільмів. Приберіть один із плівки.'),
+            content: Text('Уже вибрано 5 назв. Приберіть одну з плівки.'),
           ),
         );
       return;
@@ -170,7 +170,7 @@ class _PickPageState extends ConsumerState<_PickPage> {
       children: [
         Text('Радник', style: text.headlineMedium),
         const Text(
-          'Додайте до 5 фільмів, які вам до душі. Знайдемо схожі.',
+          'Додайте до 5 фільмів чи серіалів, які вам до душі. Знайдемо схожі.',
           style: TextStyle(color: AppColors.textSecondary),
         ),
       ],
@@ -265,7 +265,7 @@ class _PickPageState extends ConsumerState<_PickPage> {
         textInputAction: TextInputAction.search,
         onChanged: (value) => setState(() => _query = value.trim()),
         decoration: InputDecoration(
-          hintText: 'Знайти фільм',
+          hintText: 'Знайти фільм чи серіал',
           prefixIcon: const Icon(Icons.search),
           suffixIcon: _query.isEmpty
               ? null
@@ -374,7 +374,7 @@ class _PickPageState extends ConsumerState<_PickPage> {
   }
 
   Widget _tile(TmdbTitle title, AdvisorState state) => _PickTile(
-    key: ValueKey(title.id),
+    key: ValueKey((title.kind, title.id)),
     title: title,
     picked: state.isPicked(title),
     onTap: () => _toggle(title),
@@ -396,10 +396,11 @@ class _PickTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = Theme.of(context).textTheme.titleSmall;
+    final details = kindAndYear(title);
     return FocusableTile(
       label: [
         title.title,
-        if (title.year case final year?) '$year',
+        if (details.isNotEmpty) details,
         if (picked) 'вибрано',
       ].join(', '),
       onTap: onTap,
@@ -436,9 +437,11 @@ class _PickTile extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: style,
           ),
-          if (title.year case final year?)
+          if (details.isNotEmpty)
             Text(
-              '$year',
+              details,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: style?.copyWith(
                 color: AppColors.textSecondary,
                 fontWeight: FontWeight.w400,
@@ -499,7 +502,7 @@ class _AnalysisPage extends ConsumerWidget {
                 Text(
                   compared == 0
                       ? 'Шукаємо кандидатів'
-                      : 'Порівнюємо фільми: $compared із ${step!.total}',
+                      : 'Порівнюємо: $compared із ${step!.total}',
                 ),
                 LinearProgressIndicator(
                   value: compared == 0 ? null : compared / step!.total,
@@ -525,7 +528,7 @@ class _AnalysisPage extends ConsumerWidget {
   }
 }
 
-/// Спільні риси вибраних фільмів.
+/// Спільні риси вибраного.
 class TasteChips extends StatelessWidget {
   const TasteChips({super.key, required this.profile});
 
@@ -537,7 +540,7 @@ class TasteChips extends StatelessWidget {
     final rows = [
       ('Жанри', profile.genres.take(4)),
       ('Ключові слова', profile.keywords.take(5)),
-      ('Режисери', profile.directors.take(3)),
+      ('Режисери й автори', profile.directors.take(3)),
       ('Настрій', profile.moods.take(4)),
       (
         'Роки',

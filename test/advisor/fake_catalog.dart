@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 
 import '../sources/fake_http.dart';
 
 /// Каталог для радника. «Соляріс» і «Космос» вибирають, решта — кандидати.
+/// Номери від 20 — серіали.
 const _films = <int, Map<String, Object?>>{
   1: {
     'title': 'Соляріс',
@@ -49,9 +51,41 @@ const _films = <int, Map<String, Object?>>{
     'director': 'Режисер А',
     'runtime': 12,
   },
+  20: {
+    'title': 'Станція',
+    'year': 2005,
+    'genres': [10765, 18],
+    'keywords': [9882, 9001],
+    'director': 'Режисер А',
+  },
+  21: {
+    'title': 'Кухня',
+    'year': 1990,
+    'genres': [35],
+    'keywords': [9003],
+    'director': 'Режисер Г',
+  },
+  22: {
+    'title': 'Вечірнє шоу',
+    'year': 2005,
+    'genres': [10767, 18],
+    'keywords': [9882],
+    'director': 'Режисер Г',
+  },
 };
 
-const _genres = {878: 'Фантастика', 18: 'Драма', 12: 'Пригоди', 35: 'Комедія'};
+TitleKind _kind(int id) => id < 20 ? TitleKind.film : TitleKind.series;
+
+TmdbTitle catalogTitle(int id) => parseTmdbTitle(_summary(id), _kind(id))!;
+
+const _genres = {
+  878: 'Фантастика',
+  18: 'Драма',
+  12: 'Пригоди',
+  35: 'Комедія',
+  10765: 'Науково фантастичний',
+  10767: 'Ток-шоу',
+};
 const _keywords = {
   9882: 'space',
   9001: 'ocean planet',
@@ -62,11 +96,13 @@ const _keywords = {
 
 Map<String, Object?> _summary(int id) {
   final film = _films[id]!;
+  final series = _kind(id) == TitleKind.series;
   return {
     'id': id,
-    'title': film['title'],
-    'original_title': 'Film $id',
-    'release_date': '${film['year']}-01-01',
+    'media_type': series ? 'tv' : 'movie',
+    series ? 'name' : 'title': film['title'],
+    series ? 'original_name' : 'original_title': 'Film $id',
+    series ? 'first_air_date' : 'release_date': '${film['year']}-01-01',
     'poster_path': '/$id.jpg',
     'genre_ids': film['genres'],
     'original_language': 'en',
@@ -78,22 +114,30 @@ Map<String, Object?> _summary(int id) {
 Map<String, Object?> filmBody(int id) {
   final film = _films[id]!;
   final director = film['director']! as String;
+  final series = _kind(id) == TitleKind.series;
   return {
     ..._summary(id),
-    'runtime': film['runtime'] ?? 120,
+    if (!series) 'runtime': film['runtime'] ?? 120,
+    if (series)
+      'created_by': [
+        {'id': director.hashCode, 'name': director},
+      ],
     'genres': [
       for (final genre in film['genres']! as List<int>)
         {'id': genre, 'name': _genres[genre]},
     ],
     'keywords': {
-      'keywords': [
+      series ? 'results' : 'keywords': [
         for (final keyword in film['keywords']! as List<int>)
           {'id': keyword, 'name': _keywords[keyword]},
       ],
     },
     'credits': {
       'crew': [
-        {'id': director.hashCode, 'name': director, 'job': 'Director'},
+        if (!series)
+          {'id': director.hashCode, 'name': director, 'job': 'Director'}
+        else
+          {'id': 999, 'name': 'Режисер серії', 'job': 'Director'},
       ],
     },
   };
@@ -117,13 +161,22 @@ Map<String, Object?> filmBody(int id) {
       ['movie', final id, 'recommendations'] => reply(
         jsonEncode(list(id == '1' ? [2, 10, 11, 13] : [12])),
       ),
-      ['movie', final id] when broken.contains(int.parse(id)) => reply(
+      ['tv', _, 'recommendations'] => reply(jsonEncode(list([20, 21, 22]))),
+      ['movie' || 'tv', final id] when broken.contains(int.parse(id)) => reply(
         '{}',
         status: 500,
       ),
-      ['movie', final id] => reply(jsonEncode(filmBody(int.parse(id)))),
-      ['discover', 'movie'] => reply(jsonEncode(list(_films.keys))),
-      ['search', _] => reply(jsonEncode(list([1]))),
+      ['movie' || 'tv', final id] => reply(jsonEncode(filmBody(int.parse(id)))),
+      ['discover', final type] => reply(
+        jsonEncode(
+          list(
+            _films.keys.where(
+              (id) => (_kind(id) == TitleKind.series) == (type == 'tv'),
+            ),
+          ),
+        ),
+      ),
+      ['search', _] => reply(jsonEncode(list([1, 20]))),
       _ => throw StateError(request.uri.path),
     };
   });
