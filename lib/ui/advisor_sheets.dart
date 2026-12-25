@@ -81,8 +81,6 @@ class _PreferencesSheet extends ConsumerWidget {
                 showSelectedIcon: false,
                 style: SegmentedButton.styleFrom(
                   minimumSize: const Size(0, 48),
-                  selectedBackgroundColor: AppColors.accent,
-                  selectedForegroundColor: AppColors.background,
                 ),
                 segments: [
                   for (final importance in Importance.values)

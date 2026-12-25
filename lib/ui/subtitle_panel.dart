@@ -300,12 +300,6 @@ class _SubtitlePanelState extends ConsumerState<SubtitlePanel> {
     autofocus: autofocus,
     showCheckmark: false,
     label: Text(label),
-    labelStyle: selected
-        ? const TextStyle(
-            color: AppColors.background,
-            fontWeight: FontWeight.w700,
-          )
-        : null,
     selected: selected,
     onSelected: (_) => onTap(),
   );

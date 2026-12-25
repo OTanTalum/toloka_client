@@ -6,6 +6,7 @@ import 'accounts_page.dart';
 import 'advisor_page.dart';
 import 'advisor_state.dart';
 import 'device.dart';
+import 'focus_cue.dart';
 import 'home_state.dart';
 import 'library_page.dart';
 import 'random_page.dart';
@@ -69,16 +70,38 @@ class TabIcon extends ConsumerWidget {
     final count = tab == HomeTab.library
         ? ref.watch(waitingProvider.select((w) => w.value?.arrived.length ?? 0))
         : 0;
-    return Badge(
+    // Меню планшета й комп'ютера не має свого вигляду для фокуса.
+    final focused =
+        Focus.of(context).hasFocus && FocusCue.visible && color == null;
+    final icon = Badge(
       isLabelVisible: count > 0,
       label: Text('$count'),
       backgroundColor: AppColors.accent,
       textColor: AppColors.background,
       child: Icon(
         selected ? tab.selectedIcon : tab.icon,
-        color: color,
+        color: focused ? AppColors.background : color,
         semanticLabel: label,
       ),
+    );
+    if (!focused) return icon;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Positioned(
+          left: -16,
+          right: -16,
+          top: -4,
+          bottom: -4,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: AppColors.focus,
+              shape: StadiumBorder(),
+            ),
+          ),
+        ),
+        icon,
+      ],
     );
   }
 }
