@@ -62,6 +62,15 @@ Tmdb fakeTmdb({
               for (var i = 0; i < 6; i++)
                 {'id': 10 + i, 'name': 'Актор $i', 'character': 'Y'},
             ],
+            'crew': [
+              {
+                'id': 21,
+                'name': 'Ганс Ціммер',
+                'job': 'Original Music Composer',
+              },
+              {'id': 20, 'name': 'Дені Вільнев', 'job': 'Screenplay'},
+              {'id': 20, 'name': 'Дені Вільнев', 'job': 'Director'},
+            ],
           },
         },
         '/3/discover/movie' => {
@@ -80,6 +89,9 @@ Tmdb fakeTmdb({
         '/3/discover/tv' => {'page': 1, 'total_pages': 1, 'results': []},
         final path when path.startsWith('/3/person/') => {
           'cast': [dune, film(2, 'Вонка', 'Wonka', 2023)],
+          'crew': [
+            {...film(4, 'Прибуття', 'Arrival', 2016), 'job': 'Director'},
+          ],
         },
         final path => throw StateError(path),
       }),

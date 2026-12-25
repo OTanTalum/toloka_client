@@ -219,6 +219,7 @@ void main() {
         for (final parse in [
           parseTmdbSearch,
           parseTmdbCast,
+          parseTmdbCrew,
           parseTmdbDetails,
         ]) {
           expect(() => parse(body), throwsA(isA<SourceException>()));

@@ -202,7 +202,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                 ),
                 // Ряди гортаються від краю до краю екрана.
                 ScreenshotsBlock(group: group),
-                CastBlock(group: group),
+                PeopleBlock(group: group),
                 RecommendationsBlock(group: group),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: metrics.edge),

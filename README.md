@@ -41,7 +41,7 @@ flutter build apk --debug     # build/app/outputs/flutter-apk/app-debug.apk
 flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Постери, широкі зображення, описи, жанри, ключові слова, рекомендації, актори й радник працюють через каталог TMDB. Його ключ API (короткий v3 або токен v4) вшивається під час складання, користувач про нього не знає:
+Постери, широкі зображення, описи, жанри, ключові слова, рекомендації, актори, знімальна група й радник працюють через каталог TMDB. Його ключ API (короткий v3 або токен v4) вшивається під час складання, користувач про нього не знає:
 
 ```sh
 flutter build apk --release --dart-define=TMDB_API_KEY="$TMDB_API_KEY"

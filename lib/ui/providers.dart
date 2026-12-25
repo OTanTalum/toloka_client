@@ -160,21 +160,43 @@ final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
   return await isWideImage(load(frame)) ? frame : null;
 }, retry: (_, _) => null);
 
+/// Блоки сторінки фільму зникають мовчки, тож після збою вона питає ще:
+/// невдовзі, а якщо TMDB відмовив — коли мине пауза черги.
+Duration? _retryCatalog(int count, Object error) {
+  if (count >= 3 || error is! SourceException) return null;
+  return switch (error.status) {
+    SourceStatus.offline ||
+    SourceStatus.timeout ||
+    SourceStatus.failed => Duration(seconds: 3 << count),
+    SourceStatus.rateLimited ||
+    SourceStatus.blocked => Duration(seconds: 70 << count),
+    _ => null,
+  };
+}
+
 /// Опис і жанри. null — ще шукаємо, немає в каталозі або немає ключа.
 final detailsProvider = FutureProvider.autoDispose
     .family<TmdbDetails?, TitleGroup>((ref, group) async {
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       return await ref.watch(tmdbProvider)?.findDetails(group, cancel: cancel);
-    }, retry: (_, _) => null);
+    }, retry: _retryCatalog);
 
 final castProvider = FutureProvider.autoDispose
-    .family<List<TmdbActor>, TitleGroup>((ref, group) async {
+    .family<List<TmdbPerson>, TitleGroup>((ref, group) async {
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       return await ref.watch(tmdbProvider)?.findCast(group, cancel: cancel) ??
           const [];
-    }, retry: (_, _) => null);
+    }, retry: _retryCatalog);
+
+final crewProvider = FutureProvider.autoDispose
+    .family<List<TmdbPerson>, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.findCrew(group, cancel: cancel) ??
+          const [];
+    }, retry: _retryCatalog);
 
 final recommendationsProvider = FutureProvider.autoDispose
     .family<List<TmdbTitle>, TitleGroup>((ref, group) async {
@@ -184,15 +206,15 @@ final recommendationsProvider = FutureProvider.autoDispose
               .watch(tmdbProvider)
               ?.findRecommendations(group, cancel: cancel) ??
           const [];
-    }, retry: (_, _) => null);
+    }, retry: _retryCatalog);
 
 final filmographyProvider = FutureProvider.autoDispose
-    .family<List<TmdbRole>, int>((ref, person) async {
+    .family<List<TmdbRole>, ({int id, bool crew})>((ref, person) async {
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       return await ref
               .watch(tmdbProvider)
-              ?.filmography(person, cancel: cancel) ??
+              ?.filmography(person.id, crew: person.crew, cancel: cancel) ??
           const [];
     }, retry: (_, _) => null);
 
