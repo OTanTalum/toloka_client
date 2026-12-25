@@ -6,6 +6,7 @@ import '../search/models.dart';
 import '../sources/catalog.dart';
 import 'catalog_tile.dart';
 import 'device.dart';
+import 'kind_chips.dart';
 import 'providers.dart';
 import 'sort_chip.dart';
 import 'theme.dart';
@@ -66,19 +67,11 @@ class _CatalogPageState extends ConsumerState<CatalogPage> {
                       runSpacing: 4,
                       children: [
                         if (widget.queries.length > 1)
-                          for (final kind in TitleKind.values)
-                            ChoiceChip(
-                              label: Text(kind.plural),
-                              selected: kind == _kind,
-                              showCheckmark: false,
-                              labelStyle: TextStyle(
-                                color: kind == _kind
-                                    ? AppColors.background
-                                    : AppColors.text,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              onSelected: (_) => setState(() => _kind = kind),
-                            ),
+                          KindChips(
+                            all: false,
+                            selected: _kind,
+                            onSelected: (kind) => setState(() => _kind = kind!),
+                          ),
                         SortChip(
                           options: [
                             for (final order in SortOrder.values)

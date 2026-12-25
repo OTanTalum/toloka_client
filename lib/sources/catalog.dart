@@ -117,3 +117,43 @@ Set<int> matchingGenres(
       if (value == id) key,
   };
 }
+
+/// Чи має знайдене на трекерах усі [genres] (з переліку фільмів) і хоча б
+/// одне з [keywords].
+bool matchesFacts(
+  CatalogFacts facts, {
+  required TitleKind kind,
+  required Set<int> genres,
+  required Set<int> keywords,
+}) =>
+    genres.every(
+      (id) => matchingGenres(
+        id,
+        from: TitleKind.film,
+        to: kind,
+      ).any(facts.genres.contains),
+    ) &&
+    (keywords.isEmpty || keywords.any(facts.keywords.contains));
+
+/// Жанри для фільтра: перелік фільмів, як його називає TMDB. Для серіалів
+/// їх перекладає [matchingGenres].
+const filmGenres = <int, String>{
+  28: 'Бойовик',
+  12: 'Пригоди',
+  16: 'Мультфільм',
+  35: 'Комедія',
+  80: 'Кримінал',
+  99: 'Документальний',
+  18: 'Драма',
+  10751: 'Сімейний',
+  14: 'Фентезі',
+  36: 'Історичний',
+  27: 'Жахи',
+  10402: 'Музика',
+  9648: 'Детектив',
+  10749: 'Мелодрама',
+  878: 'Фантастика',
+  53: 'Трилер',
+  10752: 'Військовий',
+  37: 'Вестерн',
+};
