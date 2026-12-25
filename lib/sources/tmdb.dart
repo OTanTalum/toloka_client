@@ -14,7 +14,7 @@ import 'source_http.dart';
 
 final _api = Uri.https('api.themoviedb.org', '/3/');
 
-/// Каталог TMDB: зображення, описи, жанри, актори та їхні фільми.
+/// Каталог TMDB: зображення, описи, жанри, актори, знімальна група та їхні фільми.
 class Tmdb {
   Tmdb(Dio dio, String key, {Duration gap = const Duration(milliseconds: 150)})
     : _queue = RequestQueue(
@@ -47,13 +47,23 @@ class Tmdb {
   }) async => (await _find(group, cancel))?.artwork ?? noArtwork;
 
   /// Головні актори, для серіалу — за всі сезони.
-  Future<List<TmdbActor>> findCast(
+  Future<List<TmdbPerson>> findCast(
     TitleGroup group, {
     required CancelSignal cancel,
   }) async {
     final title = await _find(group, cancel, urgent: true);
     if (title == null) return const [];
     return parseTmdbCast(await _page(title, cancel));
+  }
+
+  /// Режисери та інші ключові люди знімальної групи, див. [CrewJob].
+  Future<List<TmdbPerson>> findCrew(
+    TitleGroup group, {
+    required CancelSignal cancel,
+  }) async {
+    final title = await _find(group, cancel, urgent: true);
+    if (title == null) return const [];
+    return parseTmdbCrew(await _page(title, cancel));
   }
 
   /// Жанри, оцінка й, за потреби, ключові слова знайденого на трекерах.
@@ -134,7 +144,7 @@ class Tmdb {
     );
   }
 
-  /// Опис, жанри, ключові слова, актори й рекомендації однією відповіддю;
+  /// Опис, жанри, ключові слова, люди й рекомендації однією відповіддю;
   /// черга її пам'ятає.
   Future<String> _page(
     TmdbTitle title,
@@ -153,8 +163,10 @@ class Tmdb {
   static String _credits(TitleKind kind) =>
       kind == TitleKind.series ? 'aggregate_credits' : 'credits';
 
+  /// [crew] — роботи у знімальній групі, а не ролі.
   Future<List<TmdbRole>> filmography(
     int person, {
+    bool crew = false,
     required CancelSignal cancel,
   }) async => parseTmdbFilmography(
     await _get(
@@ -163,6 +175,7 @@ class Tmdb {
       cancel,
       urgent: true,
     ),
+    crew: crew,
   );
 
   /// Фільм із каталогу для збереженої на пристрої групи.
@@ -314,9 +327,48 @@ typedef TmdbDetails = ({
   bool translated,
 });
 
-typedef TmdbActor = ({int id, String name, String? character, Uri? photo});
+/// Актор або учасник знімальної групи.
+typedef TmdbPerson = ({
+  int id,
+  String name,
 
-typedef TmdbRole = ({TmdbTitle title, String? character});
+  /// Персонаж, а для [crew] — посади.
+  String? role,
+  Uri? photo,
+  bool crew,
+});
+
+/// Фільм людини. [role] — як у [TmdbPerson].
+typedef TmdbRole = ({TmdbTitle title, String? role});
+
+/// Ключові посади знімальної групи, від найважливішої.
+enum CrewJob {
+  director('режисер', {'Director'}),
+  creator('автор серіалу', {'Creator'}),
+  writer('сценарист', {'Screenplay', 'Writer', 'Teleplay'}),
+  novelist('автор книги', {'Novel', 'Book'}),
+  camera('оператор', {'Director of Photography'}),
+  music('композитор', {'Original Music Composer'}),
+  producer('продюсер', {'Producer'});
+
+  const CrewJob(this.label, this.names);
+  final String label;
+
+  /// Назви в TMDB.
+  final Set<String> names;
+
+  static CrewJob? of(Object? name) =>
+      values.where((job) => job.names.contains(name)).firstOrNull;
+
+  /// «Режисер, сценарист».
+  static String describe(Iterable<CrewJob> jobs) {
+    final text = [
+      for (final job in values)
+        if (jobs.contains(job)) job.label,
+    ].join(', ');
+    return text[0].toUpperCase() + text.substring(1);
+  }
+}
 
 List<TmdbTitle> parseTmdbSearch(String body) => _parse(body, 'results', _title);
 
@@ -367,7 +419,7 @@ TmdbTag? _tag(Map<String, Object?> m) => switch (m) {
 };
 
 /// Актори зі сторінки фільму або серіалу.
-List<TmdbActor> parseTmdbCast(String body) {
+List<TmdbPerson> parseTmdbCast(String body) {
   const limit = 20;
   return _parse(body, 'cast', within: const ['credits', 'aggregate_credits'], (
     m,
@@ -382,12 +434,80 @@ List<TmdbActor> parseTmdbCast(String body) {
       return (
         id: id,
         name: name,
-        character: character.isEmpty ? null : character,
+        role: character.isEmpty ? null : character,
         photo: _image('h632', m['profile_path']),
+        crew: false,
       );
     }
     return null;
   }).take(limit).toList();
+}
+
+/// Знімальна група зі сторінки фільму або серіалу: спершу режисери. Людина
+/// з кількома посадами трапляється один раз.
+List<TmdbPerson> parseTmdbCrew(String body) {
+  // Серіал має десятки режисерів і сценаристів, досить головних.
+  const perJob = 5;
+  final people = <int, ({String name, Uri? photo})>{};
+  // Посада → людина → скільки серій; для фільму завжди 0.
+  final jobs = {for (final job in CrewJob.values) job: <int, int>{}};
+
+  void add(Map<String, Object?> m, Object? jobName, Object? episodes) {
+    final job = CrewJob.of(jobName);
+    if (job == null) return;
+    if (m case {'id': final int id, 'name': final String name}) {
+      people.putIfAbsent(
+        id,
+        () => (name: name, photo: _image('h632', m['profile_path'])),
+      );
+      final count = episodes is int ? episodes : 0;
+      jobs[job]!.update(id, (n) => n + count, ifAbsent: () => count);
+    }
+  }
+
+  final crew = _parse(
+    body,
+    'crew',
+    within: const ['credits', 'aggregate_credits'],
+    (m) => m,
+  );
+  for (final m in crew) {
+    add(m, m['job'], null);
+    // Серіал перелічує посади за всі сезони.
+    if (m['jobs'] case final List<Object?> all) {
+      for (final job in all.whereType<Map<String, Object?>>()) {
+        add(m, job['job'], job['episode_count']);
+      }
+    }
+  }
+  if ((jsonDecode(body) as Map)['created_by'] case final List<Object?> all) {
+    for (final m in all.whereType<Map<String, Object?>>()) {
+      add(m, 'Creator', null);
+    }
+  }
+
+  final held = <int, Set<CrewJob>>{};
+  for (final MapEntry(key: job, value: counts) in jobs.entries) {
+    // Порядок TMDB зберігається для однакової кількості серій.
+    final ids = counts.keys.indexed.toList()
+      ..sort((a, b) {
+        final byEpisodes = counts[b.$2]!.compareTo(counts[a.$2]!);
+        return byEpisodes != 0 ? byEpisodes : a.$1.compareTo(b.$1);
+      });
+    for (final (_, id) in ids.take(perJob)) {
+      held.putIfAbsent(id, () => {}).add(job);
+    }
+  }
+  return [
+    for (final MapEntry(key: id, value: jobs) in held.entries)
+      (
+        id: id,
+        name: people[id]!.name,
+        role: CrewJob.describe(jobs),
+        photo: people[id]!.photo,
+        crew: true,
+      ),
+  ];
 }
 
 /// Без постера плитка нічого не каже про незнайомий фільм.
@@ -402,27 +522,44 @@ List<TmdbTitle> parseTmdbRecommendations(String body) => [
 ];
 
 /// Спершу найвідоміше. Без ток-шоу, новин і появ у ролі самого себе.
-List<TmdbRole> parseTmdbFilmography(String body) {
+/// [crew] — роботи на посадах із [CrewJob] замість ролей.
+List<TmdbRole> parseTmdbFilmography(String body, {bool crew = false}) {
   const talkAndNews = {10763, 10767};
   final self = RegExp(r'^(?:self|himself|herself)\b', caseSensitive: false);
+  final jobs = <(TitleKind, int), Set<CrewJob>>{};
   final seen = <(TitleKind, int)>{};
-  final roles = _parse(body, 'cast', (m) {
+  final works = _parse(body, crew ? 'crew' : 'cast', (m) {
     final title = _title(m);
-    final character = m['character'] is String ? m['character']! as String : '';
     final genres = m['genre_ids'];
-    if (title == null ||
-        self.hasMatch(character) ||
-        (genres is List && genres.any(talkAndNews.contains)) ||
-        !seen.add((title.kind, title.id))) {
+    if (title == null || (genres is List && genres.any(talkAndNews.contains))) {
       return null;
     }
+    final key = (title.kind, title.id);
+    final character = m['character'] is String ? m['character']! as String : '';
+    if (crew) {
+      final job = CrewJob.of(m['job']);
+      if (job == null) return null;
+      jobs.putIfAbsent(key, () => {}).add(job);
+    } else if (self.hasMatch(character)) {
+      return null;
+    }
+    if (!seen.add(key)) return null;
     final votes = m['vote_count'];
     return (
-      role: (title: title, character: character.isEmpty ? null : character),
+      title: title,
+      character: character.isEmpty ? null : character,
       votes: votes is num ? votes : 0,
     );
   })..sort((a, b) => b.votes.compareTo(a.votes));
-  return [for (final r in roles) r.role];
+  return [
+    for (final (:title, :character, votes: _) in works)
+      (
+        title: title,
+        role: crew
+            ? CrewJob.describe(jobs[(title.kind, title.id)]!)
+            : character,
+      ),
+  ];
 }
 
 /// Елементи списку [field]; ті, з яких [read] нічого не взяв, пропускаються.
