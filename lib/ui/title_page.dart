@@ -13,6 +13,7 @@ import 'motion.dart';
 import 'overview_block.dart';
 import 'poster_image.dart';
 import 'providers.dart';
+import 'quality_sheet.dart';
 import 'recommendations_block.dart';
 import 'release_actions.dart';
 import 'screenshots.dart';
@@ -132,7 +133,13 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Info(group: current, catalog: group, best: best, missing: missing),
+        _Info(
+          group: current,
+          catalog: group,
+          best: best,
+          choices: ref.qualityChoices(current, season: season),
+          missing: missing,
+        ),
         if (seasons.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -309,6 +316,7 @@ class _Info extends ConsumerWidget {
     required this.group,
     required this.catalog,
     required this.best,
+    required this.choices,
     required this.missing,
   });
 
@@ -318,7 +326,33 @@ class _Info extends ConsumerWidget {
   /// змінюється під час пошуку роздач, тож опис не запитується знову.
   final TitleGroup catalog;
   final Release? best;
+
+  /// Найкраща роздача кожної якості.
+  final List<Release> choices;
   final TmdbTitle? missing;
+
+  /// «Дивитися · 4K · 24,0 ГБ». Розмір серіалу — це весь сезон, а не серія,
+  /// тож на кнопці його немає.
+  String _watchLabel(Release release) => [
+    'Дивитися',
+    ?release.quality?.label,
+    if (group.kind == TitleKind.film && release.sizeBytes != null)
+      formatSize(release.sizeBytes),
+  ].join(' · ');
+
+  Future<void> _chooseQuality(
+    BuildContext context,
+    WidgetRef ref,
+    Release? current,
+  ) async {
+    final chosen = await showQualitySheet(
+      context,
+      choices: choices,
+      current: current,
+    );
+    if (chosen == null || !context.mounted) return;
+    await ref.watchRelease(group, chosen);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -370,7 +404,18 @@ class _Info extends ConsumerWidget {
                   autofocus: tv,
                   onPressed: () => ref.watchRelease(group, best),
                   icon: const Icon(Icons.play_arrow),
-                  label: const Text('Дивитися'),
+                  label: Text(_watchLabel(best)),
+                ),
+              if (choices.length > 1)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.surfaceHigh,
+                    foregroundColor: AppColors.text,
+                  ),
+                  onPressed: () =>
+                      _chooseQuality(context, ref, entry?.release ?? best),
+                  icon: const Icon(Icons.tune),
+                  label: const Text('Інша якість'),
                 ),
               FilledButton.icon(
                 autofocus: tv && entry == null && best == null,

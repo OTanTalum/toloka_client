@@ -187,3 +187,12 @@ Release? bestForWatching(Iterable<Release> releases, {required bool metered}) {
 
   return (releases.toList()..sort(compare)).firstOrNull;
 }
+
+/// По одній роздачі на кожну якість, від найвищої; невідома — остання.
+List<Release> bestOfEachQuality(Iterable<Release> releases) => [
+  for (final quality in [...Quality.values.reversed, null])
+    ?bestForWatching(
+      releases.where((r) => r.quality == quality),
+      metered: false,
+    ),
+];

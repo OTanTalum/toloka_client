@@ -24,13 +24,19 @@ extension ReleaseActions on WidgetRef {
 
   /// Роздача, яку вмикає кнопка «Дивитися». Серіал починається
   /// з першого наявного сезону, якщо [season] не вибрано.
-  Release? pickRelease(TitleGroup group, {int? season}) {
+  Release? pickRelease(TitleGroup group, {int? season}) => bestForWatching(
+    _watchable(group, season),
+    metered: watch(meteredProvider).value ?? false,
+  );
+
+  /// Найкраща роздача кожної якості, від найвищої.
+  List<Release> qualityChoices(TitleGroup group, {int? season}) =>
+      bestOfEachQuality(_watchable(group, season));
+
+  Iterable<Release> _watchable(TitleGroup group, int? season) {
     final number = season ?? group.seasons?.first;
-    return bestForWatching(
-      (number == null ? group.releases : group.releasesOf(number)).where(
-        canWatch,
-      ),
-      metered: watch(meteredProvider).value ?? false,
+    return (number == null ? group.releases : group.releasesOf(number)).where(
+      canWatch,
     );
   }
 

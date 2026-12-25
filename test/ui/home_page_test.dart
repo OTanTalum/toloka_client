@@ -14,6 +14,7 @@ import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/ui/missing_notice.dart';
 import 'package:toloka_client/ui/person_page.dart';
+import 'package:toloka_client/ui/player_page.dart';
 import 'package:toloka_client/ui/poster_image.dart';
 import 'package:toloka_client/ui/start_page.dart';
 import 'package:toloka_client/ui/theme.dart';
@@ -398,6 +399,8 @@ void main() {
       expect(find.widgetWithText(ActionChip, 'Пригоди'), findsOneWidget);
       expect(find.text('Опис із TMDB'), findsOneWidget);
       if (tv) {
+        // Тестовий шрифт широкий, і кнопки займають два рядки.
+        await press(LogicalKeyboardKey.arrowDown);
         await press(LogicalKeyboardKey.arrowDown);
         await press(LogicalKeyboardKey.select);
       } else {
@@ -475,6 +478,28 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(TitlePage), findsOneWidget);
+    });
+
+    testWidgets('інша якість вибирається пультом', (tester) async {
+      await pumpApp(tester, size: size, tv: true);
+      final film = groupReleases([
+        for (final release in demoReleases)
+          if (release.title.contains('Dune (2021)')) release,
+      ]).single;
+      Navigator.of(tester.element(find.byType(TvShell))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TitlePage(group: film, heroTag: 'film'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Тестовий шрифт широкий, тож кнопка в наступному рядку.
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.select);
+      // Фокус спершу на роздачі головної кнопки, далі — нижча якість.
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.select);
+      final player = tester.widget<PlayerPage>(find.byType(PlayerPage));
+      expect(player.release.quality, Quality.fullHd1080);
     });
 
     testWidgets('від фільму через актора до іншого фільму пультом', (

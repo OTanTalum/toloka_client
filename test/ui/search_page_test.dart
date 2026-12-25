@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/ui/player_page.dart';
 import 'package:toloka_client/ui/search_state.dart';
 import 'package:toloka_client/ui/tiles.dart';
 import 'package:toloka_client/ui/title_page.dart';
@@ -31,7 +32,35 @@ void main() {
 
     await openTile(tester);
     expect(find.byType(ReleaseRow), findsNWidgets(4));
-    expect(find.textContaining('58,4 ГБ'), findsOneWidget);
+    expect(find.text('Дивитися · 4K · 58,4 ГБ'), findsOneWidget);
+  });
+
+  testWidgets('інша якість вибирається з панелі біля кнопки', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'дюна 2021');
+    await openTile(tester);
+    await tester.tap(find.text('Інша якість'));
+    await tester.pumpAndSettle();
+    // Роздач чотири, а якостей три: з двох 1080p лишається менша.
+    final tiles = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(ListTile),
+    );
+    expect(tiles, findsNWidgets(3));
+    expect(find.text('9,8 ГБ · роздають: 5'), findsOneWidget);
+    await tester.tap(tiles.last);
+    await tester.pumpAndSettle();
+    final player = tester.widget<PlayerPage>(find.byType(PlayerPage));
+    expect(player.release.id, 'dune-720');
+  });
+
+  testWidgets('для однієї якості вибору немає', (tester) async {
+    await pumpApp(tester);
+    await search(tester, 'чорнобиль');
+    await openTile(tester);
+    // 31,5 ГБ — це весь сезон, а не серія.
+    expect(find.text('Дивитися · 1080p'), findsOneWidget);
+    expect(find.text('Інша якість'), findsNothing);
   });
 
   testWidgets('фільтр якості з панелі та чип для скидання', (tester) async {
@@ -254,7 +283,7 @@ void main() {
     await pumpApp(tester);
     await search(tester, 'sintel');
     await openTile(tester);
-    await tester.tap(find.text('Дивитися'));
+    await tester.tap(find.textContaining('Дивитися'));
     await tester.pumpAndSettle();
     final first = tester.getTopLeft(find.text('Сезон 1, серія 1')).dy;
     expect(
