@@ -182,4 +182,37 @@ void main() {
     // Далі TMDB відповідає помилкою.
     expect(parse(500, 1000).hasMore, isFalse);
   });
+
+  test('пошук назви бере кілька сторінок, а рік перевіряє сам', () async {
+    final seen = <Map<String, String>>[];
+    final (dio, _) = fakeDio((request) {
+      final query = request.uri.queryParameters;
+      seen.add(query);
+      final page = int.parse(query['page'] ?? '1');
+      return reply(
+        jsonEncode({
+          'page': page,
+          'total_pages': query['query'] == 'дюна 2021' ? 1 : 9,
+          'results': [
+            if (query['query'] != 'дюна 2021')
+              for (final year in [2021, 1984])
+                {
+                  'id': page * 10000 + year,
+                  'media_type': 'movie',
+                  'title': 'Дюна',
+                  'release_date': '$year-01-01',
+                },
+          ],
+        }),
+      );
+    });
+    final tmdb = Tmdb(dio, 'key', gap: Duration.zero);
+    Future<List<int>> sizes(String query) => tmdb
+        .searchTitles(query, cancel: CancelSignal())
+        .map((titles) => titles.length)
+        .toList();
+    expect(await sizes('дюна'), [2, 4, 6]);
+    expect(seen, hasLength(3));
+    expect(await sizes('дюна 2021'), [1, 2, 3]);
+  });
 }

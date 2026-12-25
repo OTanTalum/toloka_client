@@ -78,14 +78,10 @@ class Tmdb {
     return (
       genres: title.genres,
       rating: title.rating,
-      keywords: {
-        if (keywords)
-          // Та сама відповідь знадобиться сторінці фільму.
-          for (final tag in _keywords(
-            await _page(title, cancel, urgent: false),
-          ))
-            tag.id,
-      },
+      // Та сама відповідь знадобиться сторінці фільму.
+      keywords: keywords
+          ? await titleKeywords(title, cancel: cancel)
+          : const <int>{},
     );
   }
 
@@ -216,6 +212,65 @@ class Tmdb {
     cancel,
   );
 
+  /// Фільми й серіали за назвою: список росте з кожною сторінкою.
+  Stream<List<TmdbTitle>> searchTitles(
+    String query, {
+    required CancelSignal cancel,
+  }) async* {
+    const maxPages = 3;
+    final found = <(TitleKind, int), TmdbTitle>{};
+    // Рік у запиті TMDB вважає частиною назви й нічого не знаходить. Але
+    // спершу шукаємо як є: «Той, що біжить по лезу 2049» має число в назві.
+    final dated = RegExp(r'^(.+?)\s+\(?((?:19|20)\d\d)\)?$').firstMatch(query);
+    final attempts = <({String name, int? year})>[
+      (name: query, year: null),
+      if (dated != null) (name: dated[1]!, year: int.parse(dated[2]!)),
+    ];
+    for (final (:name, :year) in attempts) {
+      for (var page = 1; page <= maxPages; page++) {
+        final body = await _get(
+          'search/multi',
+          {'query': name, if (page > 1) 'page': '$page'},
+          cancel,
+          urgent: true,
+        );
+        for (final title in parseTmdbSearch(body)) {
+          if (year != null && title.year != year) continue;
+          found.putIfAbsent((title.kind, title.id), () => title);
+        }
+        if (found.isNotEmpty) yield List.unmodifiable(found.values);
+        if (!_hasMore(body)) break;
+      }
+      if (found.isNotEmpty) return;
+    }
+    yield const [];
+  }
+
+  Future<ReleaseDates> releaseDates(
+    TmdbTitle film, {
+    required CancelSignal cancel,
+  }) async => parseReleaseDates(
+    await _get('movie/${film.id}/release_dates', const {}, cancel),
+  );
+
+  /// Свіжі назва, дата й постер.
+  Future<TmdbTitle?> refresh(
+    TmdbTitle title, {
+    required CancelSignal cancel,
+  }) async => _title(
+    (jsonDecode(await _get(_path(title), const {}, cancel)) as Map).cast(),
+    kind: title.kind,
+  );
+
+  /// Номери ключових слів фільму чи серіалу.
+  Future<Set<int>> titleKeywords(
+    TmdbTitle title, {
+    required CancelSignal cancel,
+  }) async => {
+    for (final tag in _keywords(await _page(title, cancel, urgent: false)))
+      tag.id,
+  };
+
   /// Сторінка добірки за [query], перша має номер 1.
   Future<CatalogResults> discover(
     CatalogQuery query, {
@@ -304,6 +359,9 @@ typedef TmdbTitle = ({
   String original,
   Set<String> names,
   int? year,
+
+  /// Перший показ; у списках без країни, тож в Україні дата може бути інша.
+  DateTime? released,
   Artwork artwork,
   Set<int> genres,
 
@@ -389,13 +447,15 @@ TmdbDetails parseTmdbDetails(String body) {
 /// Сторінка добірки. У ній самі фільми або самі серіали, тип не вказано.
 CatalogResults parseCatalogPage(String body, TitleKind kind) => (
   titles: _parse(body, 'results', (m) => _title(m, kind: kind)),
-  hasMore: switch (jsonDecode(body)) {
-    // Далі п'ятисотої сторінки TMDB не віддає.
-    {'page': final int page, 'total_pages': final int total} =>
-      page < total && page < 500,
-    _ => false,
-  },
+  hasMore: _hasMore(body),
 );
+
+bool _hasMore(String body) => switch (jsonDecode(body)) {
+  // Далі п'ятисотої сторінки TMDB не віддає.
+  {'page': final int page, 'total_pages': final int total} =>
+    page < total && page < 500,
+  _ => false,
+};
 
 /// Усі ключові слова зі сторінки фільму чи серіалу. Англійський опис
 /// запитується без них.
@@ -605,6 +665,7 @@ TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
   final id = m['id'];
   final title = m['title'] ?? m['name'];
   final original = m['original_title'] ?? m['original_name'] ?? title;
+  final date = m['release_date'] ?? m['first_air_date'];
   if (kind == null || id is! int || title is! String || original is! String) {
     return null;
   }
@@ -614,7 +675,8 @@ TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
     title: title,
     original: original,
     names: {normalName(title), normalName(original)},
-    year: _year(m['release_date'] ?? m['first_air_date']),
+    year: _year(date),
+    released: date is String ? DateTime.tryParse(date) : null,
     artwork: (
       poster: _image('w500', m['poster_path']),
       wide: _image('w1280', m['backdrop_path']),
@@ -629,6 +691,77 @@ TmdbTitle? _title(Map<String, Object?> m, {TitleKind? kind}) {
       _ => null,
     },
   );
+}
+
+/// Для збереження на пристрої: ті самі поля, що й у відповіді TMDB.
+Map<String, Object?> tmdbTitleToJson(TmdbTitle t) => {
+  'id': t.id,
+  'media_type': t.kind == TitleKind.series ? 'tv' : 'movie',
+  'title': t.title,
+  'original_title': t.original,
+  'release_date':
+      t.released?.toIso8601String().substring(0, 10) ?? t.year?.toString(),
+  'poster_path': ?_imagePath(t.artwork.poster),
+  'backdrop_path': ?_imagePath(t.artwork.wide),
+  'genre_ids': [...t.genres],
+};
+
+TmdbTitle? tmdbTitleFromJson(Map<String, Object?> json) => _title(json);
+
+String? _imagePath(Uri? url) =>
+    url == null ? null : '/${url.pathSegments.last}';
+
+/// Дати виходу фільму. [cinema] — в Україні, а якщо її немає, найперша у світі.
+typedef ReleaseDates = ({DateTime? cinema, DateTime? digital});
+
+ReleaseDates parseReleaseDates(String body) {
+  // Типи TMDB: 2 — обмежений прокат, 3 — прокат, 4 — цифровий, 5 — диски.
+  DateTime? first(Set<int> types, {String? country}) {
+    final dates = [
+      for (final dates in _parse(
+        body,
+        'results',
+        (m) => country == null || m['iso_3166_1'] == country
+            ? m['release_dates'] as List?
+            : null,
+      ))
+        for (final date in dates.whereType<Map<String, Object?>>())
+          if (types.contains(date['type']))
+            ?DateTime.tryParse('${date['release_date']}'),
+    ]..sort();
+    return dates.firstOrNull;
+  }
+
+  return (
+    cinema: first({2, 3}, country: 'UA') ?? first({2, 3}),
+    digital: first({4, 5}),
+  );
+}
+
+/// Скільки фільм може йти в кіно, доки з'явиться онлайн.
+const cinemaRun = Duration(days: 60);
+
+/// Чому фільму немає на трекерах.
+enum MissingReason {
+  upcoming('Ще не вийшов'),
+  cinema('Ще в кіно'),
+  none('Немає');
+
+  const MissingReason(this.label);
+  final String label;
+
+  /// [dates] — null, якщо вони невідомі.
+  static MissingReason of(TmdbTitle title, ReleaseDates? dates, DateTime now) {
+    final released = title.released;
+    final cinema = dates?.cinema;
+    if ((cinema ?? released)?.isAfter(now) ?? false) return upcoming;
+    final digital = dates?.digital;
+    final running =
+        cinema != null &&
+        now.difference(cinema) < cinemaRun &&
+        (digital == null || digital.isAfter(now));
+    return running ? MissingReason.cinema : none;
+  }
 }
 
 /// Краще лишити плитку без зображення, ніж показати чужий постер.

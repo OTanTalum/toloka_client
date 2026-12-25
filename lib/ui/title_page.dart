@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../search/models.dart';
 import '../search/title_group.dart';
+import '../sources/tmdb.dart';
 import 'cast_block.dart';
 import 'device.dart';
 import 'formatting.dart';
 import 'library_state.dart';
+import 'missing_notice.dart';
 import 'motion.dart';
 import 'overview_block.dart';
 import 'poster_image.dart';
@@ -17,6 +19,39 @@ import 'screenshots.dart';
 import 'theme.dart';
 import 'tiles.dart';
 
+/// Сторінка фільму з каталогу, наявність якого ще невідома або якого немає
+/// на трекерах. Щойно роздача знайдеться, стає звичайною.
+class CatalogTitlePage extends ConsumerWidget {
+  const CatalogTitlePage({
+    super.key,
+    required this.title,
+    required this.heroTag,
+  });
+
+  final TmdbTitle title;
+  final Object heroTag;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final found = ref.watch(availabilityProvider(CatalogRequest(title))).value;
+    return TitlePage(
+      group:
+          found ??
+          TitleGroup.unreleased(
+            names: [
+              title.title,
+              if (title.original != title.title) title.original,
+            ],
+            year: title.year,
+            kind: title.kind,
+          ),
+      heroTag: heroTag,
+      complete: found == null,
+      missing: found == null ? title : null,
+    );
+  }
+}
+
 /// Сторінка фільму: постер, «Дивитися» та всі роздачі.
 class TitlePage extends ConsumerStatefulWidget {
   const TitlePage({
@@ -24,6 +59,7 @@ class TitlePage extends ConsumerStatefulWidget {
     required this.group,
     required this.heroTag,
     this.complete = false,
+    this.missing,
   });
 
   final TitleGroup group;
@@ -31,6 +67,9 @@ class TitlePage extends ConsumerStatefulWidget {
 
   /// Список роздач уже повний, шукати решту не треба.
   final bool complete;
+
+  /// Фільм, роздач якого немає: замість «Дивитися» буде пояснення.
+  final TmdbTitle? missing;
 
   @override
   ConsumerState<TitlePage> createState() => _TitlePageState();
@@ -49,7 +88,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
 
   @override
   Widget build(BuildContext context) {
-    final TitlePage(:group, :heroTag, :complete) = widget;
+    final TitlePage(:group, :heroTag, :complete, :missing) = widget;
     final found = complete ? null : ref.watch(titleReleasesProvider(group));
     final current = found?.value ?? group;
     final tv = ref.watch(isTvProvider);
@@ -84,14 +123,16 @@ class _TitlePageState extends ConsumerState<TitlePage> {
         borderRadius: tileRadius,
         child: AspectRatio(
           aspectRatio: 2 / 3,
-          child: PosterImage(group: group),
+          child: missing == null
+              ? PosterImage(group: group)
+              : MissingPoster(title: missing),
         ),
       ),
     );
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Info(group: current, catalog: group, best: best),
+        _Info(group: current, catalog: group, best: best, missing: missing),
         if (seasons.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -204,22 +245,23 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                 ScreenshotsBlock(group: group),
                 PeopleBlock(group: group),
                 RecommendationsBlock(group: group),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-                  child: Cascade(
-                    // Роздачі іншого сезону випливають наново.
-                    // На телевізорі вони мають утримати фокус.
-                    key: tv ? null : ValueKey(season),
-                    enabled: !tv,
-                    builder: (_, item) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (index, row) in releases.indexed)
-                          KeyedSubtree(key: row.key, child: item(index, row)),
-                      ],
+                if (missing == null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                    child: Cascade(
+                      // Роздачі іншого сезону випливають наново.
+                      // На телевізорі вони мають утримати фокус.
+                      key: tv ? null : ValueKey(season),
+                      enabled: !tv,
+                      builder: (_, item) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (index, row) in releases.indexed)
+                            KeyedSubtree(key: row.key, child: item(index, row)),
+                        ],
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -263,7 +305,12 @@ class _FadingBackdrop extends StatelessWidget {
 }
 
 class _Info extends ConsumerWidget {
-  const _Info({required this.group, required this.catalog, required this.best});
+  const _Info({
+    required this.group,
+    required this.catalog,
+    required this.best,
+    required this.missing,
+  });
 
   final TitleGroup group;
 
@@ -271,6 +318,7 @@ class _Info extends ConsumerWidget {
   /// змінюється під час пошуку роздач, тож опис не запитується знову.
   final TitleGroup catalog;
   final Release? best;
+  final TmdbTitle? missing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -298,48 +346,55 @@ class _Info extends ConsumerWidget {
           groupMeta(group),
           style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
         ),
+        if (missing case final title?)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: MissingNotice(title: title),
+          ),
         GenresBlock(group: catalog),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            if (entry != null)
-              FilledButton.icon(
-                autofocus: tv,
-                onPressed: () => ref.resume(entry),
-                icon: const Icon(Icons.play_arrow),
-                label: Text('Продовжити з ${formatPosition(entry.position)}'),
-              )
-            else if (best != null)
-              FilledButton.icon(
-                autofocus: tv,
-                onPressed: () => ref.watchRelease(group, best),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Дивитися'),
-              ),
-            FilledButton.icon(
-              autofocus: tv && entry == null && best == null,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.surfaceHigh,
-                foregroundColor: AppColors.text,
-              ),
-              onPressed: () =>
-                  ref.read(libraryProvider.notifier).toggleFavorite(group),
-              icon: AnimatedSwitcher(
-                duration: motion(context, 250),
-                switchInCurve: Curves.easeOutBack,
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: Icon(
-                  favorite ? Icons.bookmark : Icons.bookmark_border,
-                  key: ValueKey(favorite),
+        if (missing == null) ...[
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              if (entry != null)
+                FilledButton.icon(
+                  autofocus: tv,
+                  onPressed: () => ref.resume(entry),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text('Продовжити з ${formatPosition(entry.position)}'),
+                )
+              else if (best != null)
+                FilledButton.icon(
+                  autofocus: tv,
+                  onPressed: () => ref.watchRelease(group, best),
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Дивитися'),
                 ),
+              FilledButton.icon(
+                autofocus: tv && entry == null && best == null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.surfaceHigh,
+                  foregroundColor: AppColors.text,
+                ),
+                onPressed: () =>
+                    ref.read(libraryProvider.notifier).toggleFavorite(group),
+                icon: AnimatedSwitcher(
+                  duration: motion(context, 250),
+                  switchInCurve: Curves.easeOutBack,
+                  transitionBuilder: (child, animation) =>
+                      ScaleTransition(scale: animation, child: child),
+                  child: Icon(
+                    favorite ? Icons.bookmark : Icons.bookmark_border,
+                    key: ValueKey(favorite),
+                  ),
+                ),
+                label: Text(favorite ? 'В обраному' : 'В обране'),
               ),
-              label: Text(favorite ? 'В обраному' : 'В обране'),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         if (entry == null && best?.seeders == 0)
           const Padding(
             padding: EdgeInsets.only(top: 12),

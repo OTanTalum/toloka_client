@@ -36,6 +36,25 @@ class WatchEntry {
   bool get isFinished => progress > 0.95;
 }
 
+/// Фільм, появи якого на трекерах чекає людина.
+class WaitingEntry {
+  const WaitingEntry({
+    required this.title,
+    required this.checkedAt,
+    this.releases = const [],
+  });
+
+  final TmdbTitle title;
+
+  /// Коли трекери востаннє питали саме про нього.
+  final DateTime checkedAt;
+
+  /// Порожньо, доки фільм не з'явився.
+  final List<Release> releases;
+
+  TitleGroup? get group => groupReleases(releases).firstOrNull;
+}
+
 /// Обране, історія та кеш на пристрої.
 class LibraryStore {
   const LibraryStore(this._db);
@@ -55,6 +74,7 @@ class LibraryStore {
   static const _oldMissingAge = Duration(days: 14);
 
   static const _subtitles = 'subtitles';
+  static const _waiting = 'waiting';
   static const _delayPrefix = 'subtitle-delay:';
 
   final AppDatabase _db;
@@ -110,6 +130,34 @@ class LibraryStore {
       _db.preferences,
     )..where((t) => t.id.like('$_delayPrefix%'))).go();
   });
+
+  Future<List<WaitingEntry>> waiting() async {
+    final json = await _preference(_waiting);
+    if (json is! List) return const [];
+    return [
+      for (final item in json.cast<Map<String, Object?>>())
+        if (tmdbTitleFromJson(item['title']! as Map<String, Object?>)
+            case final title?)
+          WaitingEntry(
+            title: title,
+            checkedAt: DateTime.parse(item['checkedAt']! as String),
+            releases: [
+              for (final release in item['releases']! as List)
+                releaseFromJson(release as Map<String, Object?>),
+            ],
+          ),
+    ];
+  }
+
+  Future<void> saveWaiting(List<WaitingEntry> entries) =>
+      _savePreference(_waiting, [
+        for (final entry in entries)
+          {
+            'title': tmdbTitleToJson(entry.title),
+            'checkedAt': entry.checkedAt.toIso8601String(),
+            'releases': [...entry.releases.map(releaseToJson)],
+          },
+      ]);
 
   Future<SubtitleSettings> subtitleSettings() async {
     final json = await _preference(_subtitles);

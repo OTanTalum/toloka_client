@@ -6,9 +6,30 @@ import 'title_parser.dart';
 /// Один фільм або серіал і всі його роздачі. Самі роздачі лишаються окремими.
 class TitleGroup {
   TitleGroup._(this.releases, this.keys)
-    : names = parseNames(releases.first.title);
+    : names = parseNames(releases.first.title),
+      _year = null,
+      _kind = null;
 
-  /// Хоча б одна роздача. Порядок — від [compareReleases].
+  /// Фільм із каталогу, для якого роздач немає або їх ще не знайдено.
+  /// Ключі ті самі, які мала б його роздача.
+  TitleGroup.unreleased({
+    required this.names,
+    required int? year,
+    required TitleKind kind,
+  }) : releases = const [],
+       _year = year,
+       _kind = kind,
+       keys = {
+         for (final words in names.map(normalName))
+           if (words.isNotEmpty)
+             kind == TitleKind.series ? 'series:$words' : 'name:$words|$year',
+         'catalog:${kind.name}:${names.first}|$year',
+       };
+
+  final int? _year;
+  final TitleKind? _kind;
+
+  /// Порожньо лише для [TitleGroup.unreleased]. Порядок — від [compareReleases].
   final List<Release> releases;
 
   /// Усе, за чим можна впізнати той самий фільм в іншій видачі.
@@ -22,12 +43,14 @@ class TitleGroup {
   String? get originalName => names.length > 1 ? names.last : null;
 
   /// Рік серіалу — найраніший: кожен сезон може мати свій.
-  int? get year => kind == TitleKind.series
-      ? releases
-            .map((r) => r.year)
-            .nonNulls
-            .fold(null, (first, y) => first == null || y < first ? y : first)
-      : _first((r) => r.year);
+  int? get year =>
+      _year ??
+      (kind == TitleKind.series ? _firstSeasonYear : _first((r) => r.year));
+
+  int? get _firstSeasonYear => releases
+      .map((r) => r.year)
+      .nonNulls
+      .fold(null, (first, y) => first == null || y < first ? y : first);
 
   /// Від першого до останнього сезону, які є в роздачах.
   Seasons? get seasons {
@@ -49,18 +72,17 @@ class TitleGroup {
   ];
 
   /// Досить однієї роздачі з ознакою серіалу: решта могла її не вказати.
-  TitleKind get kind => releases.any((r) => r.kind == TitleKind.series)
-      ? TitleKind.series
-      : TitleKind.film;
+  TitleKind get kind =>
+      _kind ??
+      (releases.any((r) => r.kind == TitleKind.series)
+          ? TitleKind.series
+          : TitleKind.film);
 
   Quality? get quality => _best((r) => r.quality);
   Ukrainian? get ukrainian => _best((r) => r.ukrainian);
 
-  /// Роздача, з якої брати постер.
-  Release get posterRelease => releases.firstWhere(
-    (r) => r.previewUrl != null,
-    orElse: () => releases.first,
-  );
+  /// Постер, який джерело віддало разом із роздачею.
+  Uri? get previewUrl => _first((r) => r.previewUrl);
 
   bool isSameTitle(TitleGroup other) => keys.any(other.keys.contains);
 

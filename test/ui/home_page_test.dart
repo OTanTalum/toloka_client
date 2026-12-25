@@ -12,6 +12,7 @@ import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/library_store.dart';
+import 'package:toloka_client/ui/missing_notice.dart';
 import 'package:toloka_client/ui/person_page.dart';
 import 'package:toloka_client/ui/poster_image.dart';
 import 'package:toloka_client/ui/start_page.dart';
@@ -286,8 +287,10 @@ void main() {
 
     await tester.tap(find.text('Вонка').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('торенту ще немає'), findsOneWidget);
-    await tester.tap(find.text('Закрити'));
+    await wait();
+    expect(find.text('Подивитися поки не можна'), findsOneWidget);
+    expect(find.text('Дивитися'), findsNothing);
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byType(PersonPage), findsOneWidget);
     await tester.tap(
@@ -502,7 +505,11 @@ void main() {
       await wait();
       await press(tester, LogicalKeyboardKey.arrowRight);
       await press(tester, LogicalKeyboardKey.select);
-      expect(find.byType(AlertDialog), findsOneWidget);
+      await wait();
+      expect(find.byType(MissingNotice), findsOneWidget);
+      // Фокус одразу на «Повідомити».
+      await press(tester, LogicalKeyboardKey.select);
+      expect(find.text('Чекаю на цей фільм'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(PersonPage), findsOneWidget);

@@ -52,7 +52,7 @@ class RemoteImage extends ConsumerWidget {
 
 /// Адреса постера: зі списку джерела або знайдена окремо.
 Uri? _watchPoster(WidgetRef ref, TitleGroup group) =>
-    group.posterRelease.previewUrl ??
+    group.previewUrl ??
     ref.watch(artworkProvider(ArtworkRequest(group))).value?.poster;
 
 /// Постер на всю доступну площу. Без зображення показує назву.

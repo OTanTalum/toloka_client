@@ -3,13 +3,16 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/library_store.dart';
+import 'catalog_tile.dart';
 import 'device.dart';
+import 'film_strip.dart';
 import 'library_state.dart';
 import 'release_actions.dart';
 import 'theme.dart';
 import 'tiles.dart';
+import 'waiting_state.dart';
 
-/// Обране та історія перегляду.
+/// Очікуване, історія перегляду та обране.
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key});
 
@@ -18,18 +21,35 @@ class LibraryPage extends ConsumerWidget {
     final library = ref.watch(libraryProvider).value ?? const LibraryState();
     final history = library.titles;
     final favorites = library.favoriteTitles;
+    final waiting = ref.watch(waitingProvider).value ?? const WaitingState();
     return Scaffold(
       appBar: AppBar(
         titleSpacing: TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge,
         title: const Text('Моє'),
       ),
-      body: favorites.isEmpty && history.isEmpty
+      body: favorites.isEmpty && history.isEmpty && waiting.entries.isEmpty
           ? const _Empty()
           : CustomScrollView(
               scrollCacheExtent: const ScrollCacheExtent.pixels(600),
               slivers: [
+                for (final entry in waiting.arrived)
+                  SliverToBoxAdapter(child: _Arrived(entry: entry)),
                 if (history.isNotEmpty)
                   SliverToBoxAdapter(child: _History(entries: history)),
+                if (waiting.pending.isNotEmpty) ...[
+                  const SliverToBoxAdapter(child: _Header('Чекаю')),
+                  PosterGrid(
+                    itemCount: waiting.pending.length,
+                    itemBuilder: (_, index) {
+                      final title = waiting.pending[index].title;
+                      return CatalogTile(
+                        key: ValueKey((title.kind, title.id)),
+                        title: title,
+                        heroPrefix: 'waiting',
+                      );
+                    },
+                  ),
+                ],
                 if (favorites.isNotEmpty) ...[
                   const SliverToBoxAdapter(child: _Header('Обране')),
                   PosterSliverGrid(
@@ -40,6 +60,85 @@ class LibraryPage extends ConsumerWidget {
                 ],
               ],
             ),
+    );
+  }
+}
+
+/// Очікуваний фільм, який з'явився на трекерах.
+class _Arrived extends ConsumerWidget {
+  const _Arrived({required this.entry});
+
+  final WaitingEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
+    final text = Theme.of(context).textTheme;
+    final group = entry.group!;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: tileRadius,
+          border: Border.all(color: AppColors.accent),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            spacing: 14,
+            children: [
+              ClipRRect(
+                borderRadius: tileRadius,
+                child: SizedBox(
+                  width: 74,
+                  height: 111,
+                  child: CatalogPoster(title: entry.title, cacheWidth: 240),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    const Text(
+                      'З’явилося на трекерах',
+                      style: TextStyle(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(entry.title.title, style: text.titleMedium),
+                    Text(
+                      [
+                        ?group.quality?.label,
+                        ?group.ukrainian?.label,
+                      ].join(' · '),
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton(
+                          onPressed: () => ref.openArrived(entry),
+                          child: const Text('Відкрити'),
+                        ),
+                        TextButton(
+                          onPressed: () => ref
+                              .read(waitingProvider.notifier)
+                              .remove(entry.title),
+                          child: const Text('Прибрати'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
