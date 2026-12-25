@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../log.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
 import '../search/title_parser.dart';
@@ -246,7 +247,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       );
     }
     _errors = player.stream.error.listen((message) {
-      debugPrint('Player: $message');
+      appLog.add('Плеєр', message);
       // Помилки окремих доріжок не зупиняють уже запущене відео.
       if (!_switching && player.state.duration == Duration.zero) {
         _fail('Плеєр не зміг відкрити файл');
@@ -365,7 +366,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       await subtitles.addFiles(ready);
       if (mounted) subtitles.loading = _subtitleFiles.isNotEmpty;
     } on PlatformException catch (e) {
-      debugPrint('Subtitles: $e');
+      appLog.add('Субтитри', e);
     } finally {
       _addingSubtitles = false;
     }
@@ -377,6 +378,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     } on SourceException catch (e) {
       _fail('Не вдалося отримати торент: ${statusText(e.status)}');
     } on PlatformException catch (e) {
+      // Людині показуємо коротке пояснення, а причина лишається в журналі.
+      appLog.add('Рушій', e);
       final details = e.details;
       _fail(
         e.code == 'no_space' && details is Map
@@ -398,6 +401,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   void _fail(String message) {
     if (!mounted) return;
+    appLog.add('Перегляд', message);
     _statsTimer?.cancel();
     _player?.stop();
     // Повноекранне відео — окремий маршрут, він закрив би повідомлення.
