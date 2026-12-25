@@ -24,6 +24,7 @@ import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
 import '../storage/library_store.dart';
+import '../sync/history_server.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
@@ -71,6 +72,15 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 
 final libraryStoreProvider = Provider(
   (ref) => LibraryStore(ref.watch(databaseProvider)),
+);
+
+final historyServerProvider = Provider(
+  (ref) => HistoryServer(ref.watch(dioProvider)),
+);
+
+/// Адреса й код сервера спільної історії.
+final historyAccessStoreProvider = Provider<TokenStore>(
+  (ref) => const SecureTokenStore('history_server'),
 );
 
 /// Усі роздачі фільму. Збережене й новинки знають лише частину з них.

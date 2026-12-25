@@ -20,7 +20,11 @@ void main() {
   testWidgets('ліцензії відкриваються з налаштувань', (tester) async {
     await pumpApp(tester, size: const Size(320, 568));
     await openTab(tester, 'Налаштування');
-    await tester.scrollUntilVisible(find.text('Ліцензії'), 200);
+    await tester.scrollUntilVisible(
+      find.text('Ліцензії'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ліцензії'));
     await tester.pump();

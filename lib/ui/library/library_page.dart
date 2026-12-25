@@ -10,6 +10,7 @@ import '../common/theme.dart';
 import '../common/tiles.dart';
 import '../title/release_actions.dart';
 import 'library_state.dart';
+import 'shared_history.dart';
 import 'waiting_state.dart';
 
 /// Очікуване, історія перегляду та обране.
@@ -177,11 +178,17 @@ class _History extends ConsumerWidget {
   }
 
   Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
+    final shared = ref.read(sharedHistoryProvider).value?.access != null;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Очистити історію?'),
-        content: const Text('Місця, де зупинився перегляд, теж зникнуть.'),
+        content: Text(
+          shared
+              ? 'Місця, де зупинився перегляд, теж зникнуть. '
+                    'Історія спільна, тож очиститься на всіх пристроях.'
+              : 'Місця, де зупинився перегляд, теж зникнуть.',
+        ),
         actions: [
           TextButton(
             autofocus: true,

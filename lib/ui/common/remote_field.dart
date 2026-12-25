@@ -17,6 +17,7 @@ class RemoteField extends ConsumerStatefulWidget {
     this.obscureText = false,
     this.autocorrect = true,
     this.enableSuggestions = true,
+    this.keyboardType,
     this.textInputAction,
     this.onChanged,
     this.onEditingComplete,
@@ -30,6 +31,7 @@ class RemoteField extends ConsumerStatefulWidget {
   final bool obscureText;
   final bool autocorrect;
   final bool enableSuggestions;
+  final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
 
@@ -113,6 +115,7 @@ class RemoteFieldState extends ConsumerState<RemoteField> {
           obscureText: widget.obscureText,
           autocorrect: widget.autocorrect,
           enableSuggestions: widget.enableSuggestions,
+          keyboardType: widget.keyboardType,
           textInputAction: widget.textInputAction,
           onTap: tv ? edit : null,
           onChanged: widget.onChanged,

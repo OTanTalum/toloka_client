@@ -13,6 +13,7 @@ import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/icon_filter.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
+import 'package:toloka_client/storage/credentials.dart';
 import 'package:toloka_client/storage/database.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
@@ -108,6 +109,18 @@ class KeepIcons implements IconFilter {
   }) async => images;
 }
 
+/// Сховище в пам'яті замість системного.
+class MemoryTokens implements TokenStore {
+  MemoryTokens([this.token]);
+
+  String? token;
+
+  @override
+  Future<String?> read() async => token;
+  @override
+  Future<void> write(String? token) async => this.token = token;
+}
+
 class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 
@@ -157,6 +170,7 @@ Future<void> pumpApp(
   ImageProvider Function(Uri url)? images,
   TorrentPlayer player = const FakePlayer(),
   Future<void> Function()? clearImages,
+  TokenStore? historyAccess,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -172,6 +186,9 @@ Future<void> pumpApp(
       overrides: [
         sourcesProvider.overrideWithValue(sources),
         databaseProvider.overrideWithValue(db),
+        historyAccessStoreProvider.overrideWithValue(
+          historyAccess ?? MemoryTokens(),
+        ),
         if (tmdb != null) tmdbProvider.overrideWithValue(tmdb),
         isTvProvider.overrideWithValue(tv),
         isDesktopProvider.overrideWithValue(desktop),

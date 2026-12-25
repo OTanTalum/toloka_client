@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 
@@ -60,6 +61,10 @@ class WaitingEntry {
   TitleGroup? get group => groupReleases(releases).firstOrNull;
 }
 
+/// Перебіг обміну із сервером. [sentAt] — коли тутешні записи востаннє
+/// надіслано, [clearedAt] — коли історію востаннє очищено; у секундах Unix.
+typedef _SharedState = ({int revision, int sentAt, int clearedAt});
+
 /// Обране, історія та кеш на пристрої.
 class LibraryStore {
   const LibraryStore(this._db);
@@ -81,6 +86,9 @@ class LibraryStore {
   static const _subtitles = 'subtitles';
   static const _waiting = 'waiting';
   static const _delayPrefix = 'subtitle-delay:';
+
+  /// Є, лише доки пристрій підключено до сервера спільної історії.
+  static const _shared = 'shared-history';
 
   final AppDatabase _db;
 
@@ -131,10 +139,136 @@ class LibraryStore {
   /// Затримки субтитрів теж зберігають назви переглянутих файлів.
   Future<void> clearHistory() => _db.transaction(() async {
     await _db.delete(_db.watchPositions).go();
-    await (_db.delete(
-      _db.preferences,
-    )..where((t) => t.id.like('$_delayPrefix%'))).go();
+    await _clearDelays();
+    if (await _sharedState() case final state?) {
+      await _saveShared((
+        revision: state.revision,
+        sentAt: state.sentAt,
+        clearedAt: _seconds(DateTime.now()),
+      ));
+    }
   });
+
+  Future<void> _clearDelays() => (_db.delete(
+    _db.preferences,
+  )..where((t) => t.id.like('$_delayPrefix%'))).go();
+
+  /// Що надіслати серверу спільної історії: усе змінене з минулого обміну.
+  Future<Map<String, Object?>> historyChanges() => _db.transaction(() async {
+    final now = DateTime.now();
+    final state = await _sharedState();
+    final sentAt = state?.sentAt ?? 0;
+    // Годинник могли перевести назад, тоді надсилається все.
+    final since = sentAt > _seconds(now) ? 0 : sentAt;
+    final rows =
+        await (_db.select(_db.watchPositions)
+              ..where(
+                (t) => t.watchedAt.isBiggerOrEqualValue(
+                  DateTime.fromMillisecondsSinceEpoch(since * 1000),
+                ),
+              )
+              ..orderBy([(t) => OrderingTerm.desc(t.watchedAt)])
+              ..limit(historyLimit))
+            .get();
+    return {
+      'now': _seconds(now),
+      'since': state?.revision ?? 0,
+      'clearedAt': state?.clearedAt ?? 0,
+      'entries': [
+        for (final row in rows)
+          {
+            'source': row.source,
+            'releaseId': row.releaseId,
+            'fileName': row.fileName,
+            'data': row.data,
+            'positionMs': row.positionMs,
+            'durationMs': row.durationMs,
+            'watchedAt': _seconds(row.watchedAt),
+          },
+      ],
+    };
+  });
+
+  /// Додає відповідь сервера на [request]. true — історія змінилася.
+  Future<bool> mergeHistory(
+    Map<String, Object?> request,
+    Map<String, Object?> response,
+  ) => _db.transaction(() async {
+    // Поки тривав обмін, історію могли очистити тут.
+    final state = await _sharedState();
+    final here = state?.clearedAt ?? 0;
+    final there = response['clearedAt']! as int;
+    final clearedAt = max(here, there);
+    var changed = false;
+    // Нове підключення не видаляє того, що пристрій зібрав раніше.
+    if (state != null && there > here) {
+      final deleted =
+          await (_db.delete(_db.watchPositions)..where(
+                (t) => t.watchedAt.isSmallerOrEqualValue(
+                  DateTime.fromMillisecondsSinceEpoch(there * 1000),
+                ),
+              ))
+              .go();
+      await _clearDelays();
+      changed = deleted > 0;
+    }
+    for (final item in response['entries']! as List) {
+      final entry = (item as Map).cast<String, Object?>();
+      final row = WatchPosition(
+        source: entry['source']! as String,
+        releaseId: entry['releaseId']! as String,
+        fileName: entry['fileName']! as String,
+        data: entry['data']! as String,
+        positionMs: entry['positionMs']! as int,
+        durationMs: entry['durationMs']! as int,
+        watchedAt: DateTime.fromMillisecondsSinceEpoch(
+          (entry['watchedAt']! as int) * 1000,
+        ),
+      );
+      if (_seconds(row.watchedAt) <= clearedAt) continue;
+      final saved =
+          await (_db.select(_db.watchPositions)..where(
+                (t) =>
+                    t.source.equals(row.source) &
+                    t.releaseId.equals(row.releaseId) &
+                    t.fileName.equals(row.fileName),
+              ))
+              .getSingleOrNull();
+      if (saved != null && !row.watchedAt.isAfter(saved.watchedAt)) continue;
+      await _db.into(_db.watchPositions).insertOnConflictUpdate(row);
+      changed = true;
+    }
+    await _saveShared((
+      revision: response['revision']! as int,
+      sentAt: request['now']! as int,
+      clearedAt: clearedAt,
+    ));
+    return changed;
+  });
+
+  /// Наступний обмін почнеться спочатку. Сама історія лишається.
+  Future<void> forgetHistoryServer() =>
+      (_db.delete(_db.preferences)..where((t) => t.id.equals(_shared))).go();
+
+  Future<_SharedState?> _sharedState() async {
+    final json = await _preference(_shared);
+    return json is Map
+        ? (
+            revision: json['revision'] as int,
+            sentAt: json['sentAt'] as int,
+            clearedAt: json['clearedAt'] as int,
+          )
+        : null;
+  }
+
+  Future<void> _saveShared(_SharedState state) => _savePreference(_shared, {
+    'revision': state.revision,
+    'sentAt': state.sentAt,
+    'clearedAt': state.clearedAt,
+  });
+
+  /// База й сервер зберігають час із точністю до секунди.
+  static int _seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
 
   Future<List<WaitingEntry>> waiting() async {
     final json = await _preference(_waiting);
