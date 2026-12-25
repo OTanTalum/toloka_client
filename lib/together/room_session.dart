@@ -283,7 +283,10 @@ class RoomSession extends ChangeNotifier {
       return true;
     } on RoomException catch (e) {
       if (_closed) return false;
-      if (e.problem == RoomProblem.notFound) return _rejoin();
+      if (e.problem == RoomProblem.notFound) {
+        // Дії сервер не виконав, тож [send] має її повторити.
+        return await _rejoin() && command == null;
+      }
       _setFailures(_failures + 1);
       return false;
     } on Object catch (e, stack) {
@@ -450,6 +453,10 @@ class RoomSession extends ChangeNotifier {
       _reporting = false;
     }
   }
+
+  /// Звіряє час і стан кімнати після сну пристрою. false — сервер не
+  /// відповів.
+  Future<bool> refresh() async => !_closed && await _exchange();
 
   /// Поки показано запрошення, сервер поновлює 6 цифр.
   set inviting(bool value) {

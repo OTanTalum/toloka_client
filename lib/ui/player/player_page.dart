@@ -90,6 +90,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   late final LeftRoomNotifier _leftRoom;
   TorrentVideo? _file;
 
+  /// Що відкрити знову після збою.
+  late String? _fileName = widget.fileName;
+
   /// Попереднє відео зупинено, а наступне (чи те саме після збою) ще не відкрито.
   bool _switching = false;
 
@@ -265,9 +268,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     setState(() => _message = 'Читаємо список файлів…');
     final videos = await _film.open(data);
     if (!mounted) return;
+    // Доки тут був збій, решта могла ввімкнути іншу серію.
+    if (_room.session case final session?) {
+      final film = session.film;
+      if (film == null || film.release.id != widget.release.id) {
+        return _fail('Не вдалося ввімкнути те, що дивляться інші');
+      }
+      _roomFilm = session.filmSeq;
+      _fileName = film.fileName;
+    }
     if (videos.length == 1) return _play(videos.single);
-    if (videos.where((v) => v.name == widget.fileName).firstOrNull
-        case final file?) {
+    if (videos.where((v) => v.name == _fileName).firstOrNull case final file?) {
       return _play(file);
     }
     videos.sort(compareEpisodes);
@@ -337,6 +348,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     Duration? at,
     bool playing = true,
   }) async {
+    _fileName = file.name;
     final url = await _film.start(file);
     final library = await ref.read(libraryProvider.future);
     final store = ref.read(libraryStoreProvider);

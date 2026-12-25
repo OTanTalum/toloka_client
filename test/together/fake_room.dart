@@ -35,9 +35,17 @@ class FakeRoom {
   /// Збій замість відповіді.
   RoomProblem? problem;
 
-  /// Мілісекунди сервера й пристрою.
+  /// Сервер більше не знає глядача, доки той не приєднається знову.
+  bool forgotten = false;
+
+  /// Мілісекунди сервера.
   int now = 100000;
+
+  /// Скільки з них годинник пристрою проспав.
+  int slept = 0;
   int version = 1;
+  int filmSeq = 1;
+  RoomFilm film = roomFilm;
   int step = 1;
   bool playing = false;
   bool running = false;
@@ -51,12 +59,12 @@ class FakeRoom {
   late List<String> _sealedNames;
   late String _film;
 
-  late final clock = ServerClock(() => now);
+  late final clock = ServerClock(() => now - slept);
 
   /// Сеанс першого з [names].
   Future<RoomSession> join() async {
     _sealedNames = [for (final n in names) await secret.seal('name', n)];
-    _film = await secret.seal('film', roomFilm.toJson());
+    await show(film);
     return RoomSession.join(
       call,
       secret: secret,
@@ -64,6 +72,9 @@ class FakeRoom {
       clock: clock,
     );
   }
+
+  Future<void> show(RoomFilm film) async =>
+      _film = await secret.seal('film', film.toJson());
 
   Future<void> event(String kind, {int member = 2}) async {
     events = [
@@ -92,6 +103,8 @@ class FakeRoom {
     required Duration timeout,
   }) async {
     if (problem case final problem?) throw RoomException(problem);
+    if (path.endsWith('/join')) forgotten = false;
+    if (forgotten) throw const RoomException(RoomProblem.notFound);
     if (body['report'] case final Map<String, Object?> report) {
       reports.add(report);
     }
@@ -108,7 +121,7 @@ class FakeRoom {
       'version': version,
       'me': 1,
       'film': _film,
-      'filmSeq': 1,
+      'filmSeq': filmSeq,
       'step': step,
       'playing': playing,
       'running': running,

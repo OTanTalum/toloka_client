@@ -10,6 +10,9 @@ class ServerClock {
 
   static const _kept = 12;
 
+  /// Годинники трохи розходяться, а час округлено до мілісекунди.
+  static const _slack = 5;
+
   final int Function() _now;
   final _samples = <({int offset, int delay})>[];
 
@@ -36,10 +39,15 @@ class ServerClock {
   }) {
     final delay = (arrived - sent) - (answered - received);
     if (delay < 0) return;
-    _samples.add((
-      offset: ((received - sent) + (answered - arrived)) ~/ 2,
-      delay: delay,
-    ));
+    final offset = ((received - sent) + (answered - arrived)) ~/ 2;
+    // Справжній час відрізняється від заміру щонайбільше на половину його
+    // затримки. Якщо старий замір із новим не сходиться, годинник пристрою
+    // стояв, доки той спав.
+    _samples
+      ..removeWhere(
+        (s) => (s.offset - offset).abs() > (s.delay + delay) ~/ 2 + _slack,
+      )
+      ..add((offset: offset, delay: delay));
     if (_samples.length > _kept) _samples.removeAt(0);
   }
 

@@ -90,5 +90,8 @@ class LeftRoomNotifier extends Notifier<LeftRoom?> {
   @override
   LeftRoom? build() => null;
 
-  void remember(LeftRoom? room) => state = room;
+  void remember(LeftRoom? room) {
+    // Застосунок могли закрити разом із плеєром.
+    if (ref.mounted) state = room;
+  }
 }

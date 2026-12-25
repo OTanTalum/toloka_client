@@ -75,6 +75,9 @@ class RoomFollower {
   final _stalls = <int>[];
   double? _rate;
   bool _correcting = false;
+
+  /// Застосунок був згорнутий: годинник міг стояти, а кімната піти далі.
+  bool _returning = false;
   bool _working = false;
   bool _again = false;
   bool _disposed = false;
@@ -99,6 +102,7 @@ class RoomFollower {
     _failed = failed;
     _start?.cancel();
     _userSeek?.cancel();
+    _userSeek = null;
     _wake();
   }
 
@@ -148,8 +152,14 @@ class RoomFollower {
     // Без зв'язку або доки дія летить на сервер, кімната не підкаже, де бути.
     if (!session.online || session.busy || _userSeek != null) return;
     if (isAway()) {
+      _returning = true;
       _start?.cancel();
       return _report(ViewerState.away, 0);
+    }
+    if (_returning) {
+      if (!await session.refresh()) return;
+      _returning = false;
+      if (_disposed || session.closed || !identical(video, _video)) return;
     }
     final probe = await video.probe();
     if (_disposed || !identical(video, _video)) return;
