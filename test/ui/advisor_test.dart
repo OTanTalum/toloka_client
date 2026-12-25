@@ -142,12 +142,10 @@ void main() {
     expect(find.text('Підібрати схожі · 1'), findsOne);
   });
 
-  testWidgets('без ключа каталогу — шлях до налаштувань', (tester) async {
+  testWidgets('збірка без каталогу пояснює, чому порожньо', (tester) async {
     await pumpApp(tester, overrides: [tmdbProvider.overrideWithValue(null)]);
     await openTab(tester, 'Радник');
-    await tester.tap(find.text('Відкрити налаштування'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AdvisorPage), findsNothing);
+    expect(find.text('У цій збірці немає каталогу фільмів'), findsOne);
   });
 
   testWidgets('фокус пульта переходить на новий етап', (tester) async {

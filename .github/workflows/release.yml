@@ -12,6 +12,8 @@ permissions:
 jobs:
   windows:
     uses: ./.github/workflows/windows.yml
+    secrets:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
 
   release:
     needs: windows
@@ -54,10 +56,13 @@ jobs:
           java-version: 21
       - name: Build APKs
         if: steps.version.outputs.new
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           git clone --depth 1 -b 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           "$RUNNER_TEMP/flutter/bin/flutter" build apk --release --split-per-abi \
-            --target-platform android-arm,android-arm64
+            --target-platform android-arm,android-arm64 \
+            --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
           mkdir dist
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/toloka-arm64.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/toloka-arm32.apk

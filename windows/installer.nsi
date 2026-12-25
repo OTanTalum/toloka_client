@@ -90,6 +90,8 @@ FunctionEnd
 !macro RemoveFiles
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\toloka_client.exe"
+  ; Старі версії читали звідси ключ каталогу.
+  Delete "$INSTDIR\tmdb.key"
   RMDir /r "$INSTDIR\data"
   RMDir /r "$INSTDIR\engine"
 !macroend
@@ -114,7 +116,6 @@ Section "Uninstall"
   !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
   !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
   !insertmacro RemoveFiles
-  Delete "$INSTDIR\tmdb.key"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"

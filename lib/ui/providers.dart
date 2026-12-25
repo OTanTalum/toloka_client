@@ -80,33 +80,10 @@ final titleReleasesProvider = StreamProvider.autoDispose
       retry: (_, _) => null,
     );
 
-final tmdbKeyStoreProvider = Provider<TokenStore>(
-  (ref) => const SecureTokenStore('tmdb_key'),
-);
-
-/// Збережений на пристрої ключ. Значення задає main.
-final savedTmdbKeyProvider = Provider<String>((ref) => '');
-
-/// Ключ каталогу TMDB. Без нього зображення беруться лише зі сторінок роздач.
-final tmdbKeyProvider = NotifierProvider<TmdbKeyNotifier, String>(
-  TmdbKeyNotifier.new,
-);
-
-class TmdbKeyNotifier extends Notifier<String> {
-  @override
-  String build() => ref.watch(savedTmdbKeyProvider);
-
-  /// Порожній ключ вимикає каталог. Збій перевірки передає [SourceException],
-  /// тоді лишається попередній ключ.
-  Future<void> save(String key) async {
-    if (key.isNotEmpty) await Tmdb(ref.read(dioProvider), key).verify();
-    await ref.read(tmdbKeyStoreProvider).write(key);
-    state = key;
-  }
-}
-
+/// Каталог TMDB. null — застосунок зібрано без ключа, тоді зображення беруться
+/// лише зі сторінок роздач.
 final tmdbProvider = Provider<Tmdb?>((ref) {
-  final key = ref.watch(tmdbKeyProvider);
+  final key = const String.fromEnvironment('TMDB_API_KEY').trim();
   return key.isEmpty ? null : Tmdb(ref.watch(dioProvider), key);
 });
 

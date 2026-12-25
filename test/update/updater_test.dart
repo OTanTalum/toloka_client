@@ -3,11 +3,9 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
-import 'package:toloka_client/storage/credentials.dart';
 import 'package:toloka_client/update/updater.dart';
 
 import '../sources/fake_http.dart';
@@ -29,13 +27,6 @@ String _release(List<int> file, {String version = '1.2.0', String? digest}) =>
 
 Matcher _fails(SourceStatus status) =>
     throwsA(isA<SourceException>().having((e) => e.status, 'status', status));
-
-class _BrokenStore implements TokenStore {
-  @override
-  Future<String?> read() => throw PlatformException(code: 'keystore');
-  @override
-  Future<void> write(String? token) => throw UnimplementedError();
-}
 
 void main() {
   final apk = utf8.encode('новий apk');
@@ -108,18 +99,5 @@ void main() {
     final update = (await source.check('1.0.0'))!;
     await expectLater(source.download(update), _fails(SourceStatus.failed));
     expect(directory.listSync(), isEmpty);
-  });
-
-  group('ключ TMDB', () {
-    test('зашитий ключ переживає оновлення без ключа', () async {
-      final store = MemoryStore();
-      expect(await loadTmdbKey(store, bundled: 'abc'), 'abc');
-      expect(await loadTmdbKey(store, bundled: ''), 'abc');
-    });
-
-    test('видалений ключ не повертається, а збій сховища не заважає', () async {
-      expect(await loadTmdbKey(MemoryStore(''), bundled: 'abc'), '');
-      expect(await loadTmdbKey(_BrokenStore(), bundled: 'abc'), 'abc');
-    });
   });
 }

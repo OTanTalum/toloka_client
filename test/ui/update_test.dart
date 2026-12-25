@@ -8,7 +8,6 @@ import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/ui/providers.dart';
 import 'package:toloka_client/update/updater.dart';
 
-import '../sources/fake_http.dart';
 import 'pump_app.dart';
 
 class _Updater implements Updater {
@@ -101,42 +100,5 @@ void main() {
     ]);
     await tap(tester, 'Оновити застосунок');
     expect(find.text('Не вдалося оновити: немає підключення'), findsOneWidget);
-  });
-
-  testWidgets('ключ TMDB перевіряється, зберігається й видаляється', (
-    tester,
-  ) async {
-    final store = MemoryStore();
-    final (dio, _) = fakeDio(
-      (r) => reply('{}', status: r.uri.query.contains('good') ? 200 : 401),
-    );
-    await open(tester, [
-      updaterProvider.overrideWithValue(null),
-      tmdbKeyStoreProvider.overrideWithValue(store),
-      dioProvider.overrideWithValue(dio),
-    ]);
-    expect(find.text('Оновити застосунок'), findsNothing);
-    final field = find.ancestor(
-      of: find.text('Ключ API'),
-      matching: find.byWidgetPredicate(
-        (w) => w.runtimeType.toString() == 'TextField',
-      ),
-    );
-    await tester.enterText(field, 'bad');
-    await tap(tester, 'Зберегти ключ');
-    await tester.pumpAndSettle();
-    expect(find.text('Ключ: ключ не прийнято'), findsOneWidget);
-    expect(store.value, isNull);
-
-    await tester.enterText(field, ' good ');
-    await tap(tester, 'Зберегти ключ');
-    await tester.pumpAndSettle();
-    expect(find.text('Ключ: збережено'), findsOneWidget);
-    expect(store.value, 'good');
-
-    await tap(tester, 'Видалити ключ');
-    await tester.pumpAndSettle();
-    expect(find.text('Ключ: не задано'), findsOneWidget);
-    expect(store.value, '');
   });
 }
