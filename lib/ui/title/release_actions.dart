@@ -52,14 +52,19 @@ extension ReleaseActions on WidgetRef {
     ),
   );
 
-  Future<void> watchRelease(TitleGroup group, Release release) =>
-      _play(PlayerPage(group: group, release: release));
+  /// [together] — щойно фільм відкриється, покликати інших.
+  Future<void> watchRelease(
+    TitleGroup group,
+    Release release, {
+    bool together = false,
+  }) => _play(PlayerPage(group: group, release: release, together: together));
 
-  Future<void> resume(WatchEntry entry) => _play(
+  Future<void> resume(WatchEntry entry, {bool together = false}) => _play(
     PlayerPage(
       group: entry.group,
       release: entry.release,
       fileName: entry.fileName,
+      together: together,
     ),
   );
 

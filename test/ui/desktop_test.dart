@@ -13,6 +13,7 @@ import 'package:toloka_client/ui/player/mini_window.dart';
 import 'package:toloka_client/ui/player/next_episode.dart';
 import 'package:toloka_client/ui/player/player_controls.dart';
 import 'package:toloka_client/ui/providers.dart';
+import 'package:toloka_client/ui/together/player_room.dart';
 import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'fake_player.dart';
@@ -147,6 +148,8 @@ void main() {
       addTearDown(subtitles.dispose);
       await subtitles.refresh(const SubtitleSettings());
       final next = NextEpisode(onPlay: (_) {});
+      final room = PlayerRoom(isAway: () => false);
+      addTearDown(room.dispose);
       addTearDown(next.dispose);
       final status = ValueNotifier('Завантажено 23%');
       addTearDown(status.dispose);
@@ -164,6 +167,8 @@ void main() {
                 video: FakeVideo(player),
                 subtitles: subtitles,
                 next: next,
+                room: room,
+                onStartRoom: () async => null,
                 title: 'Фільм',
                 status: status,
               ),

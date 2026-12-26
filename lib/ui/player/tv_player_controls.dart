@@ -6,6 +6,9 @@ import 'package:media_kit/media_kit.dart';
 
 import '../../torrent/subtitle_tracks.dart';
 import '../common/formatting.dart';
+import '../together/player_room.dart';
+import '../together/room_overlay.dart';
+import '../together/room_panel.dart';
 import 'next_episode.dart';
 import 'player_controls.dart';
 import 'subtitle_overlay.dart';
@@ -19,12 +22,16 @@ class TvPlayerControls extends StatefulWidget {
     required this.player,
     required this.subtitles,
     required this.next,
+    required this.room,
+    required this.onStartRoom,
     required this.title,
   });
 
   final Player player;
   final PlayerSubtitles subtitles;
   final NextEpisode next;
+  final PlayerRoom room;
+  final RoomStarter onStartRoom;
   final String title;
 
   @override
@@ -161,6 +168,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
             lift: _visible ? _controlsHeight : 0,
           ),
           if (_visible) _overlay(context),
+          RoomOverlay(room: widget.room, remote: true),
           Focus(
             canRequestFocus: false,
             onKeyEvent: (_, event) => _onButtonsKey(
@@ -241,6 +249,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                   AudioMenu(player: _player),
                   SubtitlesButton(subtitles: widget.subtitles),
                   SpeedMenu(player: _player),
+                  RoomButton(room: widget.room, onStart: widget.onStartRoom),
                 ],
               ),
             ),
