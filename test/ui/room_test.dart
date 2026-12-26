@@ -206,6 +206,47 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('чуже посилання спершу питає', (tester) async {
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('toloka_client/links');
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await pumpApp(
+      tester,
+      overrides: [
+        roomServerProvider.overrideWith(
+          (_) => (
+            call: (path, body, {required timeout}) async {
+              calls.add(path);
+              throw const RoomException(RoomProblem.notFound);
+            },
+            url: Uri.parse('http://a.test:8787'),
+          ),
+        ),
+      ],
+    );
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(
+        MethodCall('open', 'kinotoloka://watch/${FakeRoom().secret.text}'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Вас кличуть'), findsOne);
+    expect(
+      Focus.of(tester.element(find.text('Скасувати'))).hasPrimaryFocus,
+      isTrue,
+    );
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Приєднатися'));
+    await settle(tester);
+    expect(calls, ['/v2/rooms/join']);
+    expect(find.textContaining('перегляд уже завершено'), findsOne);
+    expect(find.text('Спробувати ще'), findsOne);
+  });
+
   for (final (size, tv, scale) in const [
     (Size(320, 568), false, 1.6),
     (Size(832, 384), false, 1.3),

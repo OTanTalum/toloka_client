@@ -12,18 +12,24 @@ import '../common/theme.dart';
 import '../player/player_page.dart';
 import 'room_providers.dart';
 
-/// Питає 6 цифр або посилання. Із [secret] приєднує одразу, без запитань.
-Future<void> showJoinRoom(BuildContext context, {RoomSecret? secret}) =>
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _JoinRoomDialog(secret: secret),
-    );
+/// Питає 6 цифр або посилання. Із [secret] приєднує одразу; [confirm] спершу
+/// перепитує, бо посилання міг надіслати будь-хто, а фільм почне
+/// завантажуватися з акаунта людини.
+Future<void> showJoinRoom(
+  BuildContext context, {
+  RoomSecret? secret,
+  bool confirm = false,
+}) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => _JoinRoomDialog(secret: secret, confirm: confirm),
+);
 
 class _JoinRoomDialog extends ConsumerStatefulWidget {
-  const _JoinRoomDialog({this.secret});
+  const _JoinRoomDialog({this.secret, required this.confirm});
 
   final RoomSecret? secret;
+  final bool confirm;
 
   @override
   ConsumerState<_JoinRoomDialog> createState() => _JoinRoomDialogState();
@@ -37,7 +43,7 @@ class _JoinRoomDialogState extends ConsumerState<_JoinRoomDialog> {
   @override
   void initState() {
     super.initState();
-    if (widget.secret case final secret?) {
+    if (widget.secret case final secret? when !widget.confirm) {
       _joining = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _join(secret));
     }
@@ -130,7 +136,11 @@ class _JoinRoomDialogState extends ConsumerState<_JoinRoomDialog> {
               if (_joining)
                 const LinearProgressIndicator()
               else if (byLink)
-                Text(_error ?? '')
+                Text(
+                  _error ??
+                      'Вас кличуть дивитися фільм разом. Він відкриється '
+                          'й почне завантажуватися, інші побачать ваше ім’я.',
+                )
               else ...[
                 Text(
                   ref.watch(isTvProvider)
@@ -177,7 +187,9 @@ class _JoinRoomDialogState extends ConsumerState<_JoinRoomDialog> {
         if (!_joining)
           FilledButton(
             onPressed: byLink ? () => _join(widget.secret) : _submit,
-            child: Text(byLink ? 'Спробувати ще' : 'Приєднатися'),
+            child: Text(
+              byLink && _error != null ? 'Спробувати ще' : 'Приєднатися',
+            ),
           ),
       ],
     );

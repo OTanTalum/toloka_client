@@ -92,7 +92,7 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
       showJoinAccount(context, code: link.pathSegments.firstOrNull);
     }
     if (RoomSecret.fromLink('$link') case final secret?) {
-      showJoinRoom(context, secret: secret);
+      showJoinRoom(context, secret: secret, confirm: true);
     }
   }
 
