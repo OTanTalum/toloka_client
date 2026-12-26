@@ -62,6 +62,19 @@ void main() {
 
   final data = MagnetData(Uri.parse('magnet:?xt=urn:btih:abc'));
 
+  test('старий перегляд не зупиняє вже відкритого нового', () async {
+    final player = TorrentPlayer(engine.call);
+    final first = FilmStream(player, title: 'First');
+    final second = FilmStream(player, title: 'Second');
+    await first.open(data);
+    await second.open(data);
+    engine.calls.clear();
+    await first.close();
+    expect(engine.calls, isEmpty);
+    await second.close();
+    expect(engine.calls, ['close']);
+  });
+
   test('торент відкривається знову лише для другого файлу', () async {
     final videos = await film.open(data);
     expect('${await film.start(videos[0])}', 'http://127.0.0.1/0');

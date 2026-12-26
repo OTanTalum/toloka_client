@@ -191,10 +191,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     if (player == null || file == null || !_ready) {
       return 'фільм ще не відкрився';
     }
+    final playing = player.state.playing;
     await player.pause();
+    String? problem;
     try {
       final server = await ref.read(roomServerProvider.future);
-      if (server == null) return RoomProblem.offline.text;
+      if (server == null) throw const RoomException(RoomProblem.offline);
       final session = await RoomSession.create(
         server.call,
         film: _roomFilmOf(file),
@@ -209,8 +211,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _room.enter(session);
       return null;
     } on RoomException catch (e) {
-      return e.problem.text;
+      problem = e.problem.text;
+    } on Object catch (e, stack) {
+      appLog.add('Спільний перегляд', e, stack);
+      problem = RoomProblem.other.text;
     }
+    // Кімнати немає, тож людина дивиться далі сама.
+    if (mounted && playing && !_inBackground) await player.play();
+    return problem;
   }
 
   RoomFilm _roomFilmOf(TorrentVideo file) => RoomFilm(
@@ -571,6 +579,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   'Звільніть пам’ять.'
             : _torrentError(e.code),
       );
+    } on Object catch (e, stack) {
+      if (!mounted) return;
+      appLog.add('Перегляд', e, stack);
+      _fail('Не вдалося відкрити фільм');
     }
   }
 

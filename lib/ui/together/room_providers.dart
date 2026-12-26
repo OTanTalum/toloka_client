@@ -32,7 +32,8 @@ final roomServerProvider = FutureProvider<RoomServer?>((ref) async {
           ServerProblem.taken => RoomProblem.full,
           ServerProblem.limit => RoomProblem.limit,
           ServerProblem.clock => RoomProblem.clock,
-          ServerProblem.removed || ServerProblem.other => RoomProblem.other,
+          ServerProblem.removed => RoomProblem.removed,
+          ServerProblem.other => RoomProblem.other,
         });
       }
     },

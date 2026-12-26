@@ -171,6 +171,7 @@ class LibraryStore {
     final sentAt = state?.sentAt ?? 0;
     // Годинник могли перевести назад, тоді надсилається все.
     final since = sentAt > _seconds(now) ? 0 : sentAt;
+    await _fixFuture(_seconds(now), max(since, state?.clearedAt ?? 0));
     final rows =
         await (_db.select(_db.watchPositions)
               ..where(
@@ -200,6 +201,23 @@ class LibraryStore {
       ],
     };
   });
+
+  /// Повертає в минуле записи, зроблені, коли годинник поспішав. Інакше вони
+  /// перемагали б усе новіше на всіх пристроях, доки не настане їхній час.
+  ///
+  /// Коли саме їх зроблено, невідомо, тож вони стають найстарішими з ще не
+  /// надісланих і поступаються тому, що дивилися на інших пристроях.
+  Future<void> _fixFuture(int now, int last) {
+    DateTime at(int seconds) =>
+        DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    return (_db.update(
+      _db.watchPositions,
+    )..where((t) => t.watchedAt.isBiggerThanValue(at(now)))).write(
+      WatchPositionsCompanion(
+        watchedAt: Value(at(last == 0 ? now : min(now, last + 1))),
+      ),
+    );
+  }
 
   /// Чи був уже обмін історією із сервером.
   Future<bool> sharesHistory() async => await _sharedState() != null;

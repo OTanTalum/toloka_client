@@ -13,6 +13,7 @@ enum RoomProblem {
   full('у кімнаті вже 10 глядачів'),
   limit('забагато спроб, зачекайте 10 хвилин'),
   clock('час на пристрої неправильний, перевірте годинник'),
+  removed('цей пристрій від’єднано від акаунта'),
   nobody('ніхто з глядачів не відповів, спробуйте ще раз'),
   other('сервер відповів помилкою');
 
@@ -85,6 +86,7 @@ class RoomSession extends ChangeNotifier {
   bool _reporting = false;
   bool _inviting = false;
   int _commands = 0;
+  int _requests = 0;
   int _failures = 0;
   bool _closed = false;
   bool _disposed = false;
@@ -266,6 +268,8 @@ class RoomSession extends ChangeNotifier {
         'seen': _view.version,
         'holdMs': hold.inMilliseconds,
         'filmSeq': _filmSeq,
+        // Однакові запити за одну секунду сервер вважає повтором.
+        'nonce': _requests++,
         if (_inviting) 'invite': true,
         if (report != null)
           'report': {
@@ -303,11 +307,15 @@ class RoomSession extends ChangeNotifier {
       _setFailures(0);
       return true;
     } on RoomException catch (e) {
-      if (e.problem == RoomProblem.notFound) {
+      if (e.problem case RoomProblem.notFound || RoomProblem.removed) {
         _close();
       } else {
         _setFailures(_failures + 1);
       }
+      return false;
+    } on Object catch (e, stack) {
+      appLog.add('Спільний перегляд', e, stack);
+      _setFailures(_failures + 1);
       return false;
     }
   }

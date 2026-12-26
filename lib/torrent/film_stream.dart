@@ -12,6 +12,9 @@ class FilmStream {
   /// Якщо рушій зупинився знову так скоро, повтори вже не допоможуть.
   static const recoveryPause = Duration(minutes: 1);
 
+  /// Чий торент зараз відкрито в рушії: він один на весь застосунок.
+  static final _owners = Expando<FilmStream>();
+
   final TorrentPlayer _engine;
   final String title;
   final DateTime Function() _now;
@@ -29,6 +32,7 @@ class FilmStream {
   bool get waitsForSubtitles => _subtitles.isNotEmpty;
 
   Future<List<TorrentVideo>> open(TorrentData data) async {
+    _owners[_engine] = this;
     _data = data;
     _file = null;
     _subtitles = const [];
@@ -88,5 +92,11 @@ class FilmStream {
     }
   }
 
-  Future<void> close() => _engine.close();
+  /// Сторінка плеєра закривається вже після появи наступної, тож рушій може
+  /// вже відкривати інший фільм. Тоді зупиняти нема чого.
+  Future<void> close() async {
+    final owner = _owners[_engine];
+    if (owner != null && owner != this) return;
+    await _engine.close();
+  }
 }

@@ -59,6 +59,12 @@ class _ScriptedPlatform extends _Platform {
 
   @override
   Future<void> stop() async => state = const PlayerState();
+
+  @override
+  Future<void> play() async => state = state.copyWith(playing: true);
+
+  @override
+  Future<void> pause() async => state = state.copyWith(playing: false);
 }
 
 class _Platform extends PlatformPlayer {

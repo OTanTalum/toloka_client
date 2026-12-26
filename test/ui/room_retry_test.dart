@@ -9,6 +9,7 @@ import 'package:toloka_client/torrent/torrent_player.dart';
 import 'package:toloka_client/ui/common/device.dart';
 import 'package:toloka_client/ui/player/player_page.dart';
 import 'package:toloka_client/ui/providers.dart';
+import 'package:toloka_client/ui/together/room_providers.dart';
 
 import '../together/fake_room.dart';
 import 'fake_player.dart';
@@ -104,6 +105,55 @@ void main() {
       ..push();
     await tester.pumpWidget(const SizedBox());
     await settle();
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('якщо кімнати не створено, фільм грає далі', (tester) async {
+    final video = ScriptedPlayer();
+    final db = memoryDatabase();
+    addTearDown(db.close);
+    var calls = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          serverUrlProvider.overrideWith((_) => null),
+          isTvProvider.overrideWithValue(true),
+          isDesktopProvider.overrideWithValue(false),
+          torrentPlayerProvider.overrideWithValue(_Engine()),
+          torrentLoaderProvider.overrideWithValue(
+            (_) async => MagnetData(Uri.parse('magnet:?xt=urn:btih:abc')),
+          ),
+          playerFactoryProvider.overrideWithValue((_) => video.player),
+          roomServerProvider.overrideWith(
+            (_) => (
+              url: Uri.parse('http://a.test:8787'),
+              call: (path, body, {required timeout}) async {
+                calls++;
+                throw const RoomException(RoomProblem.offline);
+              },
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: PlayerPage(
+            group: roomFilm.group,
+            release: roomFilm.release,
+            fileName: 'S01E01.mkv',
+            together: true,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(calls, 1);
+    expect(video.player.state.playing, isTrue);
+    await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
   });
 }
