@@ -125,6 +125,29 @@ void main() {
     if (_real == null) expect(server.accounts, hasLength(1));
   });
 
+  test('запис із майбутнього не перемагає новіших', () async {
+    final computer = device("Комп'ютер");
+    final tv = device('Телевізор');
+    await sync(computer);
+    await sync(tv);
+    await pair(computer, tv);
+    // Годинник телевізора поспішав на добу, а потім виправився.
+    await watch(tv, _entry(5, ago: -86400));
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    await watch(computer, _entry(30, ago: 0));
+    await sync(computer);
+    await sync(tv);
+    await sync(computer);
+    expect(await history(computer), [('Дюна', 30)]);
+    expect(await history(tv), [('Дюна', 30)]);
+    // Далі телевізор знову нарівні з іншими.
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await watch(tv, _entry(45, ago: 0));
+    await sync(tv);
+    await sync(computer);
+    expect(await history(computer), [('Дюна', 45)]);
+  });
+
   test('різні люди не бачать історії одне одного', () async {
     final oleh = device();
     final friend = device();

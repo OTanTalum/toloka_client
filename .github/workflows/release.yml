@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+# Випуски йдуть по черзі: два злиття поспіль інакше випускали б ту саму версію.
+concurrency:
+  group: release
+
 jobs:
   test:
     uses: ./.github/workflows/test.yml

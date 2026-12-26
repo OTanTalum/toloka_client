@@ -62,7 +62,7 @@ class SiteClient {
   }) async {
     final uri = base.resolveUri(relative);
     // Cookies і пароль не мають потрапити на інший сайт.
-    if (uri.origin != base.origin) {
+    if (uri.scheme != base.scheme || uri.authority != base.authority) {
       throw const SourceException(SourceStatus.parseError);
     }
     await _gate.enter(cancel);

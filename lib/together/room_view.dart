@@ -1,5 +1,6 @@
 import '../search/models.dart';
 import '../search/title_group.dart';
+import '../sources/release_page.dart';
 import '../storage/release_json.dart';
 
 /// Чи може глядач дивитися просто зараз.
@@ -218,9 +219,18 @@ class RoomFilm {
       'file': final String fileName,
     }) {
       try {
-        final release = releaseFromJson(data);
+        final {'id': id as String, 'source': source as String} = data;
         // Номер потрапляє в адресу запиту з сесією трекера.
-        if (!RegExp(r'^[\w-]+$').hasMatch(release.id)) return null;
+        if (!RegExp(r'^[\w-]+$').hasMatch(id)) return null;
+        final page = releasePage(source: source, id: id);
+        if (page == null) return null;
+        final release = releaseFromJson({
+          ...data,
+          // Чужим адресам не довіряємо: їх відкрили б з нашої мережі й
+          // сесії. Постер застосунок знайде сам.
+          'sourceUrl': '$page',
+          'previewUrl': null,
+        });
         return RoomFilm(
           group: groupReleases([release]).single,
           release: release,
