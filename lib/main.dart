@@ -18,6 +18,7 @@ import 'ui/common/theme.dart';
 import 'ui/home/home_page.dart';
 import 'ui/library/shared_history.dart';
 import 'ui/providers.dart';
+import 'ui/settings/pairing_dialogs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,10 +81,22 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
     super.dispose();
   }
 
+  /// kinotoloka://pair/123456
+  void _open(Uri link) {
+    final context = _navigator.currentContext;
+    if (context == null) return;
+    if (link.host == 'pair') {
+      showJoinAccount(context, code: link.pathSegments.firstOrNull);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // Обмін триває, доки застосунок відкрито, зокрема й під час перегляду.
     ref.listen(sharedHistoryProvider, (_, _) {});
+    ref.listen(linksProvider, (_, link) {
+      if (link.value case final link?) _open(link.uri);
+    });
     return MaterialApp(
       title: 'Кінотолока',
       debugShowCheckedModeBanner: false,

@@ -7,6 +7,7 @@ import '../search/models.dart';
 import '../search/title_group.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
+import '../sync/account.dart';
 import 'database.dart';
 import 'release_json.dart';
 import 'subtitle_settings.dart';
@@ -61,9 +62,15 @@ class WaitingEntry {
   TitleGroup? get group => groupReleases(releases).firstOrNull;
 }
 
-/// Перебіг обміну із сервером. [sentAt] — коли тутешні записи востаннє
+/// Перебіг обміну із сервером. [createdAt] — коли там створено акаунт,
+/// [sentAt] — коли тутешні записи востаннє
 /// надіслано, [clearedAt] — коли історію востаннє очищено; у секундах Unix.
-typedef _SharedState = ({int revision, int sentAt, int clearedAt});
+typedef _SharedState = ({
+  int createdAt,
+  int revision,
+  int sentAt,
+  int clearedAt,
+});
 
 /// Обране, історія та кеш на пристрої.
 class LibraryStore {
@@ -87,8 +94,10 @@ class LibraryStore {
   static const _waiting = 'waiting';
   static const _delayPrefix = 'subtitle-delay:';
 
-  /// Є, лише доки пристрій підключено до сервера спільної історії.
-  static const _shared = 'shared-history';
+  /// Є після першого обміну історією із сервером.
+  static const _shared = 'account-history';
+  static const _account = 'account';
+  static const _serverUrl = 'server-url';
 
   final AppDatabase _db;
 
@@ -142,6 +151,7 @@ class LibraryStore {
     await _clearDelays();
     if (await _sharedState() case final state?) {
       await _saveShared((
+        createdAt: state.createdAt,
         revision: state.revision,
         sentAt: state.sentAt,
         clearedAt: _seconds(DateTime.now()),
@@ -153,7 +163,7 @@ class LibraryStore {
     _db.preferences,
   )..where((t) => t.id.like('$_delayPrefix%'))).go();
 
-  /// Що надіслати серверу спільної історії: усе змінене з минулого обміну.
+  /// Що надіслати серверу: усе змінене з минулого обміну.
   Future<Map<String, Object?>> historyChanges() => _db.transaction(() async {
     final now = DateTime.now();
     final state = await _sharedState();
@@ -172,6 +182,7 @@ class LibraryStore {
             .get();
     return {
       'now': _seconds(now),
+      'createdAt': state?.createdAt ?? 0,
       'since': state?.revision ?? 0,
       'clearedAt': state?.clearedAt ?? 0,
       'entries': [
@@ -189,8 +200,12 @@ class LibraryStore {
     };
   });
 
-  /// Додає відповідь сервера на [request]. true — історія змінилася.
-  Future<bool> mergeHistory(
+  /// Чи був уже обмін історією із сервером.
+  Future<bool> sharesHistory() async => await _sharedState() != null;
+
+  /// Додає відповідь сервера на [request]. again — сервер утратив попередні
+  /// дані, тож треба ще один обмін, з усією історією.
+  Future<({bool changed, bool again})> mergeHistory(
     Map<String, Object?> request,
     Map<String, Object?> response,
   ) => _db.transaction(() async {
@@ -238,22 +253,40 @@ class LibraryStore {
       await _db.into(_db.watchPositions).insertOnConflictUpdate(row);
       changed = true;
     }
+    final createdAt = response['createdAt']! as int;
+    final again = state != null && state.createdAt != createdAt;
     await _saveShared((
+      createdAt: createdAt,
       revision: response['revision']! as int,
-      sentAt: request['now']! as int,
+      sentAt: again ? 0 : request['now']! as int,
       clearedAt: clearedAt,
     ));
-    return changed;
+    return (changed: changed, again: again);
   });
 
-  /// Наступний обмін почнеться спочатку. Сама історія лишається.
-  Future<void> forgetHistoryServer() =>
-      (_db.delete(_db.preferences)..where((t) => t.id.equals(_shared))).go();
+  /// null — акаунта ще немає. Ключ лежить поруч з історією, яку захищає на
+  /// сервері: тут вона й так не зашифрована.
+  Future<Account?> account() async =>
+      Account.fromJson(await _preference(_account));
+
+  /// Зберігає акаунт. Обмін з ним почнеться спочатку, а історія лишиться.
+  Future<void> saveAccount(Account account) => _db.transaction(() async {
+    await _savePreference(_account, account.toJson());
+    await (_db.delete(
+      _db.preferences,
+    )..where((t) => t.id.equals(_shared))).go();
+  });
+
+  /// Остання відома адреса сервера.
+  Future<String?> serverUrl() async => await _preference(_serverUrl) as String?;
+
+  Future<void> saveServerUrl(String url) => _savePreference(_serverUrl, url);
 
   Future<_SharedState?> _sharedState() async {
     final json = await _preference(_shared);
     return json is Map
         ? (
+            createdAt: json['createdAt'] as int,
             revision: json['revision'] as int,
             sentAt: json['sentAt'] as int,
             clearedAt: json['clearedAt'] as int,
@@ -262,6 +295,7 @@ class LibraryStore {
   }
 
   Future<void> _saveShared(_SharedState state) => _savePreference(_shared, {
+    'createdAt': state.createdAt,
     'revision': state.revision,
     'sentAt': state.sentAt,
     'clearedAt': state.clearedAt,

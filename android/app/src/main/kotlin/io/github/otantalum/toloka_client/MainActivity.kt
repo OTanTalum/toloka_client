@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.RenderMode
@@ -19,6 +20,8 @@ class MainActivity : FlutterActivity() {
         TorrentStreamer(File(noBackupFilesDir, "torrents"), File(cacheDir, "last-video"), maxBytes = MAX_VIDEO_BYTES)
     }
     private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+
+    private var links: MethodChannel? = null
 
     /** Фільм, відкритий у плеєрі. */
     private var film: OpenFilm? = null
@@ -53,6 +56,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isTv" -> result.success(isTv)
+                    "name" -> result.success(deviceName())
                     "install" -> runCatching { installUpdate(File(call.arguments as String)) }.fold(
                         { result.success(null) },
                         { result.error("failed", it.toString(), null) },
@@ -60,6 +64,14 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        links = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/links").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method != "initial") return@setMethodCallHandler result.notImplemented()
+                result.success(link(intent))
+                // Після повороту чи відновлення те саме посилання вже не нове.
+                intent.data = null
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/torrent")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -103,6 +115,23 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        link(intent)?.let { links?.invokeMethod("open", it) }
+    }
+
+    private fun link(intent: Intent) = intent.dataString?.takeIf { it.startsWith("kinotoloka://") }
+
+    /** Назва, яку людина дала пристрою, або модель. */
+    private fun deviceName(): String {
+        val given = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+            Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
+        } else {
+            null
+        }
+        return given?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
     }
 
     /** Система сама питає дозвіл на встановлення й перевіряє підпис. */
