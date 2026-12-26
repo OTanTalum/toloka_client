@@ -4,59 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../storage/subtitle_settings.dart';
 import '../../torrent/subtitle_tracks.dart';
 import '../common/theme.dart';
+import 'player_panel.dart';
 import 'subtitle_overlay.dart';
 import 'subtitle_state.dart';
 
 /// Налаштування субтитрів. Без [subtitles] — лише вигляд, без доріжок
 /// і затримки відкритого відео.
-///
-/// На широкому екрані панель стоїть збоку, щоб було видно відео.
 Future<void> showSubtitlePanel(
   BuildContext context, {
   PlayerSubtitles? subtitles,
-}) {
-  if (MediaQuery.sizeOf(context).width < TileMetrics.tabletWidth) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      barrierColor: Colors.black26,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.65,
-      ),
-      builder: (_) => SubtitlePanel(subtitles: subtitles),
-    );
-  }
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Закрити',
-    barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 200),
-    transitionBuilder: (_, animation, _, child) => SlideTransition(
-      position: animation.drive(
-        Tween(
-          begin: const Offset(1, 0),
-          end: Offset.zero,
-        ).chain(CurveTween(curve: Curves.easeOut)),
-      ),
-      child: child,
-    ),
-    pageBuilder: (_, _, _) => Align(
-      alignment: Alignment.centerRight,
-      child: SizedBox(
-        width: 380,
-        height: double.infinity,
-        child: Material(
-          color: AppColors.surface,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: SubtitlePanel(subtitles: subtitles),
-          ),
-        ),
-      ),
-    ),
-  );
-}
+}) => showPlayerPanel(context, SubtitlePanel(subtitles: subtitles));
 
 /// Зміни діють одразу, без кнопки підтвердження.
 class SubtitlePanel extends ConsumerStatefulWidget {

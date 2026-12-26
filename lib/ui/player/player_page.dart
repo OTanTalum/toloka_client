@@ -13,6 +13,8 @@ import '../../search/title_group.dart';
 import '../../search/title_parser.dart';
 import '../../sources/release_source.dart';
 import '../../storage/library_store.dart';
+import '../../together/room_session.dart';
+import '../../together/room_view.dart';
 import '../../torrent/episodes.dart';
 import '../../torrent/film_stream.dart';
 import '../../torrent/subtitle_tracks.dart';
@@ -23,9 +25,14 @@ import '../common/formatting.dart';
 import '../common/theme.dart';
 import '../library/library_state.dart';
 import '../providers.dart';
+import '../settings/accounts_page.dart';
+import '../together/player_room.dart';
+import '../together/room_panel.dart';
+import '../together/room_providers.dart';
 import 'desktop_player_controls.dart';
 import 'next_episode.dart';
 import 'player_controls.dart';
+import 'steered_player.dart';
 import 'subtitle_state.dart';
 import 'tv_player_controls.dart';
 import 'tv_video.dart';
@@ -37,6 +44,8 @@ class PlayerPage extends ConsumerStatefulWidget {
     required this.group,
     required this.release,
     this.fileName,
+    this.room,
+    this.together = false,
   });
 
   final TitleGroup group;
@@ -44,6 +53,12 @@ class PlayerPage extends ConsumerStatefulWidget {
 
   /// Файл, з якого продовжити перегляд; null — вибирає користувач.
   final String? fileName;
+
+  /// Спільний перегляд, до якого приєдналися. Далі ним опікується сторінка.
+  final RoomSession? room;
+
+  /// Одразу покликати інших.
+  final bool together;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -60,8 +75,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   late final FilmStream _film;
   late final LibraryNotifier _library;
-  late final NextEpisode _next = NextEpisode(onPlay: _playNext);
+  late final NextEpisode _next = NextEpisode(
+    onPlay: _playNext,
+    onDecline: () {
+      if (_room.session case final session? when !session.view.stay) {
+        session.stay();
+      }
+    },
+  );
+  late final _room = PlayerRoom(isAway: () => _inBackground);
+
+  /// Номер фільму кімнати, який тут відкрито або відкривається.
+  int _roomFilm = 0;
+  late final LeftRoomNotifier _leftRoom;
   TorrentVideo? _file;
+
+  /// Що відкрити знову після збою.
+  late String? _fileName = widget.fileName;
 
   /// Попереднє відео зупинено, а наступне (чи те саме після збою) ще не відкрито.
   bool _switching = false;
@@ -71,7 +101,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   ({Duration position, bool playing})? _alive;
   int _polls = 0;
   Duration? _savedPosition;
-  Player? _player;
+  SteeredPlayer? _player;
   VideoController? _controller;
   late final bool _tv = ref.read(isTvProvider);
 
@@ -92,6 +122,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   String _message = 'Отримуємо торент…';
   bool _failed = false;
 
+  /// Фільм не відкрився, бо на цьому пристрої немає входу на трекер.
+  bool _needsLogin = false;
+
   @override
   void initState() {
     super.initState();
@@ -101,12 +134,24 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       title: widget.group.name,
     );
     _library = ref.read(libraryProvider.notifier);
+    _leftRoom = ref.read(leftRoomProvider.notifier);
+    _room.addListener(_onRoom);
+    if (widget.room case final session?) {
+      _roomFilm = session.filmSeq;
+      _room.enter(session);
+    }
     _start();
   }
 
   @override
   void dispose() {
     _statsTimer?.cancel();
+    _room.removeListener(_onRoom);
+    if (_room.session case final session?) {
+      final left = (secret: session.secret, title: widget.group.name);
+      Future.microtask(() => _leftRoom.remember(left));
+    }
+    _room.dispose();
     // Стан не можна змінювати, поки дерево віджетів розбирається.
     if (_entry() case final entry?) {
       Future.microtask(() => _library.saveEntry(entry));
@@ -139,15 +184,101 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         _ => false,
       };
 
+  /// Кличе інших дивитися те, що відкрито. Повертає причину, якщо не вийшло.
+  Future<String?> _startRoom() async {
+    final player = _player;
+    final file = _file;
+    if (player == null || file == null || !_ready) {
+      return 'фільм ще не відкрився';
+    }
+    await player.pause();
+    try {
+      final server = await ref.read(roomServerProvider.future);
+      if (server == null) return RoomProblem.offline.text;
+      final session = await RoomSession.create(
+        server.call,
+        film: _roomFilmOf(file),
+        position: player.state.position,
+        name: await ref.read(viewerNameProvider.future),
+      );
+      if (!mounted) {
+        unawaited(session.leave());
+        return null;
+      }
+      _roomFilm = session.filmSeq;
+      _room.enter(session);
+      return null;
+    } on RoomException catch (e) {
+      return e.problem.text;
+    }
+  }
+
+  RoomFilm _roomFilmOf(TorrentVideo file) => RoomFilm(
+    group: widget.group,
+    release: widget.release,
+    fileName: file.name,
+  );
+
+  void _onRoom() {
+    final session = _room.session;
+    _player
+      ?..follower = _room.follower
+      ..sharedRate = session?.view.rate;
+    if (session == null) return;
+    if (session.view.stay && _next.offered) _next.decline();
+    if (session.filmSeq != _roomFilm) unawaited(_openRoomFilm(session));
+  }
+
+  /// Хтось увімкнув усім іншу серію.
+  Future<void> _openRoomFilm(RoomSession session) => _guard(() async {
+    // Попередній файл ще відкривається, після нього сторінка спитає знову.
+    if (_switching || !_ready) return;
+    _roomFilm = session.filmSeq;
+    final film = session.film;
+    final file = film == null || film.release.id != widget.release.id
+        ? null
+        : _film.videos.where((v) => v.name == film.fileName).firstOrNull;
+    if (file == null) {
+      return _fail('Не вдалося ввімкнути те, що дивляться інші');
+    }
+    if (_entry(_player!.state.duration) case final entry?) {
+      unawaited(_library.saveEntry(entry));
+    }
+    if (await _stop(_statusText(null))) await _load(file);
+  });
+
+  /// Після входу на трекер або збою.
+  void _retry() {
+    setState(() {
+      _failed = _needsLogin = false;
+      _message = 'Отримуємо торент…';
+    });
+    _start();
+  }
+
+  Future<void> _login() async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const AccountsPage()));
+    if (mounted) _retry();
+  }
+
   Future<void> _start() => _guard(() async {
     final data = await ref.read(torrentLoaderProvider)(widget.release);
     if (!mounted) return;
     setState(() => _message = 'Читаємо список файлів…');
     final videos = await _film.open(data);
     if (!mounted) return;
+    // Доки тут був збій, решта могла ввімкнути іншу серію.
+    if (_room.session case final session?) {
+      final film = session.film;
+      if (film == null || film.release.id != widget.release.id) {
+        return _fail('Не вдалося ввімкнути те, що дивляться інші');
+      }
+      _roomFilm = session.filmSeq;
+      _fileName = film.fileName;
+    }
     if (videos.length == 1) return _play(videos.single);
-    if (videos.where((v) => v.name == widget.fileName).firstOrNull
-        case final file?) {
+    if (videos.where((v) => v.name == _fileName).firstOrNull case final file?) {
       return _play(file);
     }
     videos.sort(compareEpisodes);
@@ -165,6 +296,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   /// Плеєр лишається той самий, тому повноекранний режим, швидкість і вибрані
   /// доріжки зберігаються.
   Future<void> _playNext(TorrentVideo file) => _guard(() async {
+    if (_room.session case final session?) {
+      // Серія ввімкнеться, коли кімната це підтвердить. Просять усі, а
+      // перемикається вона раз.
+      if (!await session.show(_roomFilmOf(file)) && mounted) {
+        _next.prepare(file);
+      }
+      return;
+    }
     final duration = _player!.state.duration;
     if (_entry(duration) case final entry?) {
       unawaited(_library.saveEntry(entry));
@@ -197,6 +336,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _statsTimer?.cancel();
     _statsTimer = null;
     _switching = true;
+    _room.detach();
     _status.value = status;
     await _player!.stop();
     return mounted;
@@ -208,6 +348,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     Duration? at,
     bool playing = true,
   }) async {
+    _fileName = file.name;
     final url = await _film.start(file);
     final library = await ref.read(libraryProvider.future);
     final store = ref.read(libraryStoreProvider);
@@ -226,11 +367,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         '$url',
         start:
             at ??
+            _room.session?.position ??
             library.positionOf(widget.release, file.name) ??
             Duration.zero,
       ),
       // Застосунок могли згорнути, поки торент відкривався.
-      play: playing && !_inBackground,
+      // Під час спільного перегляду рушають усі разом.
+      play: playing && !_inBackground && !_room.active,
     );
     if (!mounted) return;
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
@@ -241,7 +384,24 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         orElse: () => Duration.zero,
       );
     }
-    if (mounted) _next.prepare(_after(file));
+    if (!mounted || _switching) return;
+    _next.prepare(_after(file));
+    _room.attach(PlayerRoomVideo(player.platform!));
+    // Поки файл відкривався, кімната могла піти далі.
+    _onRoom();
+    if (widget.together && !_invited) {
+      _invited = true;
+      await _invite();
+    }
+  }
+
+  bool _invited = false;
+
+  Future<void> _invite() async {
+    final problem = await _startRoom();
+    if (!mounted) return;
+    if (problem != null) return _room.say('Не вдалося покликати: $problem');
+    await showRoomPanel(context, room: _room, onStart: _startRoom);
   }
 
   /// Кілька файлів фільму — це частини або доповнення, їх не чіпаємо.
@@ -252,8 +412,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       : null;
 
   Future<Player> _createPlayer() async {
-    final player = _player = ref.read(playerFactoryProvider)(
-      const PlayerConfiguration(bufferSize: _bufferBytes),
+    final player = _player = SteeredPlayer(
+      ref.read(playerFactoryProvider)(
+        const PlayerConfiguration(bufferSize: _bufferBytes),
+      ),
     );
     if (!_tv) {
       _controller = VideoController(
@@ -393,6 +555,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     try {
       await action();
     } on SourceException catch (e) {
+      _needsLogin = e.status == SourceStatus.authRequired;
       _fail('Не вдалося отримати торент: ${statusText(e.status)}');
     } on PlatformException catch (e) {
       // Рушій скасував роботу, бо сторінку закрили.
@@ -424,6 +587,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _statsTimer?.cancel();
     _statsTimer = null;
     _player?.stop();
+    _room.detach(failed: true);
     // Повноекранне відео — окремий маршрут, він закрив би повідомлення.
     final route = ModalRoute.of(context);
     if (route != null && route.isActive && !route.isCurrent) {
@@ -447,6 +611,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           player: _player!,
           subtitles: subtitles,
           next: _next,
+          room: _room,
+          onStartRoom: _startRoom,
           title: widget.group.name,
         ),
       );
@@ -463,6 +629,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               video: video,
               subtitles: subtitles,
               next: _next,
+              room: _room,
+              onStartRoom: _startRoom,
               title: widget.group.name,
               status: _status,
             )
@@ -470,6 +638,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               video: video,
               subtitles: subtitles,
               next: _next,
+              room: _room,
+              onStartRoom: _startRoom,
               title: widget.group.name,
               status: _status,
             ),
@@ -530,6 +700,26 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
             else
               const CircularProgressIndicator(),
             Text(_message, textAlign: TextAlign.center),
+            if (_room.active) ...[
+              if (!_failed)
+                const Text(
+                  'Щойно фільм відкриється, він стане на спільну хвилину.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary),
+                )
+              else if (_needsLogin)
+                FilledButton(
+                  autofocus: true,
+                  onPressed: _login,
+                  child: const Text('Увійти на трекер'),
+                )
+              else
+                FilledButton(
+                  autofocus: true,
+                  onPressed: _retry,
+                  child: const Text('Спробувати ще'),
+                ),
+            ],
           ],
         ),
       ),

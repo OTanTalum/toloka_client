@@ -13,6 +13,7 @@ import '../common/theme.dart';
 import '../common/tiles.dart';
 import '../library/library_state.dart';
 import '../providers.dart';
+import '../together/room_providers.dart';
 import 'cast_block.dart';
 import 'missing_notice.dart';
 import 'overview_block.dart';
@@ -400,6 +401,19 @@ class _Info extends ConsumerWidget {
                   onPressed: () => ref.watchRelease(group, best),
                   icon: const Icon(Icons.play_arrow),
                   label: Text(_watchLabel(best)),
+                ),
+              if (ref.watch(roomServerProvider).value != null &&
+                  (entry != null || best != null))
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.surfaceHigh,
+                    foregroundColor: AppColors.text,
+                  ),
+                  onPressed: () => entry != null
+                      ? ref.resume(entry, together: true)
+                      : ref.watchRelease(group, best!, together: true),
+                  icon: const Icon(Icons.group_add_outlined),
+                  label: const Text('Дивитися разом'),
                 ),
               if (choices.length > 1)
                 FilledButton.icon(

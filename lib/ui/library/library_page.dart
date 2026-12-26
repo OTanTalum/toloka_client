@@ -9,6 +9,7 @@ import '../common/film_strip.dart';
 import '../common/theme.dart';
 import '../common/tiles.dart';
 import '../title/release_actions.dart';
+import '../together/join_room.dart';
 import 'library_state.dart';
 import 'shared_history.dart';
 import 'waiting_state.dart';
@@ -29,10 +30,17 @@ class LibraryPage extends ConsumerWidget {
         title: const Text('Моє'),
       ),
       body: favorites.isEmpty && history.isEmpty && waiting.entries.isEmpty
-          ? const _Empty()
+          ? const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                JoinRoomCard(),
+                Expanded(child: _Empty()),
+              ],
+            )
           : CustomScrollView(
               scrollCacheExtent: const ScrollCacheExtent.pixels(600),
               slivers: [
+                const SliverToBoxAdapter(child: JoinRoomCard()),
                 for (final entry in waiting.arrived)
                   SliverToBoxAdapter(child: _Arrived(entry: entry)),
                 if (history.isNotEmpty)

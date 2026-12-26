@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'licenses.dart';
 import 'log.dart';
+import 'together/room_secret.dart';
 import 'torrent/desktop_engine.dart';
 import 'torrent/torrent_player.dart';
 import 'ui/common/desktop.dart';
@@ -19,6 +20,7 @@ import 'ui/home/home_page.dart';
 import 'ui/library/shared_history.dart';
 import 'ui/providers.dart';
 import 'ui/settings/pairing_dialogs.dart';
+import 'ui/together/join_room.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -81,12 +83,16 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
     super.dispose();
   }
 
-  /// kinotoloka://pair/123456
+  /// kinotoloka://pair/123456 — додати пристрій, kinotoloka://watch/… —
+  /// запрошення дивитися разом.
   void _open(Uri link) {
     final context = _navigator.currentContext;
     if (context == null) return;
     if (link.host == 'pair') {
       showJoinAccount(context, code: link.pathSegments.firstOrNull);
+    }
+    if (RoomSecret.fromLink('$link') case final secret?) {
+      showJoinRoom(context, secret: secret, confirm: true);
     }
   }
 
