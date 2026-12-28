@@ -198,4 +198,14 @@ class SearchResult {
   /// Видача неповна: помилка джерела, незавантажені сторінки або ліміт.
   bool get isPartial =>
       truncated || sources.any((s) => s.status.isError || s.hasMore);
+
+  /// Підключені джерела показали все, тож повторний пошук нічого не додасть.
+  bool get isExhaustive =>
+      isComplete &&
+      !truncated &&
+      sources.every(
+        (s) =>
+            !s.hasMore &&
+            (!s.status.isError || s.status == SourceStatus.authRequired),
+      );
 }

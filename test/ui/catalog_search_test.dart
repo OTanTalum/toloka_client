@@ -135,6 +135,19 @@ void main() {
     expect(seen.where((uri) => uri.path.contains('/discover/')), isEmpty);
   });
 
+  testWidgets('знайдене пошуком зберігається як наявне', (tester) async {
+    final db = memoryDatabase();
+    addTearDown(db.close);
+    await pumpApp(tester, tmdb: fakeTmdb(), database: db);
+    await search(tester, 'дюна');
+    await wait(tester);
+    final rows = await db.select(db.cachedLists).get();
+    expect(
+      rows.where((r) => r.id.startsWith('available:') && r.data != '[]'),
+      hasLength(2),
+    );
+  });
+
   testWidgets('каталог видно раніше за відповідь трекерів', (tester) async {
     final site = SlowSite();
     await pumpApp(tester, tmdb: fakeTmdb(), sources: [site]);

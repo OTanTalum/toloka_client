@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../search/known_searches.dart';
 import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_group.dart';
@@ -16,6 +17,7 @@ class AvailabilityFinder {
     this._sources, {
     Duration gap = const Duration(seconds: 1),
     this.settle = const Duration(milliseconds: 500),
+    this._known,
   }) : _queues = {
          for (final source in _sources)
            source.id: RequestQueue(
@@ -38,6 +40,9 @@ class AvailabilityFinder {
   final LibraryStore _store;
   final List<ReleaseSource> _sources;
 
+  /// Що вже відповіли сайти на звичайний пошук.
+  final KnownSearches? _known;
+
   /// Окрема черга кожного сайту: пауза одного не зупиняє іншого.
   final Map<String, RequestQueue<SourcePage>> _queues;
 
@@ -52,6 +57,9 @@ class AvailabilityFinder {
 
     final saved = await _store.availability(title);
     if (saved != null) return _match(saved, title);
+    if (await _store.isUnsure(title)) {
+      throw const SourceException(SourceStatus.failed);
+    }
 
     final settled = Completer<void>();
     final timer = Timer(settle, settled.complete);
@@ -61,11 +69,15 @@ class AvailabilityFinder {
 
     SourceException? failure;
     var answered = false;
+    var unsure = false;
     // Трекер може знати лише одну з назв.
     for (final query in _queries(title)) {
       for (final source in _sources) {
         try {
-          final page = await _queues[source.id]!.get(query, cancel);
+          final known = _known?.find(source.id, query);
+          final page = known != null
+              ? SourcePage(known)
+              : await _queues[source.id]!.get(query, cancel);
           answered = true;
           final found = _match(page.releases, title);
           if (found != null) {
@@ -74,9 +86,7 @@ class AvailabilityFinder {
             return found;
           }
           // Потрібна роздача могла лишитися на наступній сторінці.
-          if (page.nextCursor != null) {
-            failure = const SourceException(SourceStatus.failed);
-          }
+          if (page.nextCursor != null) unsure = true;
         } on SourceException catch (e) {
           // Непідключене джерело нічого не каже про наявність.
           if (e.status != SourceStatus.authRequired) failure = e;
@@ -85,6 +95,11 @@ class AvailabilityFinder {
     }
     if (failure != null) throw failure;
     if (!answered) throw const SourceException(SourceStatus.authRequired);
+    if (unsure) {
+      // Наступна спроба за хвилину дала б ту саму відповідь.
+      await _store.saveUnsure(title);
+      throw const SourceException(SourceStatus.failed);
+    }
     await _store.saveAvailability(title, const []);
     return null;
   }
@@ -132,6 +147,7 @@ class AvailabilityFinder {
     for (final queue in _queues.values) {
       _queries(title).forEach(queue.forget);
     }
+    if (_known case final known?) _queries(title).forEach(known.forget);
     await _store.forgetAvailability(title);
   }
 

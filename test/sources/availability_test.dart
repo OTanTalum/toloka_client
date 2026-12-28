@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/search/known_searches.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
@@ -146,6 +147,41 @@ void main() {
     expect(site.queries, hasLength(3));
   });
 
+  test('назву, яку щойно шукали, сайт не питають удруге', () async {
+    final site = FakeSite('a', []);
+    final known = KnownSearches()..add('a', 'дюна', const []);
+    final service = AvailabilityFinder(
+      LibraryStore(db),
+      [site],
+      gap: Duration.zero,
+      settle: Duration.zero,
+      known: known,
+    );
+    expect(await find(service, dune), isNull);
+    expect(site.queries, ['Dune Part Two']);
+    // А «Перевірити ще раз» питає про обидві назви.
+    await service.forget(dune);
+    expect(await find(service, dune), isNull);
+    expect(site.queries, hasLength(3));
+  });
+
+  test('довга видача без фільму не перевіряється щоразу', () async {
+    final site = FakeSite('a', [], next: '2');
+    await expectLater(
+      find(finder([site]), dune),
+      failsWith(SourceStatus.failed),
+    );
+    await expectLater(
+      find(finder([site]), dune),
+      failsWith(SourceStatus.failed),
+    );
+    expect(site.queries, hasLength(2));
+    final service = finder([site]);
+    await service.forget(dune);
+    site.titles = ['Dune: Part Two (2024) 1080p'];
+    expect(await find(service, dune), hasLength(1));
+  });
+
   test('прогорнута плитка не коштує запиту', () async {
     final site = FakeSite('a', []);
     final cancel = CancelSignal();
@@ -174,7 +210,10 @@ void main() {
       failsWith(SourceStatus.timeout),
     );
     await expectLater(
-      find(finder([FakeSite('a', [], next: '2')]), dune),
+      find(
+        finder([FakeSite('a', [], next: '2')]),
+        catalog('Alien', '1979-05-25'),
+      ),
       failsWith(SourceStatus.failed),
     );
     // Відповідь не збережено, тому після відновлення фільм знайдеться.

@@ -245,6 +245,64 @@ void main() {
     expect(source.requested, hasLength(4));
   });
 
+  test('спершу кілька сторінок, решта продовжує з того ж місця', () async {
+    final source = PagedSource([
+      for (var i = 0; i < 5; i++) [dune('s', '$i')],
+    ]);
+    final service = paged(source);
+    final first = await service.search(query, pages: 3).last;
+    expect(first.releases, hasLength(3));
+    expect(first.isExhaustive, isFalse);
+    final rest = await service.search(query, pages: 6).last;
+    expect(rest.releases, hasLength(5));
+    expect(rest.isExhaustive, isTrue);
+    expect(source.requested, [null, '1', '2', '3', '4']);
+  });
+
+  test('давню нумерацію сторінок не продовжує, повну видачу бере', () async {
+    var now = DateTime.now();
+    final source = PagedSource([
+      for (var i = 0; i < 3; i++) [dune('s', '$i')],
+    ]);
+    final service = SearchService(
+      [source],
+      pageGap: Duration.zero,
+      now: () => now,
+    );
+    await service.search(query, pages: 1).last;
+    now = now.add(const Duration(minutes: 10));
+    await service.search(query).last;
+    expect(source.requested, [null, null, '1', '2']);
+    await service.search(query).last;
+    expect(source.requested, hasLength(4));
+    now = now.add(const Duration(hours: 2));
+    await service.search(query).last;
+    expect(source.requested, hasLength(7));
+  });
+
+  test('вужчий пошук бере відповідь ширшого, лише коли дозволено', () async {
+    final source = PagedSource([
+      [dune('s', '1')],
+    ]);
+    final service = paged(source);
+    await service.search(query).last;
+    final narrow = SearchQuery(title: 'дюна друга');
+    final reused = await service.search(narrow, reuse: true).last;
+    expect(reused.releases, hasLength(1));
+    expect(source.requested, hasLength(1));
+    await service.search(narrow).last;
+    expect(source.requested, hasLength(2));
+  });
+
+  test('непідключене джерело не робить видачу неповною', () async {
+    Future<SearchResult> after(SourceStatus status) => SearchService([
+      FakeSource('ok', () async => SourcePage([dune('ok', '1')])),
+      FakeSource('b', () async => throw SourceException(status)),
+    ]).search(query).last;
+    expect((await after(SourceStatus.authRequired)).isExhaustive, isTrue);
+    expect((await after(SourceStatus.timeout)).isExhaustive, isFalse);
+  });
+
   test('скасування між сторінками зупиняє довантаження', () async {
     final source = PagedSource([
       [dune('s', '1')],

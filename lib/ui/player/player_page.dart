@@ -261,7 +261,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _failed = _needsLogin = false;
       _message = 'Отримуємо торент…';
     });
-    _start();
+    // Причиною міг бути й застарілий торент-файл.
+    unawaited(
+      ref.read(torrentFilesProvider).remove(widget.release).then((_) {
+        if (mounted) _start();
+      }),
+    );
   }
 
   Future<void> _login() async {
@@ -357,7 +362,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     bool playing = true,
   }) async {
     _fileName = file.name;
-    final url = await _film.start(file);
+    final limit = await ref.read(videoLimitProvider.future);
+    if (!mounted) return;
+    final url = await _film.start(file, limit: limit);
     final library = await ref.read(libraryProvider.future);
     final store = ref.read(libraryStoreProvider);
     final subtitleDelay = await store.subtitleDelay(widget.release, file.name);

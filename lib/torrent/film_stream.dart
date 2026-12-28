@@ -41,13 +41,14 @@ class FilmStream {
 
   /// Адреса [file] для плеєра. Рушій віддає лише один файл після відкриття,
   /// тому для наступного (чи того самого після збою) торент відкривається знову.
-  Future<Uri> start(TorrentVideo file) async {
+  Future<Uri> start(TorrentVideo file, {int? limit}) async {
     if (_file != null) await open(_data);
     _file = file;
     final subtitles = subtitlesFor(file, _videos, await _engine.subtitles());
     final url = await _engine.stream(
       file.index,
       subtitles: [for (final s in subtitles) s.index],
+      limit: limit,
     );
     _subtitles = subtitles;
     return url;

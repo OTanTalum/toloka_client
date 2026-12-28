@@ -1,4 +1,5 @@
 import '../search/models.dart';
+import '../sources/release_source.dart';
 
 /// [Release.torrentUrl] навмисно не зберігається: адреса може містити
 /// особистий ключ трекера. Джерело знайде торент за номером роздачі.
@@ -35,11 +36,41 @@ Release releaseFromJson(Map<String, Object?> json) => Release(
   sizeBytes: json['sizeBytes'] as int?,
   seeders: json['seeders'] as int?,
   previewUrl: _uri(json['previewUrl']),
+  torrentUrl: _uri(json['torrentUrl']),
   titleId: json['titleId'] as String?,
   addedOn: switch (json['addedOn']) {
     final String date => DateTime.parse(date),
     _ => null,
   },
 );
+
+/// Адреса торента, якщо в ній є лише номер, а не ключ.
+Uri? keylessTorrent(Uri? url) =>
+    url != null &&
+        url.isScheme('https') &&
+        url.userInfo.isEmpty &&
+        url.queryParameters.length == 1 &&
+        const {'id', 't'}.contains(url.queryParameters.keys.single) &&
+        int.tryParse(url.queryParameters.values.single) != null
+    ? url
+    : null;
+
+/// Сторінка пошуку. На відміну від обраного, живе годину, тож зберігає й
+/// адресу торента без ключа: інакше перегляд коштував би зайвого запиту.
+Map<String, Object?> pageToJson(SourcePage page) => {
+  'next': ?page.nextCursor,
+  'releases': [
+    for (final r in page.releases)
+      {
+        ...releaseToJson(r),
+        'torrentUrl': ?keylessTorrent(r.torrentUrl)?.toString(),
+      },
+  ],
+};
+
+SourcePage pageFromJson(Map<String, Object?> json) => SourcePage([
+  for (final item in json['releases'] as List)
+    releaseFromJson((item as Map).cast()),
+], nextCursor: json['next'] as String?);
 
 Uri? _uri(Object? value) => value is String ? Uri.tryParse(value) : null;

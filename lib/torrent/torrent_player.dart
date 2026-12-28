@@ -72,12 +72,20 @@ class TorrentPlayer {
 
   /// Локальна адреса, з якої плеєр читає файл під час завантаження.
   /// Після одного [open] можна ввімкнути лише один файл.
-  /// Разом із ним качаються файли [subtitles].
-  Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) async =>
-      Uri.parse(
-        (await _call('stream', {'index': fileIndex, 'subtitles': subtitles}))!
-            as String,
-      );
+  /// Разом із ним качаються файли [subtitles]. Файл, більший за [limit]
+  /// байтів, качається частинами; null — типова межа рушія.
+  Future<Uri> stream(
+    int fileIndex, {
+    List<int> subtitles = const [],
+    int? limit,
+  }) async => Uri.parse(
+    (await _call('stream', {
+          'index': fileIndex,
+          'subtitles': subtitles,
+          'limit': ?limit,
+        }))!
+        as String,
+  );
 
   /// Вміст файлу субтитрів, переданого в [stream]; null — ще качається.
   Future<Uint8List?> subtitle(int fileIndex) async =>

@@ -15,6 +15,7 @@ import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/database.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
+import 'package:toloka_client/torrent/torrent_files.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
 import 'package:toloka_client/ui/common/device.dart';
 import 'package:toloka_client/ui/home/home_page.dart';
@@ -108,6 +109,20 @@ class KeepIcons implements IconFilter {
   }) async => images;
 }
 
+/// Тести інтерфейсу не чекають на справжній диск.
+class NoTorrentFiles implements TorrentFiles {
+  const NoTorrentFiles();
+
+  @override
+  Future<TorrentData?> load(Release release) async => null;
+  @override
+  Future<void> save(Release release, TorrentData data) async {}
+  @override
+  Future<void> remove(Release release) async {}
+  @override
+  Future<void> clear() async {}
+}
+
 class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 
@@ -124,11 +139,14 @@ class FakePlayer implements TorrentPlayer {
   @override
   Future<Uint8List?> subtitle(int fileIndex) async => null;
   @override
-  Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) =>
-      throw PlatformException(
-        code: 'no_space',
-        details: {'needed': 65500000000, 'free': 4700000000},
-      );
+  Future<Uri> stream(
+    int fileIndex, {
+    List<int> subtitles = const [],
+    int? limit,
+  }) => throw PlatformException(
+    code: 'no_space',
+    details: {'needed': 65500000000, 'free': 4700000000},
+  );
   @override
   Future<TorrentStats> stats() => throw UnimplementedError();
   @override
@@ -179,6 +197,7 @@ Future<void> pumpApp(
         isDesktopProvider.overrideWithValue(desktop),
         meteredProvider.overrideWithValue(AsyncData(metered)),
         torrentPlayerProvider.overrideWithValue(player),
+        torrentFilesProvider.overrideWithValue(const NoTorrentFiles()),
         imageCacheCleanerProvider.overrideWithValue(clearImages ?? () async {}),
         iconFilterProvider.overrideWithValue(const KeepIcons()),
         imageLoaderProvider.overrideWithValue(images ?? (_) => testImage),

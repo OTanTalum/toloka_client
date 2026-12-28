@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 
 import '../search/models.dart';
+import '../search/page_cache.dart';
+import '../search/search_service.dart';
 import '../search/title_group.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
@@ -73,7 +75,7 @@ typedef _SharedState = ({
 });
 
 /// Обране, історія та кеш на пристрої.
-class LibraryStore {
+class LibraryStore implements PageCache {
   const LibraryStore(this._db);
 
   static const historyLimit = 100;
@@ -87,12 +89,15 @@ class LibraryStore {
   static const _availabilityPrefix = 'available:';
   static const _availableAge = Duration(days: 14);
   static const _missingAge = Duration(days: 3);
+  static const _unsureAge = Duration(days: 1);
+  static const _pagePrefix = 'page:';
 
   /// Давній фільм навряд чи з'явиться на трекерах за кілька днів.
   static const _oldMissingAge = Duration(days: 14);
 
   static const _subtitles = 'subtitles';
   static const _waiting = 'waiting';
+  static const _videoLimit = 'video-limit';
   static const _delayPrefix = 'subtitle-delay:';
 
   /// Є після першого обміну історією із сервером.
@@ -456,9 +461,70 @@ class LibraryStore {
   Future<void> saveAvailability(TmdbTitle title, List<Release> releases) =>
       cacheList(_availabilityId(title), releases);
 
+  /// Серед першої сторінки фільму не було, а решту сторінок не дивилися.
+  Future<void> saveUnsure(TmdbTitle title) => cacheList(_unsureId(title), []);
+
+  Future<bool> isUnsure(TmdbTitle title) async {
+    final saved = await cachedList(_unsureId(title));
+    return saved != null &&
+        DateTime.now().difference(saved.fetchedAt) < _unsureAge;
+  }
+
   Future<void> forgetAvailability(TmdbTitle title) => (_db.delete(
     _db.cachedLists,
-  )..where((t) => t.id.equals(_availabilityId(title)))).go();
+  )..where((t) => t.id.isIn([_availabilityId(title), _unsureId(title)]))).go();
+
+  static String _unsureId(TmdbTitle title) =>
+      '${_availabilityPrefix}unsure:${title.kind.name}:${title.id}';
+
+  @override
+  Future<SavedPage?> load(PageKey key) async {
+    final row = await (_db.select(
+      _db.cachedLists,
+    )..where((t) => t.id.equals(_pageId(key)))).getSingleOrNull();
+    if (row == null) return null;
+    try {
+      return (
+        page: pageFromJson((jsonDecode(row.data) as Map).cast()),
+        loadedAt: row.fetchedAt,
+      );
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(PageKey key, SourcePage page) => _db
+      .into(_db.cachedLists)
+      .insertOnConflictUpdate(
+        CachedListsCompanion.insert(
+          id: _pageId(key),
+          data: jsonEncode(pageToJson(page)),
+          fetchedAt: DateTime.now(),
+        ),
+      );
+
+  @override
+  Future<void> forget(String title) {
+    final prefix = _pagesOf(title);
+    return (_db.delete(
+      _db.cachedLists,
+    )..where((t) => t.id.substr(1, prefix.length).equals(prefix))).go();
+  }
+
+  /// Назва у JSON, тож не змішається з рештою ключа.
+  static String _pagesOf(String title) => '$_pagePrefix${jsonEncode(title)}:';
+
+  static String _pageId(PageKey key) =>
+      '${_pagesOf(key.title)}${key.source}:'
+      '${key.addedFrom?.toIso8601String() ?? ''}:${key.cursor ?? ''}';
+
+  /// Скільки байтів може зайняти відео; null — людина не вибирала.
+  Future<int?> videoLimit() async => await _preference(_videoLimit) as int?;
+
+  Future<void> saveVideoLimit(int bytes) => _savePreference(_videoLimit, bytes);
 
   /// Після підключення джерела відсутнє могло з'явитися.
   Future<void> clearAvailability() => (_db.delete(
@@ -485,6 +551,14 @@ class LibraryStore {
           (t) =>
               t.id.like('$_availabilityPrefix%') &
               t.fetchedAt.isSmallerThanValue(now.subtract(_availableAge)),
+        ))
+        .go();
+    await (_db.delete(_db.cachedLists)..where(
+          (t) =>
+              t.id.like('$_pagePrefix%') &
+              t.fetchedAt.isSmallerThanValue(
+                now.subtract(SearchService.cacheAge),
+              ),
         ))
         .go();
     final oldest =

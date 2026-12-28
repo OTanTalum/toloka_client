@@ -1,8 +1,10 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/search/page_cache.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
+import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/storage/database.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/storage/release_json.dart';
@@ -113,6 +115,37 @@ void main() {
     );
     addTearDown(old.close);
     expect((await LibraryStore(old).subtitleSettings()).off, isFalse);
+  });
+
+  test('сторінка пошуку зберігає адресу торента лише без ключа', () async {
+    PageKey key(String title, [String? cursor]) =>
+        (source: 's', title: title, addedFrom: null, cursor: cursor);
+    Release from(String url) => Release(
+      id: url,
+      source: 's',
+      title: 'A',
+      sourceUrl: Uri.https('a.test'),
+      torrentUrl: Uri.parse(url),
+    );
+    const open = 'https://toloka.to/download.php?id=777';
+    await store.save(
+      key('100%'),
+      SourcePage([
+        from(open),
+        from('https://a.test/1?passkey=secret'),
+        from('magnet:?xt=urn:btih:a&tr=secret'),
+      ], nextCursor: '50'),
+    );
+    await store.save(key('100% так'), const SourcePage([]));
+    final saved = (await store.load(key('100%')))!.page;
+    expect(saved.nextCursor, '50');
+    expect(
+      [for (final r in saved.releases) r.torrentUrl?.toString()],
+      [open, null, null],
+    );
+    await store.forget('100%');
+    expect(await store.load(key('100%')), isNull);
+    expect(await store.load(key('100% так')), isNotNull);
   });
 
   test('пошкоджений запис не ламає список', () async {
