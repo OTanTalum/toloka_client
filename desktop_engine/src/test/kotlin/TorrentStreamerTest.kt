@@ -114,6 +114,25 @@ class TorrentStreamerTest {
         }
 
     @Test
+    fun `наступні відрізки йдуть від відомих роздавачів, навіть коли трекер мовчить`() =
+        Swarm(File(root, "seed"), 220 * MB).use { seed ->
+            val streamer = streamer(200 * MB)
+            assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream) { seed.refusal = "down" }
+            streamer.close()
+        }
+
+    @Test
+    fun `адреса учасника розбирається зі схемою і без неї`() {
+        for (ip in listOf("tcp://10.0.0.1:51413", "10.0.0.1:51413")) {
+            val endpoint = PieceStore.endpointOf(ip)!!
+            assertEquals("10.0.0.1", endpoint.address().toString())
+            assertEquals(51413, endpoint.port())
+        }
+        assertEquals("2001:db8::1", PieceStore.endpointOf("tcp://[2001:db8::1]:51413")!!.address().toString())
+        assertEquals(null, PieceStore.endpointOf("example"))
+    }
+
+    @Test
     fun `докачане до аварійного завершення не качається знову`() {
         val seed = Swarm(File(root, "seed"), 24 * MB)
         seed.use {
