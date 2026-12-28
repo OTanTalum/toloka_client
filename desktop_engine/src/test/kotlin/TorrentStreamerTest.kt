@@ -6,8 +6,12 @@ import java.io.InputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URI
+import java.security.KeyStore
+import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -147,6 +151,44 @@ class TorrentStreamerTest {
         waiting.get()
         worker.submit { streamer.close() }.get()
         worker.shutdown()
+    }
+
+    @Test
+    fun `приватна роздача відкривається через трекер з https`() =
+        Swarm(File(root, "seed"), 2 * MB, selfSigned()).use { seed ->
+            val streamer = streamer()
+            assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream)
+            streamer.close()
+        }
+
+    @Test
+    fun `відмову трекера видно`() = Swarm(File(root, "seed"), 2 * MB).use { seed ->
+        seed.refusal = "Client is not allowed"
+        val streamer = streamer()
+        streamer.start(seed.torrent)
+        waitUntil { streamer.stats()["tracker"] == "Client is not allowed" }
+        streamer.close()
+    }
+
+    /** Сертифікат для 127.0.0.1, якому довіряє libtorrent у цьому процесі. */
+    private fun selfSigned(): SSLContext {
+        val password = "password".toCharArray()
+        val file = File(root, "tracker.p12")
+        val process = ProcessBuilder(
+            File(System.getProperty("java.home"), "bin/keytool").path, "-genkeypair", "-alias", "tracker",
+            "-keyalg", "EC", "-dname", "CN=127.0.0.1", "-ext", "SAN=ip:127.0.0.1", "-ext", "BC=ca:true",
+            "-storetype", "PKCS12", "-keystore", file.path, "-storepass", String(password),
+        ).redirectErrorStream(true).start()
+        val output = process.inputReader().readText()
+        check(process.waitFor() == 0) { output }
+        val store = KeyStore.getInstance(file, password)
+        File(System.getenv("SSL_CERT_FILE")).writeText(
+            "-----BEGIN CERTIFICATE-----\n" +
+                Base64.getMimeEncoder().encodeToString(store.getCertificate("tracker").encoded) +
+                "\n-----END CERTIFICATE-----\n",
+        )
+        val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password) }
+        return SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
     }
 
     private fun codeOf(action: () -> Unit) = assertFailsWith<StreamException> { action() }.code

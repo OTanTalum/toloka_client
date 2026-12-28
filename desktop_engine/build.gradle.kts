@@ -37,6 +37,8 @@ tasks.test {
     systemProperty("libtorrent4j.jni.path", "$library/${binary.substringAfterLast('/')}")
     // Без цього Java в контейнері без локалі псує кирилицю в іменах файлів.
     if (!windows) environment("LC_ALL", "C.UTF-8")
+    // Тут тест HTTPS-трекера лишає свій сертифікат. На Android це робить Certificates.kt.
+    environment("SSL_CERT_FILE", layout.buildDirectory.file("test-certificate.pem").get().asFile.path)
     testLogging { events("passed", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

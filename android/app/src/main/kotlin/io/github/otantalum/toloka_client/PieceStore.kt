@@ -17,6 +17,8 @@ import org.libtorrent4j.alerts.BlockFinishedAlert
 import org.libtorrent4j.alerts.HashFailedAlert
 import org.libtorrent4j.alerts.PieceFinishedAlert
 import org.libtorrent4j.alerts.TorrentAlert
+import org.libtorrent4j.alerts.TrackerErrorAlert
+import org.libtorrent4j.alerts.TrackerReplyAlert
 import org.libtorrent4j.swig.bitfield
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.settings_pack
@@ -100,6 +102,10 @@ class PieceStore(
     private var leadDeadline = 0L
     private var closed = false
     private var error: String? = null
+
+    /** Чому трекер не дав учасників під час останнього запиту. */
+    private var trackerError: String? = null
+
     // Частина на межі файлів придатна лише з тим самим набором файлів.
     private val cacheKey = (listOf(params.torrentInfo.infoHash().toHex(), fileIndex) + sideIndexes).joinToString(":")
     private var resumed: BitSet? = null
@@ -114,6 +120,8 @@ class PieceStore(
             AlertType.BLOCK_FINISHED.swig(),
             AlertType.PIECE_FINISHED.swig(),
             AlertType.HASH_FAILED.swig(),
+            AlertType.TRACKER_ERROR.swig(),
+            AlertType.TRACKER_REPLY.swig(),
         )
 
         override fun alert(alert: Alert<*>) = onProgress(alert as TorrentAlert<*>)
@@ -188,6 +196,15 @@ class PieceStore(
             is BlockFinishedAlert -> alert.pieceIndex().also { segment.blocks.getOrPut(it, ::BitSet).set(alert.blockIndex()) }
             is PieceFinishedAlert -> alert.pieceIndex().also { segment.verified.putIfAbsent(it, System.nanoTime()) }
             is HashFailedAlert -> alert.pieceIndex().also { segment.blocks -= it }
+            is TrackerErrorAlert -> {
+                // Власне пояснення трекера корисніше за загальну помилку.
+                trackerError = alert.errorMessage().ifBlank { alert.error().message }.trim()
+                return
+            }
+            is TrackerReplyAlert -> {
+                trackerError = null
+                return
+            }
             else -> return
         }
         settle(segment, piece)
@@ -263,6 +280,7 @@ class PieceStore(
             "chunked" to chunked,
             "ahead" to ahead * pieceLength,
             "error" to error,
+            "tracker" to trackerError,
         )
     }
 

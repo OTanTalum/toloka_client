@@ -540,6 +540,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _alive = (position: state.position, playing: state.playing);
     }
     _status.value = _statusText(stats);
+    if (stats.tracker case final reason? when stats.peers == 0) {
+      appLog.add('Трекер', reason);
+    }
     if (stats.error != null) return _fail(_torrentError(stats.error!));
     await _addSubtitleFiles();
   }
@@ -665,7 +668,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ? 'Частинами · попереду ${formatSize(stats.ahead)}'
         : 'Завантажено ${(stats.progress * 100).floor()}%';
     if (stats.progress >= 1) return percent;
-    if (stats.peers == 0) return '$percent · шукаємо учасників роздачі…';
+    if (stats.peers == 0) {
+      return stats.tracker == null
+          ? '$percent · шукаємо учасників роздачі…'
+          : '$percent · трекер не дав учасників: ${stats.tracker}';
+    }
     return '$percent · учасників: ${stats.peers} · '
         '${formatSize(stats.downloadRate)}/с';
   }

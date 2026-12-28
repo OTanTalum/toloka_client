@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.RenderMode
@@ -51,7 +52,12 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         if (isTv) TvVideoSurface(this, flutterEngine.dartExecutor.binaryMessenger)
         // Прибирає залишки, якщо систему змусили закрити застосунок під час перегляду.
-        worker.execute { streamer.recover() }
+        worker.execute {
+            // Без сертифікатів запрацюють лише трекери з http.
+            runCatching { trustSystemCertificates(File(noBackupFilesDir, "certificates.pem")) }
+                .onFailure { Log.w("MainActivity", "No certificates for trackers", it) }
+            streamer.recover()
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toloka_client/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
