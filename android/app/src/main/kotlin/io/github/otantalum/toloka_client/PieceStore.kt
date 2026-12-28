@@ -3,6 +3,7 @@ package io.github.otantalum.toloka_client
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.AlertListener
 import org.libtorrent4j.ErrorCode
+import org.libtorrent4j.PeerInfo
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
@@ -21,6 +22,8 @@ import org.libtorrent4j.alerts.TrackerErrorAlert
 import org.libtorrent4j.alerts.TrackerReplyAlert
 import org.libtorrent4j.swig.bitfield
 import org.libtorrent4j.swig.error_code
+import org.libtorrent4j.swig.peer_flags_t
+import org.libtorrent4j.swig.peer_info
 import org.libtorrent4j.swig.settings_pack
 import java.io.File
 import java.io.RandomAccessFile
@@ -112,7 +115,7 @@ class PieceStore(
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
     private val monitor = this as Object
-    private val utpTime = System.nanoTime() + UTP_DELAY_NANOS
+    private var utpTime = System.nanoTime() + UTP_DELAY_NANOS
     private var utpEnabled = false
 
     private val progress = object : AlertListener {
@@ -323,8 +326,7 @@ class PieceStore(
         if (closed) return false
         if (!utpEnabled && System.nanoTime() > utpTime) {
             // Дехто з учасників за NAT доступний лише так.
-            session.applySettings(SettingsPack().setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), true))
-            utpEnabled = true
+            enableUtp(true)
         }
         val segment = active
         if (segment != null) {
@@ -443,17 +445,33 @@ class PieceStore(
         val current = handle!!
         settle(segment, current.status(TorrentHandle.QUERY_PIECES))
         side.update(current, segment.directory)
-        // З відомими учасниками наступний відрізок стартує без нового пошуку.
-        peers = current.peerInfo().mapNotNull { peer ->
-            runCatching {
-                val address = peer.ip()
-                TcpEndpoint(address.substringBeforeLast(':').trim('[', ']'), address.substringAfterLast(':').toInt())
-            }.getOrNull()
-        }
+        remember(current.peerInfo())
         session.remove(current)
         active = null
         handle = null
         if (segment.have.isEmpty) segment.directory.deleteRecursively() else stored += segment
+    }
+
+    /**
+     * З відомими учасниками наступний відрізок стартує без нового пошуку.
+     *
+     * Увімкнений uTP libtorrent пробує першим, і кожен учасник без нього забирав би 4 с на марну
+     * спробу. Тож якщо дані йшли переважно через TCP, відрізок знову починається лише з TCP.
+     */
+    private fun remember(current: List<PeerInfo>) {
+        // Порт вхідного з'єднання тимчасовий: за ним учасника не знайти.
+        val working = current.filter { it.has(peer_info.local_connection) && !it.has(peer_info.connecting) }
+        working.mapNotNull { endpointOf(it.ip()) }.ifEmpty { null }?.let { peers = it }
+        val (utp, tcp) = working.partition { it.has(peer_info.utp_socket) }
+        if (utpEnabled && tcp.sumOf { it.totalDownload() } > utp.sumOf { it.totalDownload() }) enableUtp(false)
+    }
+
+    private fun PeerInfo.has(flag: peer_flags_t) = flags() and flag.to_int() != 0
+
+    private fun enableUtp(enabled: Boolean) {
+        session.applySettings(SettingsPack().setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), enabled))
+        utpEnabled = enabled
+        utpTime = System.nanoTime() + UTP_DELAY_NANOS
     }
 
     /** Звільняє місце для [pieces] частин відрізка, що закінчується на [to]. */
@@ -509,7 +527,13 @@ class PieceStore(
         return result
     }
 
-    private companion object {
+    internal companion object {
+        /** Адреса з [PeerInfo.ip]: «tcp://1.2.3.4:51413» або «tcp://[::1]:51413». */
+        fun endpointOf(ip: String): TcpEndpoint? = runCatching {
+            val address = ip.substringAfter("://")
+            TcpEndpoint(address.substringBeforeLast(':').trim('[', ']'), address.substringAfterLast(':').toInt())
+        }.getOrNull()
+
         const val BLOCK_BYTES = 16 * 1024L
         const val MB = 1024L * 1024
         const val STOP_FREE_BYTES = 100 * MB
