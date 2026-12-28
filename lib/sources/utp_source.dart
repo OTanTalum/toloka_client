@@ -139,7 +139,9 @@ class UtpSource
     Release release, {
     required CancelSignal cancel,
   }) => _site.torrent(
-    release.torrentUrl ?? Uri(path: 'torrents/download/${release.id}'),
+    // Не magnet зі списку: торенти тут приватні, а для таких роздавачі не
+    // надсилають списку файлів, тож magnet ніколи не відкрився б.
+    Uri(path: 'torrents/download/${release.id}'),
     cancel,
   );
 }
@@ -235,7 +237,6 @@ Release? _parseRow(Element row) {
   final titleId = _similarHref.firstMatch(
     attribute('a[href*="/torrents/similar/"]', 'href') ?? '',
   )?[1];
-  final magnet = attribute('a[href^="magnet:"]', 'href');
   final addedOn = attribute('time[datetime]', 'datetime');
   return describeRelease(
     id: id,
@@ -247,7 +248,6 @@ Release? _parseRow(Element row) {
     seeders: int.tryParse(text('seeders')),
     addedOn: addedOn == null ? null : DateTime.tryParse(addedOn),
     titleId: titleId == null ? null : '${UtpSource.sourceId}:$titleId',
-    torrentUrl: magnet == null ? null : Uri.tryParse(magnet),
     previewUrl: _publicImage(
       attribute('img.torrent-search--list__poster-img', 'src'),
     ),

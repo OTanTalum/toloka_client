@@ -33,6 +33,7 @@ class _Engine extends FakePlayer {
     chunked: false,
     ahead: 0,
     error: null,
+    tracker: null,
   );
 }
 

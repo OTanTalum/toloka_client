@@ -9,6 +9,7 @@ typedef TorrentVideo = TorrentFile;
 /// [progress] — частка файлу на диску, від 0 до 1. Якщо [chunked], файл
 /// завеликий: качається частинами, а переглянуте видаляється.
 /// [ahead] — скільки байтів після позиції плеєра вже завантажено.
+/// [tracker] — чому трекер востаннє не дав учасників; null — усе гаразд.
 typedef TorrentStats = ({
   int downloadRate,
   int peers,
@@ -16,6 +17,7 @@ typedef TorrentStats = ({
   bool chunked,
   int ahead,
   String? error,
+  String? tracker,
 });
 
 /// Виклик рушія; відомі збої — [PlatformException] з кодом.
@@ -90,6 +92,7 @@ class TorrentPlayer {
       chunked: s['chunked'] as bool,
       ahead: s['ahead'] as int,
       error: s['error'] as String?,
+      tracker: s['tracker'] as String?,
     );
   }
 

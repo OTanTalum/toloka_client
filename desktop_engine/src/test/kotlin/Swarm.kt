@@ -1,6 +1,8 @@
 package io.github.otantalum.toloka_client
 
 import com.sun.net.httpserver.HttpServer
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
@@ -19,11 +21,23 @@ import java.security.MessageDigest
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentHashMap.KeySetView
+import javax.net.ssl.SSLContext
 
-/** Трекер і один роздавач на цьому ж комп'ютері. Роздає файл [size] байтів. */
-class Swarm(directory: File, size: Long) : AutoCloseable {
+/**
+ * Трекер і один роздавач на цьому ж комп'ютері. Роздає файл [size] байтів.
+ * Із [tls] адреса трекера починається з https.
+ */
+class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseable {
     private val ports: KeySetView<Int, Boolean> = ConcurrentHashMap.newKeySet()
-    private val tracker = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0).apply {
+
+    /** Якщо задано, трекер відмовляє всім із цим поясненням. */
+    @Volatile var refusal: String? = null
+
+    private val address = InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0)
+    private val server =
+        if (tls == null) HttpServer.create(address, 0)
+        else HttpsServer.create(address, 0).apply { httpsConfigurator = HttpsConfigurator(tls) }
+    private val tracker = server.apply {
         createContext("/announce") { exchange ->
             val port = Regex("[?&]port=(\\d+)").find(exchange.requestURI.rawQuery)!!.groupValues[1].toInt()
             // Власну адресу учаснику не повертаємо: він спершу з'єднувався б сам із собою.
@@ -31,7 +45,8 @@ class Swarm(directory: File, size: Long) : AutoCloseable {
                 listOf(127, 0, 0, 1, it shr 8, it and 255).map(Int::toByte)
             }.toByteArray()
             ports += port
-            val body = "d8:intervali60e5:peers${peers.size}:".toByteArray() + peers + "e".toByteArray()
+            val body = refusal?.let { "d14:failure reason${it.length}:${it}e".toByteArray() }
+                ?: ("d8:intervali60e5:peers${peers.size}:".toByteArray() + peers + "e".toByteArray())
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
@@ -55,7 +70,7 @@ class Swarm(directory: File, size: Long) : AutoCloseable {
                 left -= block.size
             }
         }
-        torrent = describe("http://127.0.0.1:${tracker.address.port}/announce")
+        torrent = describe("${if (tls == null) "http" else "https"}://127.0.0.1:${tracker.address.port}/announce")
         val settings = SettingsPack.defaultSettings()
             .setString(settings_pack.string_types.listen_interfaces.swigValue(), "127.0.0.1:0")
         // Див. describe.

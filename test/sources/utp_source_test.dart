@@ -54,7 +54,6 @@ void main() {
             row(
               '43',
               poster: 'https://via.placeholder.com/90x135',
-              magnet: '<a href="magnet:?xt=urn:btih:abc">m</a>',
             ),
       ),
     ).releases;
@@ -67,10 +66,8 @@ void main() {
     expect(first.addedOn, DateTime.utc(2026, 12, 10));
     expect('${first.sourceUrl}', 'https://utp.to/torrents/42');
     expect('${first.previewUrl}', 'https://image.tmdb.org/t/p/w92/a.jpg');
-    expect(first.torrentUrl, isNull);
     expect(first.titleId, 'utp:1.2');
     expect(second.previewUrl, isNull);
-    expect(second.torrentUrl!.scheme, 'magnet');
   });
 
   test('серіал видно з категорії', () {
@@ -200,7 +197,11 @@ void main() {
 
   test('торент завантажується із сесією, помилки мають статуси', () async {
     final (dio, seen) = fakeDio((_) => reply(sampleTorrent()));
-    final release = parseUtpSearch(list(row('42'))).releases.single;
+    // Приватний торент за magnet не відкрити, тож він має лишитися осторонь.
+    const magnet = '<a href="magnet:?xt=urn:btih:abc">m</a>';
+    final release = parseUtpSearch(
+      list(row('42', magnet: magnet)),
+    ).releases.single;
     expect(
       await source(dio).loadTorrent(release, cancel: CancelSignal()),
       isA<TorrentFileData>(),
