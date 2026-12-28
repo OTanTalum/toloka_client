@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -113,7 +115,13 @@ class CatalogTile extends ConsumerWidget {
             )
           : () {
               // Сторінка перевірить ще раз.
-              if (state.hasError) ref.invalidate(availability);
+              if (state.hasError) {
+                unawaited(
+                  ref.read(availabilityFinderProvider).forget(title).then((_) {
+                    if (context.mounted) ref.invalidate(availability);
+                  }),
+                );
+              }
               Navigator.of(context).push<void>(
                 fadeRoute(
                   context,

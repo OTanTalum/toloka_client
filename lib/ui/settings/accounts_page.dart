@@ -139,6 +139,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+              const _VideoLimitCard(),
               const _ClearCacheCard(),
               if (ref.watch(updaterProvider) case final updater?) ...[
                 Padding(
@@ -195,6 +196,75 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   }
 }
 
+/// Скільки місця може зайняти фільм, поки його дивляться й після того.
+class _VideoLimitCard extends ConsumerWidget {
+  const _VideoLimitCard();
+
+  static const _gigabyte = 1024 * 1024 * 1024;
+
+  /// Більше, ніж має будь-який диск.
+  static const _unlimited = 1 << 50;
+
+  static String _label(int bytes) =>
+      bytes == _unlimited ? 'Без обмежень' : 'До ${bytes ~/ _gigabyte} ГБ';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final desktop = ref.watch(isDesktopProvider);
+    final options = desktop
+        ? const [10 * _gigabyte, 20 * _gigabyte, 50 * _gigabyte, _unlimited]
+        : const [2 * _gigabyte, 5 * _gigabyte, 10 * _gigabyte];
+    final selected =
+        ref.watch(videoLimitProvider).value ??
+        (desktop ? _unlimited : options.first);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: FocusFrame(
+        child: ListTile(
+          leading: const Icon(Icons.sd_storage_outlined),
+          title: const Text('Місце для відео'),
+          subtitle: Text(_label(selected)),
+          onTap: () async {
+            final notifier = ref.read(videoLimitProvider.notifier);
+            final chosen = await showDialog<int>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('Місце для відео'),
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+                    child: Text(
+                      'Менший фільм качається цілком і лишається на '
+                      'пристрої, доки не ввімкнете інший. Більший качається '
+                      'частинами й після перегляду зникає. Діє з наступного '
+                      'фільму.',
+                    ),
+                  ),
+                  for (final bytes in options)
+                    FocusFrame(
+                      child: ListTile(
+                        autofocus: bytes == selected,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                        ),
+                        title: Text(_label(bytes)),
+                        trailing: bytes == selected
+                            ? const Icon(Icons.check)
+                            : null,
+                        onTap: () => Navigator.pop(context, bytes),
+                      ),
+                    ),
+                ],
+              ),
+            );
+            if (chosen != null) await notifier.select(chosen);
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class _ClearCacheCard extends ConsumerStatefulWidget {
   const _ClearCacheCard();
 
@@ -234,6 +304,7 @@ class _ClearCacheCardState extends ConsumerState<_ClearCacheCard> {
     // Збій однієї частини не має лишати на диску решту.
     for (final clear in [
       ref.read(torrentPlayerProvider).clearCache,
+      ref.read(torrentFilesProvider).clear,
       ref.read(imageCacheCleanerProvider),
       ref.read(libraryStoreProvider).clearCache,
       ?ref.read(updaterProvider)?.clear,
@@ -490,14 +561,25 @@ class _AccountCardState extends ConsumerState<AccountCard> {
     if (!mounted) return;
     _password.clear();
     if (!_signedIn) return;
+    // Ключ у збережених файлах належить попередньому акаунту.
+    unawaited(_forgetTorrents());
     await ref.read(libraryStoreProvider).clearAvailability();
     if (!mounted) return;
     ref.read(searchProvider.notifier).refresh();
     await ref.read(homeProvider.notifier).refresh();
   }
 
+  Future<void> _forgetTorrents() async {
+    try {
+      await ref.read(torrentFilesProvider).clear();
+    } catch (e) {
+      appLog.add('Торент-файли', e);
+    }
+  }
+
   Future<void> _logout() async {
     if (_busy) return;
+    unawaited(_forgetTorrents());
     await widget.source.logout();
     await _check(widget.source.verify);
   }

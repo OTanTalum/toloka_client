@@ -105,7 +105,12 @@ class MainActivity : FlutterActivity() {
                     val outcome = runCatching<Any?> {
                         when (call.method) {
                             "open" -> streamer.open(call.argument("torrent"), call.argument("magnet"), ticket)
-                            "stream" -> streamer.stream(call.argument<Int>("index")!!, call.argument<List<Int>>("subtitles")!!)
+                            "stream" -> streamer.stream(
+                                call.argument<Int>("index")!!,
+                                call.argument<List<Int>>("subtitles")!!,
+                                // Мале число надходить як Int, велике — як Long.
+                                call.argument<Number>("limit")?.toLong(),
+                            )
                             "subtitles" -> streamer.subtitles()
                             "subtitle" -> streamer.subtitle(call.argument<Int>("index")!!)
                             "stats" -> streamer.stats()
@@ -206,7 +211,7 @@ class MainActivity : FlutterActivity() {
         val SUPERSEDING = setOf("open", "close", "clearCache")
         const val NOTIFICATIONS_ASKED = "notifications_asked"
 
-        /** На телефонах і телевізорах мало пам'яті, а фільм у 4K буває понад 40 ГБ. */
+        /** Доки людина не вибрала іншої межі: на телефонах і телевізорах мало пам'яті, а фільм у 4K буває понад 40 ГБ. */
         const val MAX_VIDEO_BYTES = 2L * 1024 * 1024 * 1024
     }
 }

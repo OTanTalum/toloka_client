@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
@@ -7,8 +9,10 @@ import 'package:flutter/widgets.dart' show ImageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../search/known_searches.dart';
 import '../search/models.dart';
 import '../search/search_service.dart';
 import '../search/title_group.dart';
@@ -31,6 +35,7 @@ import '../sync/account.dart';
 import '../sync/server_address.dart';
 import '../sync/server_client.dart';
 import '../torrent/torrent_data.dart';
+import '../torrent/torrent_files.dart';
 import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
 import 'common/wide_image.dart';
@@ -65,8 +70,14 @@ final sourcesProvider = Provider<List<ReleaseSource>>(
         ],
 );
 
+final knownSearchesProvider = Provider((_) => KnownSearches());
+
 final searchServiceProvider = Provider(
-  (ref) => SearchService(ref.watch(sourcesProvider)),
+  (ref) => SearchService(
+    ref.watch(sourcesProvider),
+    pages: ref.watch(libraryStoreProvider),
+    known: ref.watch(knownSearchesProvider),
+  ),
 );
 
 final databaseProvider = Provider<AppDatabase>((ref) {
@@ -143,7 +154,7 @@ final titleReleasesProvider = StreamProvider.autoDispose
     .family<TitleGroup, TitleGroup>(
       (ref, group) => ref
           .watch(searchServiceProvider)
-          .search(SearchQuery(title: group.name))
+          .search(SearchQuery(title: group.name), reuse: true)
           .map(
             // Свіжі дані стоять останніми й замінюють збережені.
             (result) =>
@@ -407,6 +418,7 @@ final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(
     ref.watch(libraryStoreProvider),
     ref.watch(sourcesProvider),
+    known: ref.watch(knownSearchesProvider),
   ),
 );
 
@@ -526,14 +538,43 @@ typedef TorrentLoader = Future<TorrentData> Function(Release release);
 
 final torrentLoaderProvider = Provider<TorrentLoader>((ref) {
   final sources = ref.watch(sourcesProvider);
-  return (release) => sources
-      .whereType<TorrentSource>()
-      .firstWhere(
-        (s) => s.id == release.source,
-        orElse: () => throw const SourceException(SourceStatus.failed),
-      )
-      .loadTorrent(release, cancel: CancelSignal());
+  final files = ref.watch(torrentFilesProvider);
+  return (release) async {
+    if (await files.load(release) case final saved?) return saved;
+    final data = await sources
+        .whereType<TorrentSource>()
+        .firstWhere(
+          (s) => s.id == release.source,
+          orElse: () => throw const SourceException(SourceStatus.failed),
+        )
+        .loadTorrent(release, cancel: CancelSignal());
+    unawaited(files.save(release, data));
+    return data;
+  };
 });
+
+final torrentFilesProvider = Provider(
+  (_) => TorrentFiles(
+    () async => Directory(
+      '${(await getApplicationCacheDirectory()).path}/torrent-files',
+    ),
+  ),
+);
+
+/// Скільки байтів може зайняти відео; null — типово для пристрою.
+final videoLimitProvider = AsyncNotifierProvider<VideoLimitNotifier, int?>(
+  VideoLimitNotifier.new,
+);
+
+class VideoLimitNotifier extends AsyncNotifier<int?> {
+  @override
+  Future<int?> build() => ref.watch(libraryStoreProvider).videoLimit();
+
+  Future<void> select(int bytes) async {
+    state = AsyncData(bytes);
+    await ref.read(libraryStoreProvider).saveVideoLimit(bytes);
+  }
+}
 
 /// Повертає false, якщо сторінку не вдалося відкрити.
 typedef LinkOpener = Future<bool> Function(Uri uri);

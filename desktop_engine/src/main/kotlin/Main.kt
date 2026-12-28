@@ -75,7 +75,11 @@ private fun TorrentStreamer.call(method: String, args: JSONObject, ticket: Int):
             ticket,
         ),
     )
-    "stream" -> stream(args.getInt("index"), args.getJSONArray("subtitles").map { it as Int })
+    "stream" -> stream(
+        args.getInt("index"),
+        args.getJSONArray("subtitles").map { it as Int },
+        if (args.has("limit")) args.getLong("limit") else null,
+    )
     "subtitles" -> JSONArray(subtitles())
     "subtitle" -> subtitle(args.getInt("index"))?.let(Base64.getEncoder()::encodeToString) ?: JSONObject.NULL
     "stats" -> JSONObject(stats())

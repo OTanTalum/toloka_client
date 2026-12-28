@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../search/models.dart';
+import '../../search/search_service.dart';
 import '../../sources/tmdb.dart';
 import '../providers.dart';
 
@@ -82,6 +83,7 @@ class SearchState {
     this.filters = const SearchFilters(),
     this.kind,
     this.sort = SortOrder.match,
+    this.pages = SearchService.pageStep,
     this.result,
   });
 
@@ -94,6 +96,9 @@ class SearchState {
 
   /// Впорядковує вже знайдене, нового запиту не потребує.
   final SortOrder sort;
+
+  /// Скільки сторінок брати з кожного джерела.
+  final int pages;
 
   /// null — пошук ще не запускали.
   final SearchResult? result;
@@ -112,10 +117,18 @@ class SearchNotifier extends Notifier<SearchState> {
     return const SearchState();
   }
 
-  void submit(String title) => _run(title.trim(), state.filters, fresh: true);
+  void submit(String title) => _run(title.trim(), state.filters);
 
-  /// Повторює пошук, наприклад після підключення джерела.
+  /// Питає сайти знову, наприклад після підключення джерела.
   void refresh() => _run(state.title, state.filters, fresh: true);
+
+  /// Довантажує наступні сторінки, лишаючи знайдене на екрані.
+  void more() => _run(
+    state.title,
+    state.filters,
+    pages: state.pages + SearchService.pageStep,
+    before: state.result,
+  );
 
   void toggleGenre(int id) => _filter(
     state.filters.copyWith(genres: _toggle(state.filters.genres, id)),
@@ -151,6 +164,7 @@ class SearchNotifier extends Notifier<SearchState> {
     filters: state.filters,
     kind: kind,
     sort: state.sort,
+    pages: state.pages,
     result: state.result,
   );
 
@@ -159,17 +173,25 @@ class SearchNotifier extends Notifier<SearchState> {
     filters: state.filters,
     kind: state.kind,
     sort: sort,
+    pages: state.pages,
     result: state.result,
   );
 
   void clearFilters() => _filter(const SearchFilters());
 
-  void _filter(SearchFilters filters) => _run(state.title, filters);
+  void _filter(SearchFilters filters) =>
+      _run(state.title, filters, pages: state.pages);
 
   static Set<T> _toggle<T>(Set<T> values, T value) =>
       values.contains(value) ? values.difference({value}) : {...values, value};
 
-  void _run(String title, SearchFilters filters, {bool fresh = false}) {
+  void _run(
+    String title,
+    SearchFilters filters, {
+    bool fresh = false,
+    int pages = SearchService.pageStep,
+    SearchResult? before,
+  }) {
     _subscription?.cancel();
     _subscription = null;
 
@@ -178,10 +200,11 @@ class SearchNotifier extends Notifier<SearchState> {
       filters: filters,
       kind: state.kind,
       sort: state.sort,
+      pages: pages,
       result: result,
     );
 
-    show(null);
+    show(before);
     if (title.isEmpty) return;
     _subscription = ref
         .read(searchServiceProvider)
@@ -196,7 +219,14 @@ class SearchNotifier extends Notifier<SearchState> {
             addedFrom: filters.addedFrom,
           ),
           fresh: fresh,
+          pages: pages,
         )
-        .listen(show);
+        .listen((result) {
+          // Вже показане читається з кешу сторінка за сторінкою.
+          if (result.isComplete ||
+              result.releases.length >= (before?.releases.length ?? 0)) {
+            show(result);
+          }
+        });
   }
 }

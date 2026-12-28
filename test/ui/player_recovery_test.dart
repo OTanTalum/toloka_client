@@ -29,8 +29,11 @@ class _Engine extends FakePlayer {
   }
 
   @override
-  Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) async =>
-      Uri.parse('http://127.0.0.1/$opened');
+  Future<Uri> stream(
+    int fileIndex, {
+    List<int> subtitles = const [],
+    int? limit,
+  }) async => Uri.parse('http://127.0.0.1/$opened');
 
   @override
   Future<TorrentStats> stats() async {

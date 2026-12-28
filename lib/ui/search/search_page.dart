@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -47,6 +48,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   /// Знайдене плитками вже після спільного пошуку.
   final _late = <CatalogRequest, TitleGroup>{};
   bool _allMissing = false;
+
+  /// Фільми, чию наявність після цього пошуку вже збережено.
+  final _remembered = <CatalogRequest>{};
   final _filtersFocus = FocusNode();
   final _textFocus = FocusNode();
 
@@ -71,12 +75,32 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final title = _text.text.trim();
     setState(() {
       _late.clear();
+      _remembered.clear();
       _allMissing = false;
     });
     // Після збою той самий запит має спробувати ще раз.
     ref.invalidate(catalogSearchProvider(title));
     ref.read(searchProvider.notifier).submit(title);
     if (title.isNotEmpty) ref.read(libraryProvider.notifier).saveQuery(title);
+  }
+
+  /// Питає сайти знову, хоча відповідь ще збережено.
+  void _refresh() {
+    setState(() {
+      _late.clear();
+      _remembered.clear();
+    });
+    ref.read(searchProvider.notifier).refresh();
+  }
+
+  /// Знайдене пошуком не доведеться шукати окремо на інших екранах.
+  void _remember(List<CatalogMatch> matches) {
+    final store = ref.read(libraryStoreProvider);
+    for (final (:title, :group) in matches) {
+      if (group != null && _remembered.add(CatalogRequest(title))) {
+        unawaited(store.saveAvailability(title, group.releases));
+      }
+    }
   }
 
   @override
@@ -190,6 +214,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       : SortOrder.quality,
                   onSelected: notifier.setSort,
                 ),
+                if (state.result != null)
+                  ActionChip(
+                    avatar: const ChipIcon(Icons.refresh),
+                    label: const Text('Оновити'),
+                    tooltip: 'Пошукати на трекерах знову',
+                    onPressed: _refresh,
+                  ),
                 for (final id in state.filters.genres)
                   _active(filmGenres[id]!, () => notifier.toggleGenre(id)),
                 for (final keyword in state.filters.keywords)
@@ -392,6 +423,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       catalog.value ?? const [],
       groupReleases(result.releases),
     );
+    // З фільтрами видно лише частину роздач.
+    if (result.isComplete && state.filters.isEmpty) _remember(matched.titles);
     final (:titles, checking: checkingTitles) = _arrangeTitles(
       matched.titles,
       state,
@@ -414,14 +447,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final answered = result.sources.any((s) => !s.status.isError);
     // Фільтри, збої джерел і незавантажені сторінки могли сховати
     // частину роздач.
-    final complete =
-        result.isComplete && !result.isPartial && state.filters.isEmpty;
+    final complete = result.isExhaustive && state.filters.isEmpty;
+    final unread = result.sources.any((s) => s.hasMore && !s.status.isError);
+    final canContinue =
+        unread && state.pages < ref.watch(searchServiceProvider).maxPages;
     final filtered =
         state.filters.genres.isNotEmpty || state.filters.keywords.isNotEmpty;
     return [
       for (final report in result.sources)
         if (report.status.isError)
           SliverToBoxAdapter(child: SourceNotice(report: report)),
+      if (groups.isEmpty && titles.isEmpty && canContinue) _more(edge),
       if (groups.isEmpty && titles.isEmpty)
         _message(
           checking
@@ -450,8 +486,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   'перевірено перші $total, уточніть назву',
                 if (!result.isComplete)
                   titles.isEmpty ? 'шукаємо далі…' : 'шукаємо на трекерах…'
-                else if (result.truncated ||
-                    result.sources.any((s) => s.hasMore && !s.status.isError))
+                else if (canContinue)
+                  'на трекерах є ще'
+                else if (result.truncated || unread)
                   'показано не всі результати, уточніть назву'
                 else if (result.isPartial)
                   'показано не всі результати',
@@ -519,9 +556,23 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             onTap: (group, tag) =>
                 ref.openTitle(group, heroTag: tag, complete: complete),
           ),
+        if (canContinue) _more(edge),
       ],
     ];
   }
+
+  /// Наступні сторінки трекерів: зазвичай потрібне вже на перших.
+  Widget _more(double edge) => SliverPadding(
+    padding: EdgeInsets.fromLTRB(edge, 16, edge, 24),
+    sliver: SliverToBoxAdapter(
+      child: Center(
+        child: OutlinedButton(
+          onPressed: ref.read(searchProvider.notifier).more,
+          child: const Text('Шукати далі'),
+        ),
+      ),
+    ),
+  );
 
   Widget _heading(String text, int count, double edge) => SliverPadding(
     padding: EdgeInsets.fromLTRB(edge, 20, edge, 0),

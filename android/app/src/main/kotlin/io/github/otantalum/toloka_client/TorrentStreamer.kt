@@ -146,12 +146,12 @@ class TorrentStreamer(
             }
     }
 
-    /** Разом із відео качаються й файли [subtitles]. */
-    fun stream(fileIndex: Int, subtitles: List<Int>): String {
+    /** Разом із відео качаються й файли [subtitles]. [limit] замінює [maxBytes]. */
+    fun stream(fileIndex: Int, subtitles: List<Int>, limit: Long? = null): String {
         val session = session ?: throw StreamException("closed")
         val params = params ?: throw StreamException("closed")
         check(store == null) { "Only one file can be streamed per open()" }
-        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes, maxBytes, createFile).also { store = it }
+        val store = PieceStore(session, params, fileIndex, directory, cache, subtitles, spareBytes, limit ?: maxBytes, createFile).also { store = it }
         return StreamServer(store).also { server = it }.url
     }
 

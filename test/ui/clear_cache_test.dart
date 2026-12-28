@@ -69,6 +69,18 @@ void main() {
     expect(find.text('Кеш очищено'), findsOneWidget);
   });
 
+  testWidgets('вибраний ліміт для відео зберігається', (tester) async {
+    final db = memoryDatabase();
+    addTearDown(db.close);
+    await pumpApp(tester, database: db);
+    await openTab(tester, 'Налаштування');
+    expect(find.text('До 2 ГБ'), findsOneWidget);
+    await tap(tester, 'Місце для відео');
+    await tap(tester, 'До 5 ГБ');
+    expect(find.text('До 5 ГБ'), findsOneWidget);
+    expect(await LibraryStore(db).videoLimit(), 5 * 1024 * 1024 * 1024);
+  });
+
   testWidgets('збій рушія видно, але решта кешу видаляється', (tester) async {
     var images = 0;
     await pumpApp(

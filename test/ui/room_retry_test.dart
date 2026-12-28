@@ -20,7 +20,11 @@ class _Engine extends FakePlayer {
   bool broken = true;
 
   @override
-  Future<Uri> stream(int fileIndex, {List<int> subtitles = const []}) async {
+  Future<Uri> stream(
+    int fileIndex, {
+    List<int> subtitles = const [],
+    int? limit,
+  }) async {
     if (fileIndex == 7 && broken) throw PlatformException(code: 'engine');
     return Uri.parse('http://127.0.0.1/$fileIndex');
   }

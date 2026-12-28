@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/search/title_parser.dart';
+import 'package:toloka_client/sources/demo_source.dart';
+import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/ui/common/tiles.dart';
 import 'package:toloka_client/ui/player/player_page.dart';
 import 'package:toloka_client/ui/search/search_state.dart';
@@ -20,6 +24,32 @@ Future<void> openMenu(WidgetTester tester, String action) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text(action));
   await tester.pumpAndSettle();
+}
+
+/// Кожна сторінка видачі має один фільм.
+class PagedSite extends DemoSource {
+  PagedSite(this.pages);
+
+  final int pages;
+  final requested = <String?>[];
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    requested.add(cursor);
+    final page = int.parse(cursor ?? '0');
+    return SourcePage([
+      describeRelease(
+        id: '$page',
+        source: id,
+        title: 'Фільм $page / Film $page (${2000 + page}) 1080p',
+        sourceUrl: Uri.https('a.test'),
+      ),
+    ], nextCursor: page + 1 < pages ? '${page + 1}' : null);
+  }
 }
 
 void main() {
@@ -328,6 +358,43 @@ void main() {
     expect(find.byType(PosterTile), findsOneWidget);
     await openTab(tester, 'Головна');
     expect(find.text('Нові фільми'), findsOneWidget);
+  });
+
+  testWidgets('наступні сторінки вантажить кнопка, знову питає «Оновити»', (
+    tester,
+  ) async {
+    final site = PagedSite(5);
+    // Між сторінками є пауза, а анімацій тоді немає.
+    Future<void> pages() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await pumpApp(tester, sources: [site]);
+    await search(tester, 'фільм');
+    await pages();
+    expect(site.requested, [null, '1', '2']);
+    expect(find.byType(PosterTile), findsNWidgets(3));
+
+    await tester.ensureVisible(find.text('Шукати далі'));
+    await tester.tap(find.text('Шукати далі'));
+    await pages();
+    expect(site.requested, [null, '1', '2', '3', '4']);
+    expect(find.byType(PosterTile), findsNWidgets(5));
+    expect(find.text('Шукати далі'), findsNothing);
+
+    // Той самий запит бере збережене, і сторінка фільму нічого не шукає.
+    await search(tester, 'фільм');
+    await openTile(tester);
+    expect(site.requested, hasLength(5));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Оновити'));
+    await tester.tap(find.text('Оновити'));
+    await pages();
+    expect(site.requested, hasLength(8));
   });
 
   testWidgets('фільтр типу вибирає серед уже знайденого', (tester) async {
