@@ -31,6 +31,7 @@ import '../sources/tmdb.dart';
 import '../sources/toloka_source.dart';
 import '../sources/uakino_source.dart';
 import '../sources/utp_source.dart';
+import '../sources/yts_source.dart';
 import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
@@ -84,10 +85,12 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
   final dio = ref.watch(dioProvider);
   return [
     if (settings.uaKino) UaKinoSource(dio),
+    if (settings.yts) YtsSource(dio),
     if (settings.myBit) MyBitSource(dio),
     if (settings.server case final server?)
       for (final entry in settings.selected.entries)
-        JackettSource(dio, server, entry.key, entry.value),
+        if (!settings.yts || entry.value != 'YTS')
+          JackettSource(dio, server, entry.key, entry.value),
   ];
 });
 
@@ -436,7 +439,10 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
 }
 
 bool _isExtra(ReleaseSource source) =>
-    source is JackettSource || source is MyBitSource || source is UaKinoSource;
+    source is JackettSource ||
+    source is MyBitSource ||
+    source is UaKinoSource ||
+    source is YtsSource;
 
 final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(
