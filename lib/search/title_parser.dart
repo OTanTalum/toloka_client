@@ -157,6 +157,7 @@ const _filmsOnly = {'archive', 'mybit', 'uakino', 'yts'};
 /// Трекери мають і книжки, музику та ігри з тими самими назвами.
 bool isVideo(Release release) =>
     _filmsOnly.contains(release.source) ||
+    release.source.startsWith('index_') ||
     release.source.startsWith('jackett_') ||
     release.quality != null ||
     _videoSource.hasMatch(release.title.toLowerCase());
