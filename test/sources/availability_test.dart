@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -60,6 +61,22 @@ class FakeSite extends DemoSource {
           sourceUrl: Uri.https('a.test'),
         ),
     ], nextCursor: next);
+  }
+}
+
+/// Відповідає, лише коли дозволить тест.
+class _Stuck extends FakeSite {
+  _Stuck(String id) : super(id, []);
+  final answer = Completer<SourcePage>();
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) {
+    queries.add(query.title);
+    return answer.future;
   }
 }
 
@@ -132,6 +149,27 @@ void main() {
     // Відповідь збережено, новий запуск не питає сайтів.
     expect(await find(finder([a, b]), dune), hasLength(1));
     expect(a.queries, hasLength(1));
+  });
+
+  test('повільний сайт не затримує відповіді наступного', () async {
+    final slow = _Stuck('a');
+    final quick = FakeSite('b', ['Dune: Part Two (2024) 1080p']);
+    final service = AvailabilityFinder(
+      LibraryStore(db),
+      [slow, quick],
+      gap: Duration.zero,
+      settle: Duration.zero,
+      headStart: const Duration(milliseconds: 10),
+    );
+    // Другий фільм стоїть у черзі повільного сайту й запиту йому не коштує.
+    final films = [dune, catalog('Dune: Part Two', '2024-01-01')];
+    final found = await Future.wait([
+      for (final film in films) find(service, film),
+    ]);
+    expect(found, everyElement(hasLength(1)));
+    slow.answer.complete(const SourcePage([]));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(slow.queries, hasLength(1));
   });
 
   test('книжка, інший рік, інший тип і схожа назва не підходять', () async {
