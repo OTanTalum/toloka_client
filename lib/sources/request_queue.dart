@@ -88,7 +88,7 @@ class RequestQueue<T extends Object> {
         _save(job.id, value);
         _pause = _firstPause;
         job.result.complete(value);
-      } on SitePausedException catch (error, stack) {
+      } on NotSentException catch (error, stack) {
         // Запит не дійшов до сайту: ні паузи черги, ні чекання.
         job.result.completeError(error, stack);
         continue;

@@ -36,7 +36,7 @@ class SiteClient {
     Map<String, String>? form,
   }) async {
     if (await _session.header() == null) {
-      throw const SourceException(SourceStatus.authRequired);
+      throw const SignedOutException();
     }
     final response = await request(relative, cancel, form: form);
     final body = responseText(response);

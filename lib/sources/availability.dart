@@ -17,6 +17,7 @@ class AvailabilityFinder {
     this._sources, {
     Duration gap = const Duration(seconds: 1),
     this.settle = const Duration(milliseconds: 500),
+    this.headStart = const Duration(milliseconds: 700),
     this._known,
   }) : _queues = {
          for (final source in _sources)
@@ -36,6 +37,11 @@ class AvailabilityFinder {
 
   /// Плитка, яку одразу прогорнули, не має коштувати запиту.
   final Duration settle;
+
+  /// Скільки чекати на один сайт, перш ніж спитати й наступний. Якщо перший
+  /// відповів швидко, другий запит не потрібен; якщо він зайнятий, плитки не
+  /// стоять у його черзі.
+  final Duration headStart;
 
   final LibraryStore _store;
   final List<ReleaseSource> _sources;
@@ -70,30 +76,56 @@ class AvailabilityFinder {
     SourceException? failure;
     var answered = false;
     var unsure = false;
-    // Трекер може знати лише одну з назв.
-    for (final query in _queries(title)) {
-      for (final source in _sourcesFor(title)) {
+    TitleGroup? match;
+    // Скасовує й те, що ще чекає в чергах, коли фільм уже знайдено.
+    final done = CancelSignal();
+    unawaited(cancel.whenCancelled.then((_) => done.cancel()));
+
+    /// [next] пускає наступний сайт, коли цей нічого не дав на першу назву.
+    Future<void> ask(ReleaseSource source, void Function() next) async {
+      // Трекер може знати лише одну з назв.
+      for (final query in _queries(title)) {
+        if (done.isCancelled) return;
         try {
           final known = _known?.find(source.id, query);
           final page = known != null
               ? SourcePage(known)
-              : await _queues[source.id]!.get(query, cancel);
+              : await _queues[source.id]!.get(query, done);
+          if (match != null) return;
           answered |= source is! PartialSource;
-          final found = _match(page.releases, title);
-          if (found != null) {
-            // Решту роздач дошукає сторінка фільму.
-            await _store.saveAvailability(title, found.releases);
-            return found;
-          }
+          match = _match(page.releases, title);
+          if (match != null) return done.cancel();
           // Потрібна роздача могла лишитися на наступній сторінці.
           if (page.nextCursor != null) unsure = true;
         } on SourceException catch (e) {
           // Непідключене джерело нічого не каже про наявність.
-          if (e.status != SourceStatus.authRequired) failure = e;
+          if (e.status != SourceStatus.authRequired) failure ??= e;
         }
+        next();
       }
     }
-    if (failure != null) throw failure;
+
+    final asked = <Future<void>>[];
+    for (final source in _sourcesFor(title)) {
+      final next = Completer<void>();
+      void start() {
+        if (!next.isCompleted) next.complete();
+      }
+
+      asked.add(ask(source, start));
+      final timer = Timer(headStart, start);
+      await Future.any([next.future, done.whenCancelled]);
+      timer.cancel();
+      if (done.isCancelled) break;
+    }
+    await Future.any([Future.wait(asked), done.whenCancelled]);
+    if (match case final found?) {
+      // Решту роздач дошукає сторінка фільму.
+      await _store.saveAvailability(title, found.releases);
+      return found;
+    }
+    if (cancel.isCancelled) throw const SourceException(SourceStatus.failed);
+    if (failure case final error?) throw error;
     if (!answered) throw const SourceException(SourceStatus.authRequired);
     if (unsure) {
       // Наступна спроба за хвилину дала б ту саму відповідь.

@@ -80,4 +80,18 @@ void main() {
     expect(await queue.get('плитка', cancel), 'плитка');
     expect(await queue.get('людина', cancel, urgent: true), 'людина');
   });
+
+  test('без входу черга не чекає: сайту нічого не надіслано', () async {
+    final queue = RequestQueue<String>(
+      (id, cancel) async => throw const SignedOutException(),
+      gap: const Duration(minutes: 1),
+    );
+    await Future.wait([
+      for (final id in ['1', '2', '3'])
+        expectLater(
+          queue.get(id, CancelSignal()),
+          throwsA(isA<SignedOutException>()),
+        ),
+    ]).timeout(const Duration(seconds: 5));
+  });
 }

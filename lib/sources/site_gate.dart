@@ -78,7 +78,17 @@ class SiteGate {
 
 typedef _Waiter = ({CancelSignal cancel, Completer<void> ready});
 
-/// Запит не надіслано: сайт нещодавно відмовив іншому.
-class SitePausedException extends SourceException {
+/// Запит не надіслано, тож і паузи після нього не треба.
+sealed class NotSentException extends SourceException {
+  const NotSentException(super.status);
+}
+
+/// Сайт нещодавно відмовив іншому запиту.
+class SitePausedException extends NotSentException {
   const SitePausedException() : super(SourceStatus.rateLimited);
+}
+
+/// Людина не ввійшла в акаунт.
+class SignedOutException extends NotSentException {
+  const SignedOutException() : super(SourceStatus.authRequired);
 }
