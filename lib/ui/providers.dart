@@ -22,7 +22,9 @@ import '../sources/availability.dart';
 import '../sources/catalog.dart';
 import '../sources/demo_source.dart';
 import '../sources/icon_filter.dart';
+import '../sources/jackett_source.dart';
 import '../sources/mazepa_source.dart';
+import '../sources/mybit_source.dart';
 import '../sources/release_source.dart';
 import '../sources/site_client.dart';
 import '../sources/tmdb.dart';
@@ -41,6 +43,7 @@ import '../torrent/torrent_files.dart';
 import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
 import 'common/wide_image.dart';
+import 'settings/external_settings.dart';
 
 /// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
 const _demo = bool.fromEnvironment('DEMO');
@@ -70,8 +73,21 @@ final sourcesProvider = Provider<List<ReleaseSource>>(
           TolokaSource(_site(ref, tolokaBase, 'toloka_cookies')),
           MazepaSource(_site(ref, mazepaBase, 'mazepa_cookies')),
           ArchiveSource(ref.watch(dioProvider)),
+          ...ref.watch(externalSourcesProvider),
         ],
 );
+
+final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
+  final settings = ref.watch(externalProvider).value;
+  if (settings == null) return const [];
+  final dio = ref.watch(dioProvider);
+  return [
+    if (settings.myBit) MyBitSource(dio),
+    if (settings.server case final server?)
+      for (final entry in settings.selected.entries)
+        JackettSource(dio, server, entry.key, entry.value),
+  ];
+});
 
 final knownSearchesProvider = Provider((_) => KnownSearches());
 
@@ -430,7 +446,8 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
 final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(
     ref.watch(libraryStoreProvider),
-    ref.watch(sourcesProvider),
+    // Не розсилати запити для кожної плитки TMDB усім індексаторам.
+    ref.watch(sourcesProvider).where((s) => s is! JackettSource && s is! MyBitSource).toList(),
     known: ref.watch(knownSearchesProvider),
   ),
 );

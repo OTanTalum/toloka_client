@@ -152,11 +152,12 @@ final _videoSource = _word(
 );
 
 /// Джерела, де є лише фільми, а якості в назві немає.
-const _filmsOnly = {'archive'};
+const _filmsOnly = {'archive', 'mybit'};
 
 /// Трекери мають і книжки, музику та ігри з тими самими назвами.
 bool isVideo(Release release) =>
     _filmsOnly.contains(release.source) ||
+    release.source.startsWith('jackett_') ||
     release.quality != null ||
     _videoSource.hasMatch(release.title.toLowerCase());
 
