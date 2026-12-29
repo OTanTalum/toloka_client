@@ -29,6 +29,7 @@ import 'catalog_page.dart';
 import 'filter_sheet.dart';
 import 'search_state.dart';
 import 'sort_chip.dart';
+import 'web_catalogs.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
@@ -197,6 +198,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     _filtersFocus.requestFocus();
                     showFilters(context);
                   },
+                ),
+                ActionChip(
+                  avatar: const ChipIcon(Icons.language),
+                  label: const Text('Вебсайти'),
+                  onPressed: () => showWebCatalogs(ref, _text.text),
                 ),
                 SortChip(
                   options: [
