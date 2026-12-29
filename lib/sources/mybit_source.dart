@@ -36,7 +36,7 @@ class MyBitSource implements TorrentSource {
     SearchQuery query, {String? cursor, required CancelSignal cancel}
   ) async {
     if (query.title.trim().isEmpty) return const SourcePage([]);
-    final uri = Uri.https('mybit.at.ua', '/search/', {'q': query.title});
+    final uri = Uri.https('mybit.at.ua', '/search/', {'q': query.title, 't': '0'});
     final response = await sourceRequest(dio, uri, cancel: cancel);
     ensureSuccess(response);
     return parseMyBit(responseText(response));
@@ -67,7 +67,7 @@ class MyBitSource implements TorrentSource {
 
 SourcePage parseMyBit(String body) {
   final items = <String, Release>{};
-  for (final link in parse(body).querySelectorAll('a[href]')) {
+  for (final link in parse(body).querySelectorAll('.eTitle a[href]')) {
     final url = _local(_home, link.attributes['href']!);
     if (url == null || !url.path.startsWith('/load/')) continue;
     final match = _entry.firstMatch(url.path);
@@ -75,7 +75,9 @@ SourcePage parseMyBit(String body) {
     if (match == null || title.isEmpty) continue;
     final section = url.pathSegments[1];
     if (!section.startsWith('film') && !section.startsWith('serial') &&
-        !section.startsWith('mult')) continue;
+        !section.startsWith('mult')) {
+      continue;
+    }
     final id = match[2]!;
     items.putIfAbsent(id, () => describeRelease(
       id: id, source: 'mybit', title: title, sourceUrl: url,
@@ -88,8 +90,7 @@ SourcePage parseMyBit(String body) {
 Uri? myBitDownload(String body, Uri page) {
   for (final link in parse(body).querySelectorAll('a[href]')) {
     final href = link.attributes['href']!;
-    if (link.text.toLowerCase().contains('торрент') ||
-        href.endsWith('.torrent') || href.contains('/load/0-0-0-')) {
+    if (href.endsWith('.torrent') || href.contains('/load/0-0-0-')) {
       final url = _local(page, href);
       if (url != null && url != page) return url;
     }
