@@ -1,0 +1,179 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../sources/jackett_source.dart';
+import '../../sources/release_source.dart';
+import '../providers.dart';
+import 'external_settings.dart';
+
+class ExternalSourcesTile extends ConsumerWidget {
+  const ExternalSourcesTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(externalProvider);
+    return ListTile(
+      leading: const Icon(Icons.travel_explore),
+      title: const Text('Додаткові джерела'),
+      subtitle: Text(config.hasError ? 'Помилка захищеного сховища' :
+          'myBit та Jackett · підключено ${ref.watch(externalSourcesProvider).length}'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: config.value == null ? null : () {
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => _Editor(config.value!),
+        ));
+      },
+    );
+  }
+}
+
+class _Editor extends ConsumerStatefulWidget {
+  const _Editor(this.initial);
+  final ExternalConfig initial;
+
+  @override
+  ConsumerState<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends ConsumerState<_Editor> {
+  late final _url = TextEditingController(text: widget.initial.server?.base.toString());
+  late final _key = TextEditingController(text: widget.initial.server?.key);
+  late bool _myBit = widget.initial.myBit;
+  late Jackett? _server = widget.initial.server;
+  late Map<String, String> _options = widget.initial.selected;
+  late final _selected = widget.initial.selected.keys.toSet();
+  final _cancel = CancelSignal();
+  bool _busy = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _cancel.cancel();
+    _url.dispose();
+    _key.dispose();
+    super.dispose();
+  }
+
+  void _reset() => setState(() {
+    _server = null;
+    _options = {};
+    _selected.clear();
+    _message = null;
+  });
+
+  Future<void> _check() async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final url = jackettBase(_url.text);
+      if (_key.text.trim().isEmpty) throw const FormatException();
+      final server = Jackett(url, _key.text.trim());
+      final found = await server.discover(ref.read(dioProvider), _cancel);
+      if (!mounted) return;
+      _server = server;
+      _options = found;
+      _selected.retainAll(found.keys);
+      if (found.isEmpty) _message = 'У Jackett немає підключених джерел із переліку.';
+    } on FormatException {
+      _message = 'Вкажіть адресу HTTPS та ключ. HTTP доступний лише на цьому пристрої.';
+    } catch (_) {
+      _message = 'Не вдалося отримати перелік. Перевірте адресу Jackett і ключ.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_server == null && (_url.text.isNotEmpty || _key.text.isNotEmpty)) {
+      setState(() => _message = 'Спочатку перевірте Jackett або очистьте обидва поля.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref.read(externalProvider.notifier).save(ExternalConfig(
+        myBit: _myBit, server: _server,
+        selected: {for (final id in _selected) id: _options[id]!},
+      ));
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _message = 'Не вдалося зберегти налаштування на пристрої.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Додаткові джерела')),
+    body: SafeArea(child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        SwitchListTile(
+          title: const Text('myBit'),
+          subtitle: const Text('Український архів · без акаунта'),
+          value: _myBit,
+          onChanged: _busy ? null : (v) => setState(() => _myBit = v),
+        ),
+        const Divider(),
+        Text('Jackett', style: Theme.of(context).textTheme.titleLarge),
+        const Text('Додайте трекери у власний Jackett. Запити пошуку отримають '
+            'цей сервер і вибрані нижче індексатори. Для приватних потрібен вхід у Jackett на відповідний трекер.'),
+        TextField(
+          controller: _url, enabled: !_busy,
+          decoration: const InputDecoration(labelText: 'Адреса сервера', hintText: 'https://example.org/jackett/'),
+          keyboardType: TextInputType.url, autocorrect: false,
+          onChanged: (_) {
+            _key.clear();
+            _reset();
+          },
+        ),
+        TextField(
+          controller: _key, enabled: !_busy, obscureText: true,
+          autocorrect: false, enableSuggestions: false,
+          decoration: const InputDecoration(labelText: 'API-ключ Jackett'),
+          onChanged: (_) => _reset(),
+        ),
+        Wrap(spacing: 12, children: [
+          OutlinedButton(onPressed: _busy ? null : _check, child: const Text('Отримати джерела')),
+          TextButton(onPressed: _busy ? null : () {
+            _url.clear();
+            _key.clear();
+            _reset();
+          }, child: const Text('Від’єднати Jackett')),
+        ]),
+        if (_busy) const LinearProgressIndicator(),
+        if (_message case final message?) Text(message),
+        if (_options.isNotEmpty)
+          CheckboxListTile(
+            title: Text('Вибрати всі (${_options.length})'),
+            value: _selected.length == _options.length,
+            onChanged: _busy ? null : (v) => setState(() {
+              _selected.clear();
+              if (v == true) _selected.addAll(_options.keys);
+            }),
+          ),
+        for (final e in _options.entries)
+          CheckboxListTile(
+            title: Text(e.value), value: _selected.contains(e.key),
+            onChanged: _busy ? null : (v) => setState(() {
+              if (v == true) {
+                _selected.add(e.key);
+              } else {
+                _selected.remove(e.key);
+              }
+            }),
+          ),
+        ExpansionTile(
+          title: Text('Підтримувані індексатори (${jackettNames.length})'),
+          children: [Text(jackettNames.join(' · '))],
+        ),
+        FilledButton(onPressed: _busy ? null : _save, child: const Text('Зберегти')),
+      ],
+    )),
+  );
+}
