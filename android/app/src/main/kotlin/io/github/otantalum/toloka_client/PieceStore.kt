@@ -118,6 +118,9 @@ class PieceStore(
     private var utpTime = System.nanoTime() + UTP_DELAY_NANOS
     private var utpEnabled = false
 
+    /** Доки роздавачів попереднього відрізка пробуємо знову майже одразу. */
+    private var reconnectTime: Long? = null
+
     private val progress = object : AlertListener {
         override fun types() = intArrayOf(
             AlertType.BLOCK_FINISHED.swig(),
@@ -328,6 +331,7 @@ class PieceStore(
             // Дехто з учасників за NAT доступний лише так.
             enableUtp(true)
         }
+        if (reconnectTime?.let { System.nanoTime() > it } == true) reconnectQuickly(false)
         val segment = active
         if (segment != null) {
             settle(segment, handle!!.status(TorrentHandle.QUERY_PIECES))
@@ -382,6 +386,7 @@ class PieceStore(
             Array(files.numFiles()) { if (it == fileIndex || it in side) Priority.DEFAULT else Priority.IGNORE },
         )
         params.peers(peers)
+        if (peers.isNotEmpty()) reconnectQuickly(true)
         val code = ErrorCode(error_code())
         val added = SessionHandle(session.swig()).addTorrent(params, code)
         if (code.isError) {
@@ -474,6 +479,17 @@ class PieceStore(
         utpTime = System.nanoTime() + UTP_DELAY_NANOS
     }
 
+    /**
+     * Роздавач міг ще не помітити, що з'єднання попереднього відрізка закрито. Тоді нове він
+     * відхиляє як повторне, а libtorrent типово чекає хвилину до наступної спроби.
+     * Довго так не лишаємо: недоступних учасників libtorrent після кількох спроб забуває.
+     */
+    private fun reconnectQuickly(enabled: Boolean) {
+        val seconds = if (enabled) 1 else RECONNECT_SECONDS
+        session.applySettings(SettingsPack().setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), seconds))
+        reconnectTime = if (enabled) System.nanoTime() + RECONNECT_NANOS else null
+    }
+
     /** Звільняє місце для [pieces] частин відрізка, що закінчується на [to]. */
     private fun makeRoom(pieces: Int, to: Int, required: Boolean): Boolean {
         if (!chunked) return true
@@ -544,6 +560,10 @@ class PieceStore(
         const val TAIL_BYTES = 8 * MB
         const val LEAD_BYTES = 1 * MB
         const val UTP_DELAY_NANOS = 10_000_000_000L
+
+        /** Типове значення libtorrent. */
+        const val RECONNECT_SECONDS = 60
+        const val RECONNECT_NANOS = 6_000_000_000L
         const val WRITE_NANOS = 5_000_000_000L
         const val LEAD_TIMEOUT_NANOS = 10_000_000_000L
     }

@@ -130,6 +130,14 @@ class TorrentStreamerTest {
         }
 
     @Test
+    fun `наступні відрізки не чекають, доки роздавач помітить закрите з'єднання`() =
+        Swarm(File(root, "seed"), 220 * MB, lagMillis = 500).use { seed ->
+            val streamer = streamer(200 * MB)
+            assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream)
+            streamer.close()
+        }
+
+    @Test
     fun `адреса учасника розбирається зі схемою і без неї`() {
         for (ip in listOf("tcp://10.0.0.1:51413", "10.0.0.1:51413")) {
             val endpoint = PieceStore.endpointOf(ip)!!

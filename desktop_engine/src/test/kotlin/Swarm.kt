@@ -18,22 +18,34 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.security.MessageDigest
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentHashMap.KeySetView
 import javax.net.ssl.SSLContext
+import kotlin.concurrent.thread
 
 /**
  * Трекер і один роздавач на цьому ж комп'ютері. Роздає файл [size] байтів.
  * Із [tls] адреса трекера в [torrent] починається з https, а роздавач
  * користується http: його libtorrent не довіряє тестовому сертифікату.
+ * Із [lagMillis] роздавач дізнається про закрите з'єднання із затримкою, як у справжній мережі.
  */
-class Swarm(directory: File, size: Long, tls: SSLContext? = null, private val webSeed: String? = null) : AutoCloseable {
+class Swarm(
+    directory: File,
+    size: Long,
+    tls: SSLContext? = null,
+    private val webSeed: String? = null,
+    private val lagMillis: Long = 0,
+) : AutoCloseable {
     private val ports: KeySetView<Int, Boolean> = ConcurrentHashMap.newKeySet()
 
     /** Якщо задано, трекер відмовляє всім із цим поясненням. */
     @Volatile var refusal: String? = null
+
+    private val proxy = if (lagMillis > 0) ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) else null
 
     private val address = InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0)
     private val tracker = serve(HttpServer.create(address, 0))
@@ -47,7 +59,8 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null, private val we
             val port = Regex("[?&]port=(\\d+)").find(exchange.requestURI.rawQuery)!!.groupValues[1].toInt()
             // Власну адресу учаснику не повертаємо: він спершу з'єднувався б сам із собою.
             val peers = ports.filter { it != port }.flatMap {
-                listOf(127, 0, 0, 1, it shr 8, it and 255).map(Int::toByte)
+                val open = proxy?.localPort ?: it
+                listOf(127, 0, 0, 1, open shr 8, open and 255).map(Int::toByte)
             }.toByteArray()
             ports += port
             if (exchange is HttpsExchange) secureAgents += exchange.requestHeaders.getFirst("User-Agent")
@@ -93,6 +106,23 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null, private val we
             check(System.nanoTime() < deadline) { "The seeder has not reached the tracker" }
             Thread.sleep(50)
         }
+        proxy?.let { thread(isDaemon = true) { forward(it, ports.single()) } }
+    }
+
+    private fun forward(from: ServerSocket, port: Int) {
+        while (true) {
+            val client = runCatching { from.accept() }.getOrNull() ?: return
+            val seeder = Socket("127.0.0.1", port)
+            thread(isDaemon = true) {
+                runCatching { client.getInputStream().copyTo(seeder.getOutputStream()) }
+                Thread.sleep(lagMillis)
+                seeder.close()
+            }
+            thread(isDaemon = true) {
+                runCatching { seeder.getInputStream().copyTo(client.getOutputStream()) }
+                client.close()
+            }
+        }
     }
 
     /**
@@ -120,6 +150,7 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null, private val we
     }
 
     override fun close() {
+        proxy?.close()
         session.stop()
         tracker.stop(0)
         secure?.stop(0)
