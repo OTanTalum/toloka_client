@@ -55,30 +55,6 @@ Tmdb fakeTmdb({
               for (var i = 2; i < 14; i++) {'id': i, 'name': 'word $i'},
             ],
           },
-          'watch/providers': {
-            'results': {
-              'UA': {
-                'link': 'https://www.themoviedb.org/movie/1/watch?locale=UA',
-                'buy': [
-                  {'provider_id': 2, 'provider_name': 'Apple TV Store'},
-                  {'provider_id': 1899, 'provider_name': 'HBO Max'},
-                ],
-                'flatrate': [
-                  {
-                    'provider_id': 1899,
-                    'provider_name': 'HBO Max',
-                    'logo_path': '/hbo.png',
-                  },
-                ],
-              },
-              'US': {
-                'link': 'https://www.themoviedb.org/movie/1/watch?locale=US',
-                'free': [
-                  {'provider_id': 73, 'provider_name': 'Tubi TV'},
-                ],
-              },
-            },
-          },
           'recommendations': {
             'results': [
               film(4, 'Прибуття', 'Arrival', 2016),

@@ -516,8 +516,8 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.select);
       await wait();
-      // Дорогою до акторів — рядки ключових слів і легальних сервісів.
-      for (var i = 0; i < 10; i++) {
+      // Дорогою до акторів — рядки ключових слів.
+      for (var i = 0; i < 6; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
         final focused = FocusManager.instance.primaryFocus!.context!;
         if (focused.findAncestorWidgetOfExactType<FocusableTile>() != null) {

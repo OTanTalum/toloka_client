@@ -268,16 +268,6 @@ final detailsProvider = FutureProvider.autoDispose
       return await ref.watch(tmdbProvider)?.findDetails(group, cancel: cancel);
     }, retry: _retryCatalog);
 
-/// null — ще шукаємо, немає в Україні або немає ключа.
-final watchServicesProvider = FutureProvider.autoDispose
-    .family<WatchServices?, TitleGroup>((ref, group) async {
-      final cancel = CancelSignal();
-      ref.onDispose(cancel.cancel);
-      return await ref
-          .watch(tmdbProvider)
-          ?.findWatchServices(group, cancel: cancel);
-    }, retry: _retryCatalog);
-
 final castProvider = FutureProvider.autoDispose
     .family<List<TmdbPerson>, TitleGroup>((ref, group) async {
       final cancel = CancelSignal();
