@@ -91,6 +91,32 @@ void main() {
         cancel: CancelSignal(),
       ))?.releases.map((r) => r.title).toSet();
 
+  test('порожній кеш плитки не приховує торент на додатковому сайті', () async {
+    final title = catalog('Sex-Positive', '2024-01-01');
+    final primary = finder([FakeSite('base', [])]);
+    expect(await find(primary, title), isNull);
+    final site = FakeSite('uakino', ['Секс позитивні / Sex-Positive (2024) 1080p']);
+    final match = await finder([site]).findOnOpen(
+      title,
+      primary: primary.find(title, cancel: CancelSignal()),
+      cancel: CancelSignal(),
+    );
+    expect(match?.releases.single.source, 'uakino');
+    expect(site.queries.first, 'Sex Positive');
+  });
+
+  test('збій додаткового сайту не означає відсутності роздачі', () async {
+    final site = FakeSite('uakino', [])..failure = SourceStatus.blocked;
+    await expectLater(
+      finder([site]).findOnOpen(
+        catalog('Sintel', '2010-01-01'),
+        primary: Future.value(null),
+        cancel: CancelSignal(),
+      ),
+      failsWith(SourceStatus.blocked),
+    );
+  });
+
   final dune = catalog(
     'Дюна: Частина друга',
     '2024-02-27',

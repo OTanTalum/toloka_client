@@ -104,6 +104,51 @@ class AvailabilityFinder {
     return null;
   }
 
+  /// Плитка перевіряє тільки основні джерела. Її порожня відповідь
+  /// не є результатом перевірки додаткових джерел на сторінці фільму.
+  Future<TitleGroup?> findOnOpen(
+    TmdbTitle title, {
+    required Future<TitleGroup?> primary,
+    required CancelSignal cancel,
+  }) async {
+    SourceException? failure;
+    try {
+      final existing = await primary;
+      if (existing != null) return existing;
+    } on SourceException catch (e) {
+      failure = e;
+    }
+    final year = title.year;
+    if (year == null || year > DateTime.now().year) return null;
+
+    Future<TitleGroup?> lookup(ReleaseSource source) async {
+      for (final query in {..._queries(title), title.original.trim()}) {
+        if (cancel.isCancelled) break;
+        if (query.isEmpty) continue;
+        try {
+          final page = await _queues[source.id]!.get(query, cancel, urgent: true);
+          final found = _match(page.releases, title);
+          if (found != null) return found;
+          if (page.nextCursor != null) {
+            failure = const SourceException(SourceStatus.failed);
+          }
+        } on SourceException catch (e) {
+          failure = e;
+          break;
+        }
+      }
+      return null;
+    }
+
+    final pending = _sourcesFor(title).map(lookup).toList();
+    await for (final found in Stream.fromFutures(pending)) {
+      if (cancel.isCancelled) break;
+      if (found != null) return found;
+    }
+    if (failure case final error?) throw error;
+    return null;
+  }
+
   /// Роздачі фільму, якщо одну з них зараз роздають щонайменше [minSeeders]
   /// людей; null — таких немає. Збережена відповідь не знає, скільки людей
   /// роздає нині, тож сайти питаються знову, але лише за оригінальною назвою.

@@ -435,11 +435,14 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
       (titles: const <TmdbTitle>[], hasMore: false);
 }
 
+bool _isExtra(ReleaseSource source) =>
+    source is JackettSource || source is MyBitSource || source is UaKinoSource;
+
 final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(
     ref.watch(libraryStoreProvider),
     // Не розсилати запити для кожної плитки TMDB усім індексаторам.
-    ref.watch(sourcesProvider).where((s) => s is! JackettSource && s is! MyBitSource && s is! UaKinoSource).toList(),
+    ref.watch(sourcesProvider).where((s) => !_isExtra(s)).toList(),
     known: ref.watch(knownSearchesProvider),
   ),
 );
@@ -469,6 +472,20 @@ final availabilityProvider = FutureProvider.autoDispose
       return ref
           .watch(availabilityFinderProvider)
           .find(request.title, cancel: cancel);
+    }, retry: (_, _) => null);
+
+/// Окрема перевірка для відкритого фільму. Повторне натискання
+/// створює нові черги без закешованих відповідей додаткових сайтів.
+final detailAvailabilityProvider = FutureProvider.autoDispose
+    .family<TitleGroup?, CatalogRequest>((ref, request) {
+      final primary = ref.watch(availabilityProvider(request).future);
+      final extra = ref.watch(sourcesProvider).where(_isExtra).toList();
+      if (extra.isEmpty) return primary;
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final finder = AvailabilityFinder(ref.watch(libraryStoreProvider), extra);
+      return finder.findOnOpen(request.title, primary: primary, cancel: cancel)
+          .whenComplete(cancel.cancel);
     }, retry: (_, _) => null);
 
 /// null — дата давня або невідома, тож у кіно фільм уже не йде.
