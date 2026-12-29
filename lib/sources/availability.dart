@@ -140,13 +140,16 @@ class AvailabilityFinder {
       return null;
     }
 
-    final pending = _sourcesFor(title).map(lookup).toList();
-    await for (final found in Stream.fromFutures(pending)) {
-      if (cancel.isCancelled) break;
-      if (found != null) return found;
-    }
-    if (failure case final error?) throw error;
-    return null;
+    final first = Completer<TitleGroup?>();
+    final pending = _sourcesFor(title).map((source) async {
+      final found = await lookup(source);
+      if (found != null && !first.isCompleted) first.complete(found);
+    });
+    final finished = Future.wait(pending).then<TitleGroup?>((_) {
+      if (failure case final error?) throw error;
+      return null;
+    });
+    return Future.any([first.future, finished]);
   }
 
   /// Роздачі фільму, якщо одну з них зараз роздають щонайменше [minSeeders]

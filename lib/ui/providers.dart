@@ -478,11 +478,12 @@ final availabilityProvider = FutureProvider.autoDispose
 /// створює нові черги без закешованих відповідей додаткових сайтів.
 final detailAvailabilityProvider = FutureProvider.autoDispose
     .family<TitleGroup?, CatalogRequest>((ref, request) {
-      final primary = ref.watch(availabilityProvider(request).future);
       final extra = ref.watch(sourcesProvider).where(_isExtra).toList();
-      if (extra.isEmpty) return primary;
+      if (extra.isEmpty) return ref.watch(availabilityProvider(request).future);
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
+      final primary = ref.watch(availabilityFinderProvider)
+          .find(request.title, cancel: cancel);
       final finder = AvailabilityFinder(ref.watch(libraryStoreProvider), extra);
       return finder.findOnOpen(request.title, primary: primary, cancel: cancel)
           .whenComplete(cancel.cancel);
