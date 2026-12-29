@@ -1,0 +1,77 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toloka_client/search/models.dart';
+import 'package:toloka_client/search/title_parser.dart';
+import 'package:toloka_client/sources/demo_source.dart';
+import 'package:toloka_client/sources/release_source.dart';
+import 'package:toloka_client/sources/tmdb.dart';
+import 'package:toloka_client/sources/uakino_source.dart';
+import 'package:toloka_client/storage/library_store.dart';
+import 'package:toloka_client/ui/title/title_page.dart';
+
+import 'pump_app.dart';
+
+class _UAKino extends UaKinoSource {
+  _UAKino() : super(Dio());
+
+  bool available = false;
+  int calls = 0;
+
+  @override
+  Future<SourcePage> search(
+    SearchQuery query, {
+    String? cursor,
+    required CancelSignal cancel,
+  }) async {
+    calls++;
+    return SourcePage([
+      if (available)
+        describeRelease(
+          id: '42',
+          source: id,
+          title: 'Вонка / Wonka (2023) 1080p Ukr',
+          sourceUrl: Uri.https('example.org', '/movie'),
+        ),
+    ]);
+  }
+}
+
+void main() {
+  testWidgets('перевірка з картки повторює запит до UAKino', (tester) async {
+    final db = memoryDatabase();
+    addTearDown(db.close);
+    final title = parseTmdbSearch(jsonEncode({
+      'results': [
+        {
+          'id': 42,
+          'media_type': 'movie',
+          'title': 'Wonka',
+          'original_title': 'Wonka',
+          'release_date': '2023-12-01',
+        },
+      ],
+    })).single;
+    await LibraryStore(db).saveAvailability(title, const []);
+    final extra = _UAKino();
+    await pumpApp(tester, sources: [const DemoSource(), extra], database: db);
+    expect(extra.calls, 0);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => CatalogTitlePage(title: title, heroTag: 'movie'),
+    ));
+    await tester.pumpAndSettle();
+    expect(extra.calls, 1);
+    expect(find.byType(ReleaseRow), findsNothing);
+    extra.available = true;
+    await tester.tap(find.text('Перевірити ще раз'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(extra.calls, greaterThan(1));
+    expect(find.byType(ReleaseRow), findsOneWidget);
+    expect(find.textContaining('UAKino'), findsWidgets);
+  });
+}
