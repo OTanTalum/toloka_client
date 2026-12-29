@@ -1,3 +1,4 @@
+import 'archive_source.dart';
 import 'mazepa_source.dart';
 import 'toloka_source.dart';
 import 'utp_source.dart';
@@ -8,5 +9,6 @@ Uri? releasePage({required String source, required String id}) =>
       'toloka' => tolokaBase.resolve('t$id'),
       'utp' => utpBase.resolve('torrents/$id'),
       'mazepa' => mazepaBase.resolve('viewtopic.php?t=$id'),
+      ArchiveSource.sourceId => archiveBase.resolve('details/$id'),
       _ => null,
     };

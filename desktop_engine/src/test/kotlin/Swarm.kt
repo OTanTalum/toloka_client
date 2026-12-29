@@ -29,7 +29,7 @@ import javax.net.ssl.SSLContext
  * Із [tls] адреса трекера в [torrent] починається з https, а роздавач
  * користується http: його libtorrent не довіряє тестовому сертифікату.
  */
-class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseable {
+class Swarm(directory: File, size: Long, tls: SSLContext? = null, private val webSeed: String? = null) : AutoCloseable {
     private val ports: KeySetView<Int, Boolean> = ConcurrentHashMap.newKeySet()
 
     /** Якщо задано, трекер відмовляє всім із цим поясненням. */
@@ -115,7 +115,8 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseabl
             text("length") + number(video.length()) + text("name") + text(video.name) +
             text("piece length") + number(PIECE_BYTES) +
             text("pieces") + "${hashes.size()}:".toByteArray() + hashes.toByteArray() +
-            text("private") + number(1) + "ee".toByteArray()
+            text("private") + number(1) + "e".toByteArray() +
+            (webSeed?.let { text("url-list") + text(it) } ?: ByteArray(0)) + "e".toByteArray()
     }
 
     override fun close() {

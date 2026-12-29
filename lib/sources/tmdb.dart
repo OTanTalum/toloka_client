@@ -113,6 +113,17 @@ class Tmdb {
     return parseTmdbRecommendations(await _page(title, cancel));
   }
 
+  /// Де фільм можна легально подивитися в Україні. null — невідомо.
+  Future<WatchServices?> findWatchServices(
+    TitleGroup group, {
+    required CancelSignal cancel,
+  }) async {
+    final title = await _find(group, cancel, urgent: true);
+    return title == null
+        ? null
+        : parseWatchServices(await _page(title, cancel));
+  }
+
   /// Жанри й опис українською. Якщо українського опису немає — англійський.
   /// null — фільму немає або збіг непевний.
   Future<TmdbDetails?> findDetails(
@@ -153,7 +164,10 @@ class Tmdb {
     bool urgent = true,
   }) => _get(
     _path(title),
-    {'append_to_response': '${_credits(title.kind)},keywords,recommendations'},
+    {
+      'append_to_response':
+          '${_credits(title.kind)},keywords,recommendations,watch/providers',
+    },
     cancel,
     urgent: urgent,
   );

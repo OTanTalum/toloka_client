@@ -95,16 +95,17 @@ class TorrentStreamer(
         }
         val session = SessionManager().also { session = it }
         session.start(sessionParams)
-        val relay = if (relayTrackers) TrackerRelay().also { relay = it } else null
+        val relay = TrackerRelay().also { relay = it }
 
         // TorrentInfo не зберігає трекерів і вебджерел, тому тримаємо повні параметри.
         val params = if (torrent != null) {
             val file = File(directory, "source.torrent").apply { writeBytes(torrent) }
             AddTorrentParams(libtorrent.load_torrent_file(file.path)).apply {
-                if (relay != null) trackers = trackers.map(relay::wrap)
+                if (relayTrackers) trackers = trackers.map(relay::wrap)
+                urlSeeds = urlSeeds.map(relay::wrapSeed)
             }
         } else {
-            val link = relay?.wrapMagnet(magnet!!) ?: magnet!!
+            val link = if (relayTrackers) relay.wrapMagnet(magnet!!) else magnet!!
             val metadata = fetchMetadata(session, link, ticket)
             AddTorrentParams.parseMagnetUri(link).apply { torrentInfo = TorrentInfo(metadata) }
         }

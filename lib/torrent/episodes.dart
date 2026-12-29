@@ -56,3 +56,27 @@ String episodeLabel(String fileName) {
       ? fileName
       : 'Сезон ${int.parse(match[1]!)}, серія ${int.parse(match[2]!)}';
 }
+
+final _videoCopy = RegExp(
+  r'(?:_512kb|_edit|\.ia|\.hd)?\.[^./]+$',
+  caseSensitive: false,
+);
+final _mp4 = RegExp(r'(?<!_512kb)\.(?:mp4|m4v)$', caseSensitive: false);
+
+/// Internet Archive кладе поруч із фільмом його ж копії в інших форматах:
+/// «film.mpeg», «film.mp4», «film_512kb.mp4», «film.ogv». Лишає по одному
+/// файлу: MP4 звичайної якості, а без нього найбільший.
+List<TorrentVideo> withoutCopies(List<TorrentVideo> videos) {
+  final best = <String, TorrentVideo>{};
+  for (final video in videos) {
+    final film = video.path.replaceFirst(_videoCopy, '').toLowerCase();
+    final other = best[film];
+    if (other == null || _isBetterCopy(video, other)) best[film] = video;
+  }
+  return best.values.toList();
+}
+
+bool _isBetterCopy(TorrentVideo a, TorrentVideo b) {
+  final (x, y) = (_mp4.hasMatch(a.path), _mp4.hasMatch(b.path));
+  return x == y ? a.size > b.size : x;
+}

@@ -72,13 +72,13 @@ class AvailabilityFinder {
     var unsure = false;
     // Трекер може знати лише одну з назв.
     for (final query in _queries(title)) {
-      for (final source in _sources) {
+      for (final source in _sourcesFor(title)) {
         try {
           final known = _known?.find(source.id, query);
           final page = known != null
               ? SourcePage(known)
               : await _queues[source.id]!.get(query, cancel);
-          answered = true;
+          answered |= source is! PartialSource;
           final found = _match(page.releases, title);
           if (found != null) {
             // Решту роздач дошукає сторінка фільму.
@@ -117,14 +117,14 @@ class AvailabilityFinder {
 
     SourceException? failure;
     var answered = false;
-    for (final source in _sources) {
+    for (final source in _sourcesFor(title)) {
       try {
         final page = await _queues[source.id]!.get(
           trackerQuery(title),
           cancel,
           urgent: true,
         );
-        answered = true;
+        answered |= source is! PartialSource;
         final found = _match(page.releases, title);
         if (found == null || !found.hasSeeders(minSeeders)) continue;
         await _store.saveAvailability(title, found.releases);
@@ -150,6 +150,12 @@ class AvailabilityFinder {
     if (_known case final known?) _queries(title).forEach(known.forget);
     await _store.forgetAvailability(title);
   }
+
+  Iterable<ReleaseSource> _sourcesFor(TmdbTitle title) => _sources.where(
+    (s) =>
+        s is! PartialSource ||
+        (title.year != null && s.mayHave(kind: title.kind, year: title.year!)),
+  );
 
   static Set<String> _queries(TmdbTitle title) => {
     trackerQuery(title),

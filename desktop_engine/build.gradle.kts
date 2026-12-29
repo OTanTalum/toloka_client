@@ -47,7 +47,8 @@ val windows = System.getProperty("os.name").startsWith("Windows")
 
 /**
  * Мінімальна Java: на комп'ютері користувача її може не бути. Без java.logging
- * libtorrent4j зависає на першій же помилці, яку хоче записати.
+ * libtorrent4j зависає на першій же помилці, яку хоче записати, а без jdk.crypto.ec
+ * бракує звичних для https шифрів на еліптичних кривих.
  */
 val runtime by tasks.registering(Exec::class) {
     val target = layout.buildDirectory.dir("runtime").get().asFile
@@ -55,7 +56,7 @@ val runtime by tasks.registering(Exec::class) {
     doFirst { target.deleteRecursively() }
     val home = System.getProperty("java.home")
     commandLine(
-        "$home/bin/jlink", "--add-modules", "java.base,java.logging", "--output", target.path,
+        "$home/bin/jlink", "--add-modules", "java.base,java.logging,jdk.crypto.ec", "--output", target.path,
         "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-6",
     )
 }

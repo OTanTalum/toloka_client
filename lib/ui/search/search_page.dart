@@ -10,6 +10,7 @@ import '../../search/sorting.dart';
 import '../../search/title_group.dart';
 import '../../sources/availability.dart';
 import '../../sources/catalog.dart';
+import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
 import '../common/catalog_tile.dart';
 import '../common/device.dart';
@@ -444,7 +445,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           : available.add((title: title, group: known));
     }
     final shown = _allMissing ? missing.length : _missingLimit;
-    final answered = result.sources.any((s) => !s.status.isError);
+    // «Немає» від архіву старого кіно нічого не каже про решту фільмів.
+    final partial = {
+      for (final s in ref.watch(sourcesProvider).whereType<PartialSource>())
+        s.id,
+    };
+    final answered = result.sources.any(
+      (s) => !s.status.isError && !partial.contains(s.sourceId),
+    );
     // Фільтри, збої джерел і незавантажені сторінки могли сховати
     // частину роздач.
     final complete = result.isExhaustive && state.filters.isEmpty;
