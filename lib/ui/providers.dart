@@ -451,12 +451,15 @@ bool _isExtra(ReleaseSource source) =>
     source is YtsSource;
 
 final availabilityFinderProvider = Provider(
-  (ref) => AvailabilityFinder(
-    ref.watch(libraryStoreProvider),
-    // Не розсилати запити для кожної плитки TMDB усім індексаторам.
-    ref.watch(sourcesProvider).where((s) => !_isExtra(s)).toList(),
-    known: ref.watch(knownSearchesProvider),
-  ),
+  (ref) {
+    final sources = ref.watch(sourcesProvider);
+    return AvailabilityFinder(
+      ref.watch(libraryStoreProvider),
+      sources.where((s) => !_isExtra(s)).toList(),
+      enabledSources: {for (final source in sources) source.id},
+      known: ref.watch(knownSearchesProvider),
+    );
+  },
 );
 
 /// Записи порівнюють множини й вкладені поля за посиланням, а не за вмістом.
@@ -501,14 +504,22 @@ final availabilityProvider = FutureProvider.autoDispose
 final detailAvailabilityProvider = FutureProvider.autoDispose
     .family<TitleGroup?, CatalogRequest>((ref, request) {
       final extra = ref.watch(sourcesProvider).where(_isExtra).toList();
-      if (extra.isEmpty) return ref.watch(availabilityProvider(request).future);
+      // Одна перевірка для плитки та сторінки, щоб пізня порожня
+      // відповідь плитки не перезаписала результат додаткового джерела.
+      final tile = availabilityProvider(request);
+      final primary = ref.watch(tile.future);
+      if (extra.isEmpty) return primary;
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
-      final primary = ref.watch(availabilityFinderProvider)
-          .find(request.title, cancel: cancel);
       final finder = AvailabilityFinder(ref.watch(libraryStoreProvider), extra);
-      return finder.findOnOpen(request.title, primary: primary, cancel: cancel)
-          .whenComplete(cancel.cancel);
+      return finder.findOnOpen(
+        request.title,
+        primary: primary,
+        cancel: cancel,
+        onExtraFound: () {
+          if (ref.mounted) ref.invalidate(tile);
+        },
+      ).whenComplete(cancel.cancel);
     }, retry: (_, _) => null);
 
 /// null — дата давня або невідома, тож у кіно фільм уже не йде.

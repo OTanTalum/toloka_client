@@ -19,6 +19,7 @@ class AvailabilityFinder {
     this.settle = const Duration(milliseconds: 500),
     this.headStart = const Duration(milliseconds: 700),
     this._known,
+    this.enabledSources,
   }) : _queues = {
          for (final source in _sources)
            source.id: RequestQueue(
@@ -43,6 +44,9 @@ class AvailabilityFinder {
   /// стоять у його черзі.
   final Duration headStart;
 
+  /// Додаткові джерела дозволені в кеші плитки, але не в її фонових запитах.
+  final Set<String>? enabledSources;
+
   final LibraryStore _store;
   final List<ReleaseSource> _sources;
 
@@ -62,7 +66,15 @@ class AvailabilityFinder {
     if (year == null || year > DateTime.now().year) return null;
 
     final saved = await _store.availability(title);
-    if (saved != null) return _match(saved, title);
+    if (saved != null) {
+      if (saved.isEmpty) return null;
+      final enabled = enabledSources;
+      final usable = enabled == null
+          ? saved
+          : saved.where((r) => enabled.contains(r.source)).toList();
+      if (usable.isNotEmpty) return _match(usable, title);
+      // Джерело вимкнули. Перевіримо решту замість показу старої роздачі.
+    }
     if (await _store.isUnsure(title)) {
       throw const SourceException(SourceStatus.failed);
     }
@@ -141,6 +153,7 @@ class AvailabilityFinder {
   Future<TitleGroup?> findOnOpen(
     TmdbTitle title, {
     required Future<TitleGroup?> primary,
+    void Function()? onExtraFound,
     required CancelSignal cancel,
   }) async {
     SourceException? failure;
@@ -187,7 +200,13 @@ class AvailabilityFinder {
     }, onError: (Object error, StackTrace stack) {
       if (!first.isCompleted) first.completeError(error, stack);
     }));
-    return first.future;
+    // Записуємо лише переможця, щоб пізні відповіді не змінювали плитку.
+    final result = await first.future;
+    if (result != null && !cancel.isCancelled) {
+      await _store.saveAvailability(title, result.releases);
+      if (!cancel.isCancelled) onExtraFound?.call();
+    }
+    return result;
   }
 
   /// Роздачі фільму, якщо одну з них зараз роздають щонайменше [minSeeders]

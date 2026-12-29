@@ -10,6 +10,7 @@ import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/sources/uakino_source.dart';
 import 'package:toloka_client/storage/library_store.dart';
+import 'package:toloka_client/ui/common/catalog_tile.dart';
 import 'package:toloka_client/ui/title/title_page.dart';
 
 import 'pump_app.dart';
@@ -40,6 +41,47 @@ class _UAKino extends UaKinoSource {
 }
 
 void main() {
+  testWidgets('після повернення з деталей замість замка видно якість', (tester) async {
+    final db = memoryDatabase();
+    addTearDown(db.close);
+    final title = parseTmdbSearch(jsonEncode({
+      'results': [
+        {
+          'id': 42,
+          'media_type': 'movie',
+          'title': 'Wonka',
+          'original_title': 'Wonka',
+          'release_date': '2023-12-01',
+        },
+      ],
+    })).single;
+    final store = LibraryStore(db);
+    await store.saveAvailability(title, const []);
+    final extra = _UAKino()..available = true;
+    await pumpApp(tester, sources: [const DemoSource(), extra], database: db);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        body: SizedBox(
+          width: 160,
+          child: CatalogTile(title: title, heroPrefix: 'test'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final tile = find.byType(CatalogTile);
+    expect(find.descendant(of: tile, matching: find.byType(LockedImage)), findsOneWidget);
+    expect(extra.calls, 0);
+    await tester.tap(find.text('Wonka'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReleaseRow), findsOneWidget);
+    expect((await store.availability(title))?.single.source, 'uakino');
+    nav.pop();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: tile, matching: find.byType(LockedImage)), findsNothing);
+    expect(find.descendant(of: tile, matching: find.text('1080p')), findsOneWidget);
+  });
+
   testWidgets('перевірка з картки повторює запит до UAKino', (tester) async {
     final db = memoryDatabase();
     addTearDown(db.close);
