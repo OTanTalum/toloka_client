@@ -475,6 +475,16 @@ class CatalogRequest {
   int get hashCode => Object.hash(title.kind, title.id);
 }
 
+/// Фільм каталогу для знайденої на трекерах групи. null — TMDB його не впізнав.
+final catalogTitleProvider = FutureProvider.autoDispose
+    .family<TmdbTitle?, ArtworkRequest>((ref, request) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+          .watch(tmdbProvider)
+          ?.findTitle(request.group, cancel: cancel);
+    }, retry: (_, _) => null);
+
 /// Роздачі фільму з каталогу; null — їх немає. Помилка — невідомо.
 /// Перевіряє, лише доки плитка на екрані.
 final availabilityProvider = FutureProvider.autoDispose

@@ -417,6 +417,29 @@ void main() {
     expect([for (final r in roles) r.title.title], ['Big', 'Small']);
   });
 
+  test('роздача під іншою назвою приєднується за номером у TMDB', () {
+    final jaguar = catalog('Ягуар', '1996-10-09', original: 'Le Jaguar');
+    final groups = groupReleases([
+      for (final title in [
+        'Ягуар (1996) 1080p Ukr',
+        'Jaguar 1996 720p',
+        'Panther 1996 720p',
+      ])
+        describeRelease(
+          id: title,
+          source: 'a',
+          title: title,
+          sourceUrl: Uri.https('a.test'),
+        ),
+    ]);
+    final (:titles, :others) = mergeMatches(
+      matchCatalog([jaguar], groups),
+      (group) => group.name == 'Jaguar' ? jaguar : null,
+    );
+    expect(titles.single.group?.releases, hasLength(2));
+    expect(others.single.name, 'Panther');
+  });
+
   test('роздачі розкладаються за фільмами каталогу, решта лишається', () {
     var id = 0;
     Release release(String title) => describeRelease(

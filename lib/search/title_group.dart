@@ -6,7 +6,7 @@ import 'title_parser.dart';
 /// Один фільм або серіал і всі його роздачі. Самі роздачі лишаються окремими.
 class TitleGroup {
   TitleGroup._(this.releases, this.keys)
-    : names = parseNames(releases.first.title),
+    : names = _namesOf(releases),
       _year = null,
       _kind = null;
 
@@ -25,6 +25,13 @@ class TitleGroup {
              kind == TitleKind.series ? 'series:$words' : 'name:$words|$year',
          'catalog:${kind.name}:${names.first}|$year',
        };
+
+  /// Українська назва зрозуміліша, навіть якщо її роздача не перша.
+  static List<String> _namesOf(List<Release> releases) {
+    final all = releases.map((r) => parseNames(r.title));
+    return all.where((names) => _cyrillic.hasMatch(names.first)).firstOrNull ??
+        all.first;
+  }
 
   final int? _year;
   final TitleKind? _kind;
@@ -103,13 +110,23 @@ class TitleGroup {
       .fold(null, (best, v) => best == null || v.index > best.index ? v : best);
 }
 
+final _cyrillic = RegExp('[а-яіїєґ]', caseSensitive: false);
+
 typedef _Draft = ({int order, List<Release> releases, Set<String> keys});
 
 /// Групує роздачі за номером фільму на сайті або за назвою та роком.
 /// Без року й номера роздача лишається сама: однакові назви мають і ремейки.
 /// Серіал збирається за самою назвою, бо роки сезонів різні.
 List<TitleGroup> groupReleases(Iterable<Release> releases) {
-  final unique = {for (final r in releases) (r.source, r.id): r}.values;
+  final latest = <(String, String), Release>{};
+  for (final r in releases) {
+    // Свіжа відповідь сайту не знає номера, який роздачі дав [mergeTitles].
+    final known = latest[(r.source, r.id)]?.titleId;
+    latest[(r.source, r.id)] = r.titleId == null && known != null
+        ? r.withTitleId(known)
+        : r;
+  }
+  final unique = latest.values;
   final idsByName = <String, Set<String>>{};
   for (final release in unique) {
     if (release.titleId case final id?) {
@@ -151,6 +168,43 @@ List<TitleGroup> groupReleases(Iterable<Release> releases) {
         List.unmodifiable(g.releases..sort(compareReleases)),
         Set.unmodifiable(g.keys),
       ),
+  ];
+}
+
+/// Об'єднує групи, для яких [identity] дає те саме, наприклад номер у TMDB:
+/// один сайт пише «Ягуар», інший «Jaguar». null — невідомо.
+///
+/// Роздачі отримують спільний номер фільму, тож лишаються разом і після
+/// збереження чи нового пошуку. Різним номерам самого сайту віримо більше.
+List<TitleGroup> mergeTitles(
+  List<TitleGroup> groups,
+  Object? Function(TitleGroup) identity,
+) {
+  final same = <Object, List<TitleGroup>>{};
+  for (final group in groups) {
+    final id = identity(group);
+    if (id != null && group.releases.isNotEmpty) {
+      same.putIfAbsent(id, () => []).add(group);
+    }
+  }
+  final merged = <TitleGroup, TitleGroup?>{};
+  for (final MapEntry(key: id, value: parts) in same.entries) {
+    if (parts.length < 2) continue;
+    final releases = [for (final part in parts) ...part.releases];
+    final numbers = {for (final r in releases) ?r.titleId};
+    if (numbers.length > 1) continue;
+    final number = numbers.firstOrNull ?? 'tmdb:$id';
+    final whole = groupReleases([
+      for (final r in releases) r.withTitleId(number),
+    ]);
+    merged[parts.first] = whole.single;
+    for (final part in parts.skip(1)) {
+      merged[part] = null;
+    }
+  }
+  return [
+    for (final group in groups)
+      if (merged.containsKey(group)) ?merged[group] else group,
   ];
 }
 

@@ -108,6 +108,9 @@ final _nameEnd = [
     r'(?:2160|1080|720|576|480)[piр]?|4k|uhd|(?:bd|web|dvd|hd)-?(?:rip|remux|dl)',
   ),
 ];
+
+/// Утопія пише іншу назву через AKA: «Jaguar AKA Le jaguar».
+final _nameSeparator = RegExp(r'\s*[/|]\s*|\s+(?:AKA|aka|a\.k\.a\.)\s+');
 final _brackets = _rx(r'[(\[][^)\]]*[)\]]');
 final _nameEdges = _rx(r'^[^\p{L}\p{N}]+|[^\p{L}\p{N}!?.]+$');
 
@@ -127,8 +130,7 @@ List<String> parseNames(String title) {
     }
   }
   final names = {
-    for (final part
-        in head.replaceAll(_brackets, ' ').split(RegExp(r'\s*[/|]\s*')))
+    for (final part in head.replaceAll(_brackets, ' ').split(_nameSeparator))
       _withoutSeasons(part)
           .replaceAll(_nameEdges, '')
           .replaceAll(RegExp(r'\s+'), ' '),
