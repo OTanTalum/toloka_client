@@ -58,6 +58,7 @@ dependencies:
   screen_brightness_platform_interface: ^2.1.2
   url_launcher: ^6.3.3
   volume_controller: ^3.7.1
+  xml: ^7.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
