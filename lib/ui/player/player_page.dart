@@ -11,6 +11,7 @@ import '../../log.dart';
 import '../../search/models.dart';
 import '../../search/title_group.dart';
 import '../../search/title_parser.dart';
+import '../../sources/archive_source.dart';
 import '../../sources/release_source.dart';
 import '../../storage/library_store.dart';
 import '../../together/room_session.dart';
@@ -283,7 +284,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final data = await ref.read(torrentLoaderProvider)(widget.release);
     if (!mounted) return;
     setState(() => _message = 'Читаємо список файлів…');
-    final videos = await _film.open(data);
+    final files = await _film.open(data);
+    final videos = widget.release.source == ArchiveSource.sourceId
+        ? withoutCopies(files)
+        : files;
     if (!mounted) return;
     // Доки тут був збій, решта могла ввімкнути іншу серію.
     if (_room.session case final session?) {

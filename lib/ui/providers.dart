@@ -16,6 +16,7 @@ import '../search/known_searches.dart';
 import '../search/models.dart';
 import '../search/search_service.dart';
 import '../search/title_group.dart';
+import '../sources/archive_source.dart';
 import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
 import '../sources/catalog.dart';
@@ -68,6 +69,7 @@ final sourcesProvider = Provider<List<ReleaseSource>>(
           UtpSource(_site(ref, utpBase, 'utp_cookies')),
           TolokaSource(_site(ref, tolokaBase, 'toloka_cookies')),
           MazepaSource(_site(ref, mazepaBase, 'mazepa_cookies')),
+          ArchiveSource(ref.watch(dioProvider)),
         ],
 );
 
@@ -264,6 +266,16 @@ final detailsProvider = FutureProvider.autoDispose
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       return await ref.watch(tmdbProvider)?.findDetails(group, cancel: cancel);
+    }, retry: _retryCatalog);
+
+/// null — ще шукаємо, немає в Україні або немає ключа.
+final watchServicesProvider = FutureProvider.autoDispose
+    .family<WatchServices?, TitleGroup>((ref, group) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref
+          .watch(tmdbProvider)
+          ?.findWatchServices(group, cancel: cancel);
     }, retry: _retryCatalog);
 
 final castProvider = FutureProvider.autoDispose

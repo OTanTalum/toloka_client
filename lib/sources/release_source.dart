@@ -43,6 +43,12 @@ abstract interface class ScreenshotSource implements ReleaseSource {
   });
 }
 
+/// Джерело, де є лише частина фільмів. Його «немає» не означає, що фільму
+/// немає ніде, а про решту питати його не варто.
+abstract interface class PartialSource implements ReleaseSource {
+  bool mayHave({required TitleKind kind, required int year});
+}
+
 /// Джерело, яке віддає найновіші роздачі без назви у запиті.
 abstract interface class LatestSource implements ReleaseSource {
   Future<SourcePage> latest({required CancelSignal cancel});

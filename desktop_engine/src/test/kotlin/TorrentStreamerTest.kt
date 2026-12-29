@@ -1,14 +1,19 @@
 package io.github.otantalum.toloka_client
 
 import org.junit.jupiter.api.io.TempDir
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
 import java.io.File
 import java.io.InputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.URI
 import java.security.KeyStore
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
@@ -125,6 +130,14 @@ class TorrentStreamerTest {
         }
 
     @Test
+    fun `наступні відрізки не чекають, доки роздавач помітить закрите з'єднання`() =
+        Swarm(File(root, "seed"), 220 * MB, lagMillis = 500).use { seed ->
+            val streamer = streamer(200 * MB)
+            assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream)
+            streamer.close()
+        }
+
+    @Test
     fun `адреса учасника розбирається зі схемою і без неї`() {
         for (ip in listOf("tcp://10.0.0.1:51413", "10.0.0.1:51413")) {
             val endpoint = PieceStore.endpointOf(ip)!!
@@ -194,6 +207,46 @@ class TorrentStreamerTest {
             } finally {
                 HttpsURLConnection.setDefaultSSLSocketFactory(usual)
             }
+        }
+    }
+
+    @Test
+    fun `фільм качається з вебджерела через https, навіть коли його ніхто не роздає`() {
+        val tls = selfSigned()
+        val usual = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val requests = AtomicInteger()
+        val directory = File(root, "seed")
+        // Як Internet Archive: перша адреса лише переспрямовує на сервер із файлом.
+        val site = HttpsServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
+        site.httpsConfigurator = HttpsConfigurator(tls)
+        site.executor = Executors.newCachedThreadPool()
+        site.createContext("/download/") { exchange ->
+            exchange.responseHeaders.add("Location", "/items/" + exchange.requestURI.rawPath.removePrefix("/download/"))
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        site.createContext("/items/") { exchange ->
+            requests.incrementAndGet()
+            val file = File(directory, exchange.requestURI.path.removePrefix("/items/"))
+            val (from, to) = exchange.requestHeaders.getFirst("Range").removePrefix("bytes=").split('-').map(String::toLong)
+            val body = RandomAccessFile(file, "r").use { it.seek(from); ByteArray((to - from + 1).toInt()).also(it::readFully) }
+            exchange.responseHeaders.add("Content-Range", "bytes $from-$to/${file.length()}")
+            exchange.sendResponseHeaders(206, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        site.start()
+        HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
+        try {
+            val seed = Swarm(directory, 20 * MB, webSeed = "https://127.0.0.1:${site.address.port}/download/")
+            // Лишається тільки вебджерело.
+            seed.close()
+            val streamer = streamer()
+            assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream)
+            assertTrue(requests.get() > 0)
+            streamer.close()
+        } finally {
+            HttpsURLConnection.setDefaultSSLSocketFactory(usual)
+            site.stop(0)
         }
     }
 

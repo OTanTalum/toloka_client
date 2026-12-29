@@ -63,6 +63,14 @@ class FakeSite extends DemoSource {
   }
 }
 
+/// Архів старого кіно: без входу, але лише до 1930 року.
+class OldFilms extends FakeSite implements PartialSource {
+  OldFilms(List<String> titles) : super('old', titles);
+
+  @override
+  bool mayHave({required TitleKind kind, required int year}) => year <= 1930;
+}
+
 Matcher failsWith(SourceStatus status) =>
     throwsA(isA<SourceException>().having((e) => e.status, 'status', status));
 
@@ -451,5 +459,23 @@ void main() {
     expect(reason('2026-12-15', null), MissingReason.none);
     expect(reason('2027-05-01', null), MissingReason.upcoming);
     expect(reason(null, null), MissingReason.none);
+  });
+
+  test('архів старого кіно не замінює входу в трекер', () async {
+    final tracker = FakeSite('a', [])..failure = SourceStatus.authRequired;
+    final old = OldFilms(['The General (1926) DVDRip']);
+    final both = finder([tracker, old]);
+    // Нового фільму там бути не може, тож і питати нема чого.
+    await expectLater(
+      find(both, catalog('Dune', '2021-01-01')),
+      failsWith(SourceStatus.authRequired),
+    );
+    expect(old.queries, isEmpty);
+    // «Немає» від архіву не означає, що фільму немає на трекері.
+    await expectLater(
+      find(both, catalog('Wings', '1927-01-01')),
+      failsWith(SourceStatus.authRequired),
+    );
+    expect(await find(both, catalog('The General', '1926-01-01')), isNotNull);
   });
 }

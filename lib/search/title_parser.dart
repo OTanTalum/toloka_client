@@ -151,8 +151,12 @@ final _videoSource = _word(
   r'(?:bd|br|web|dvd|hd|tv|sat)-?(?:rip|remux|dl)|blu-?ray|remux|hdtv|dvd[59]?',
 );
 
+/// Джерела, де є лише фільми, а якості в назві немає.
+const _filmsOnly = {'archive'};
+
 /// Трекери мають і книжки, музику та ігри з тими самими назвами.
 bool isVideo(Release release) =>
+    _filmsOnly.contains(release.source) ||
     release.quality != null ||
     _videoSource.hasMatch(release.title.toLowerCase());
 

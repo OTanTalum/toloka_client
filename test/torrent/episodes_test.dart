@@ -68,4 +68,17 @@ void main() {
     expect(episodeLabel('show_s2_e010.mkv'), 'Сезон 2, серія 10');
     expect(episodeLabel('Серія 2.mkv'), 'Серія 2.mkv');
   });
+
+  test('з копій Internet Archive лишається одна', () {
+    List<String> kept(List<String> paths, [Map<String, int>? sizes]) => [
+      for (final v in withoutCopies(videos(paths, sizes: sizes))) v.path,
+    ];
+    expect(
+      kept(['a.mpeg', 'a.mp4', 'a_512kb.mp4', 'a.ogv'], {'a.mpeg': 3000}),
+      ['a.mp4'],
+    );
+    expect(kept(['a.avi', 'a_512kb.mp4'], {'a.avi': 3000}), ['a.avi']);
+    expect(kept(['a.mp4', 'a.ia.mp4'], {'a.mp4': 3000}), ['a.mp4']);
+    expect(kept(['частина 1.mp4', 'частина 2.mp4']), hasLength(2));
+  });
 }
