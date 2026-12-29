@@ -31,6 +31,7 @@ import '../sources/tmdb.dart';
 import '../sources/toloka_source.dart';
 import '../sources/uakino_source.dart';
 import '../sources/utp_source.dart';
+import '../sources/video_index_source.dart';
 import '../sources/yts_source.dart';
 import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
@@ -86,10 +87,14 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
   return [
     if (settings.uaKino) UaKinoSource(dio),
     if (settings.yts) YtsSource(dio),
+    for (final index in VideoIndex.values)
+      if (settings.indexes.contains(index.key)) VideoIndexSource(dio, index),
     if (settings.myBit) MyBitSource(dio),
     if (settings.server case final server?)
       for (final entry in settings.selected.entries)
-        if (!settings.yts || entry.value != 'YTS')
+        if ((!settings.yts || entry.value != 'YTS') &&
+            !VideoIndex.values.any((index) =>
+                settings.indexes.contains(index.key) && entry.value == index.label))
           JackettSource(dio, server, entry.key, entry.value),
   ];
 });
@@ -442,6 +447,7 @@ bool _isExtra(ReleaseSource source) =>
     source is JackettSource ||
     source is MyBitSource ||
     source is UaKinoSource ||
+    source is VideoIndexSource ||
     source is YtsSource;
 
 final availabilityFinderProvider = Provider(

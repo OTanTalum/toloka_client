@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sources/jackett_source.dart';
 import '../../sources/release_source.dart';
+import '../../sources/video_index_source.dart';
 import '../providers.dart';
 import 'external_settings.dart';
 
@@ -39,6 +40,7 @@ class _EditorState extends ConsumerState<_Editor> {
   late final _url = TextEditingController(text: widget.initial.server?.base.toString());
   late final _key = TextEditingController(text: widget.initial.server?.key);
   late bool _uaKino = widget.initial.uaKino;
+  late final _indexes = widget.initial.indexes.toSet();
   late bool _yts = widget.initial.yts;
   late bool _myBit = widget.initial.myBit;
   late Jackett? _server = widget.initial.server;
@@ -95,6 +97,7 @@ class _EditorState extends ConsumerState<_Editor> {
     setState(() => _busy = true);
     try {
       await ref.read(externalProvider.notifier).save(ExternalConfig(
+        indexes: Set.unmodifiable(_indexes),
         myBit: _myBit, yts: _yts, uaKino: _uaKino, server: _server,
         selected: {for (final id in _selected) id: _options[id]!},
       ));
@@ -133,6 +136,24 @@ class _EditorState extends ConsumerState<_Editor> {
           value: _yts,
           onChanged: _busy ? null : (v) => setState(() => _yts = v),
         ),
+        for (final index in VideoIndex.values)
+          SwitchListTile(
+            title: Text(index.label),
+            subtitle: Text(switch (index) {
+              VideoIndex.eztv => 'Серіали · пошук через TVmaze та EZTV',
+              VideoIndex.nyaa => 'Аніме · через Knaben',
+              VideoIndex.one337 => 'Фільми й серіали · частина каталогу через Knaben',
+              VideoIndex.pirateBay => 'Фільми й серіали · через Knaben',
+            }),
+            value: _indexes.contains(index.key),
+            onChanged: _busy ? null : (on) => setState(() {
+              if (on) {
+                _indexes.add(index.key);
+              } else {
+                _indexes.remove(index.key);
+              }
+            }),
+          ),
         const Divider(),
         Text('Jackett', style: Theme.of(context).textTheme.titleLarge),
         const Text('Додайте трекери у власний Jackett. Запити пошуку отримають '
