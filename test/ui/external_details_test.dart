@@ -72,7 +72,7 @@ void main() {
     final tile = find.byType(CatalogTile);
     expect(find.descendant(of: tile, matching: find.byType(LockedImage)), findsOneWidget);
     expect(extra.calls, 0);
-    await tester.tap(find.text('Wonka'));
+    await tester.tap(find.descendant(of: tile, matching: find.byType(LockedImage)));
     await tester.pumpAndSettle();
     expect(find.byType(ReleaseRow), findsOneWidget);
     expect((await store.availability(title))?.single.source, 'uakino');
