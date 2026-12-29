@@ -10,8 +10,9 @@ final externalProvider = AsyncNotifierProvider<ExternalSettings, ExternalConfig>
 );
 
 class ExternalConfig {
-  const ExternalConfig({this.myBit = false, this.server, this.selected = const {}});
+  const ExternalConfig({this.myBit = false, this.uaKino = false, this.server, this.selected = const {}});
   final bool myBit;
+  final bool uaKino;
   final Jackett? server;
   final Map<String, String> selected;
 }
@@ -25,6 +26,7 @@ class ExternalSettings extends AsyncNotifier<ExternalConfig> {
     if (raw == null) return const ExternalConfig();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     return ExternalConfig(
+      uaKino: data['uaKino'] == true,
       myBit: data['myBit'] == true,
       server: data['base'] == null ? null :
           Jackett(jackettBase(data['base'] as String), data['key'] as String),
@@ -33,8 +35,9 @@ class ExternalSettings extends AsyncNotifier<ExternalConfig> {
   }
 
   Future<void> save(ExternalConfig value) async {
-    await _store.write(value.server == null && !value.myBit ? null : jsonEncode({
+    await _store.write(value.server == null && !value.myBit && !value.uaKino ? null : jsonEncode({
       'myBit': value.myBit,
+      'uaKino': value.uaKino,
       'base': value.server?.base.toString(),
       'key': value.server?.key,
       'selected': value.selected,

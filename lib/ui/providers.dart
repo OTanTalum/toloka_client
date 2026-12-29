@@ -29,6 +29,7 @@ import '../sources/release_source.dart';
 import '../sources/site_client.dart';
 import '../sources/tmdb.dart';
 import '../sources/toloka_source.dart';
+import '../sources/uakino_source.dart';
 import '../sources/utp_source.dart';
 import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
@@ -82,6 +83,7 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
   if (settings == null) return const [];
   final dio = ref.watch(dioProvider);
   return [
+    if (settings.uaKino) UaKinoSource(dio),
     if (settings.myBit) MyBitSource(dio),
     if (settings.server case final server?)
       for (final entry in settings.selected.entries)
@@ -447,7 +449,7 @@ final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(
     ref.watch(libraryStoreProvider),
     // Не розсилати запити для кожної плитки TMDB усім індексаторам.
-    ref.watch(sourcesProvider).where((s) => s is! JackettSource && s is! MyBitSource).toList(),
+    ref.watch(sourcesProvider).where((s) => s is! JackettSource && s is! MyBitSource && s is! UaKinoSource).toList(),
     known: ref.watch(knownSearchesProvider),
   ),
 );

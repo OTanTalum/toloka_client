@@ -12,6 +12,9 @@ import '../../sources/availability.dart';
 import '../../sources/catalog.dart';
 import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
+import '../../sources/uakino_source.dart';
+import '../../torrent/own_torrents.dart';
+import '../../torrent/torrent_data.dart';
 import '../common/catalog_tile.dart';
 import '../common/device.dart';
 import '../common/focus_cue.dart';
@@ -29,7 +32,6 @@ import 'catalog_page.dart';
 import 'filter_sheet.dart';
 import 'search_state.dart';
 import 'sort_chip.dart';
-import 'web_catalogs.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
@@ -58,10 +60,43 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   void dispose() {
+    _opening?.cancel();
     _text.dispose();
     _filtersFocus.dispose();
     _textFocus.dispose();
     super.dispose();
+  }
+
+  CancelSignal? _opening;
+
+  Future<void> _openUaKino(String id) async {
+    final cancel = CancelSignal();
+    _opening = cancel;
+    try {
+      final source = UaKinoSource(ref.read(dioProvider));
+      final link = Uri.https('uakino.best', '/download/$id/torrent/');
+      final data = await source.loadTorrent(
+        Release(id: id, source: source.id, title: 'UAKino', sourceUrl: link),
+        cancel: cancel,
+      );
+      if (!mounted || cancel.isCancelled) return;
+      if (data is! TorrentFileData || data.bytes.length > OwnTorrents.maxBytes) {
+        throw const FormatException();
+      }
+      final release = ownRelease(data);
+      await ref.read(ownTorrentsProvider).save(release, data.bytes);
+      if (!mounted || cancel.isCancelled) return;
+      _text.clear();
+      await ref.watchRelease(groupReleases([release]).single, release);
+    } catch (_) {
+      if (mounted && !cancel.isCancelled) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Не вдалося відкрити торент UAKino. Перевірте посилання або виберіть завантажений .torrent.'),
+        ));
+      }
+    } finally {
+      if (identical(_opening, cancel)) _opening = null;
+    }
   }
 
   void _submit([String? query]) {
@@ -75,6 +110,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       _textFocus.unfocus();
     }
     final title = _text.text.trim();
+    _opening?.cancel();
+    // Пряме посилання не потрапляє до інших трекерів, TMDB та історії пошуку.
+    final id = uaKinoId(title);
+    if (id != null) {
+      unawaited(_openUaKino(id));
+      return;
+    }
     setState(() {
       _late.clear();
       _remembered.clear();
@@ -198,11 +240,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     _filtersFocus.requestFocus();
                     showFilters(context);
                   },
-                ),
-                ActionChip(
-                  avatar: const ChipIcon(Icons.language),
-                  label: const Text('Вебсайти'),
-                  onPressed: () => showWebCatalogs(ref, _text.text),
                 ),
                 SortChip(
                   options: [

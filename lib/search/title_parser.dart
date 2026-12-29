@@ -152,7 +152,7 @@ final _videoSource = _word(
 );
 
 /// Джерела, де є лише фільми, а якості в назві немає.
-const _filmsOnly = {'archive', 'mybit'};
+const _filmsOnly = {'archive', 'mybit', 'uakino'};
 
 /// Трекери мають і книжки, музику та ігри з тими самими назвами.
 bool isVideo(Release release) =>

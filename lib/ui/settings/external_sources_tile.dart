@@ -16,7 +16,7 @@ class ExternalSourcesTile extends ConsumerWidget {
       leading: const Icon(Icons.travel_explore),
       title: const Text('Додаткові джерела'),
       subtitle: Text(config.hasError ? 'Помилка захищеного сховища' :
-          'myBit та Jackett · підключено ${ref.watch(externalSourcesProvider).length}'),
+          'myBit, UAKino, Jackett · підключено ${ref.watch(externalSourcesProvider).length}'),
       trailing: const Icon(Icons.chevron_right),
       onTap: config.value == null ? null : () {
         Navigator.of(context).push(MaterialPageRoute<void>(
@@ -38,6 +38,7 @@ class _Editor extends ConsumerStatefulWidget {
 class _EditorState extends ConsumerState<_Editor> {
   late final _url = TextEditingController(text: widget.initial.server?.base.toString());
   late final _key = TextEditingController(text: widget.initial.server?.key);
+  late bool _uaKino = widget.initial.uaKino;
   late bool _myBit = widget.initial.myBit;
   late Jackett? _server = widget.initial.server;
   late Map<String, String> _options = widget.initial.selected;
@@ -93,7 +94,7 @@ class _EditorState extends ConsumerState<_Editor> {
     setState(() => _busy = true);
     try {
       await ref.read(externalProvider.notifier).save(ExternalConfig(
-        myBit: _myBit, server: _server,
+        myBit: _myBit, uaKino: _uaKino, server: _server,
         selected: {for (final id in _selected) id: _options[id]!},
       ));
       if (mounted) Navigator.of(context).pop();
@@ -118,6 +119,12 @@ class _EditorState extends ConsumerState<_Editor> {
           subtitle: const Text('Український архів · без акаунта'),
           value: _myBit,
           onChanged: _busy ? null : (v) => setState(() => _myBit = v),
+        ),
+        SwitchListTile(
+          title: const Text('UAKino'),
+          subtitle: const Text('Пошук торентів за назвою. Пряме посилання на торент можна вставити в поле пошуку.'),
+          value: _uaKino,
+          onChanged: _busy ? null : (v) => setState(() => _uaKino = v),
         ),
         const Divider(),
         Text('Jackett', style: Theme.of(context).textTheme.titleLarge),
