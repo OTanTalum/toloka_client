@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../search/models.dart';
 import '../../search/sorting.dart';
 import '../../search/title_group.dart';
+import '../../search/title_parser.dart';
 import '../../sources/availability.dart';
 import '../../sources/catalog.dart';
 import '../../sources/release_source.dart';
@@ -43,6 +44,9 @@ class SearchPage extends ConsumerStatefulWidget {
 class _SearchPageState extends ConsumerState<SearchPage> {
   /// Кожен фільм — запит до TMDB, тож дуже довгу видачу варто звузити назвою.
   static const _factsLimit = 100;
+
+  /// Скільки груп, яких каталог не знайшов за назвою, упізнати за номером.
+  static const _identifyLimit = 30;
 
   /// Непоміченого фільму може бути десятки, а нижче ще є роздачі.
   static const _missingLimit = 12;
@@ -463,10 +467,21 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final catalog = ref.watch(catalogSearchProvider(state.title));
     // Спершу каталог: знайдене на трекерах лише доповнює його.
     if (catalog.isLoading && !catalog.hasValue) return [_message('Шукаємо…')];
-    final matched = matchCatalog(
+    var matched = matchCatalog(
       catalog.value ?? const [],
       groupReleases(result.releases),
     );
+    if (result.isComplete) {
+      // Роздача під іншою назвою того самого фільму: «Jaguar» і «Ягуар».
+      final asked = {
+        for (final group in matched.others.take(_identifyLimit))
+          if (group.releases.any(isVideo))
+            group: ref
+                .watch(catalogTitleProvider(ArtworkRequest(group)))
+                .value,
+      };
+      matched = mergeMatches(matched, (group) => asked[group]);
+    }
     // З фільтрами видно лише частину роздач.
     if (result.isComplete && state.filters.isEmpty) _remember(matched.titles);
     final (:titles, checking: checkingTitles) = _arrangeTitles(

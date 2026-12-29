@@ -41,6 +41,8 @@ void main() {
       '1917 (2019) 1080p': ['1917'],
       'Severance S02E04 1080p': ['Severance'],
       'Тіні забутих предків': ['Тіні забутих предків'],
+      'Jaguar AKA Le jaguar 1996 1080p WEB-DL': ['Jaguar', 'Le jaguar'],
+      'AKA (2023) 1080p': ['AKA'],
     };
     cases.forEach((title, names) => expect(parseNames(title), names));
   });
@@ -75,6 +77,51 @@ void main() {
     expect(show.seasons, (first: 1, last: 3));
     expect(show.seasonNumbers, [1, 2, 3]);
     expect({for (final r in show.releasesOf(2)) r.id}, {'3', '4'});
+  });
+
+  test('інша назва після AKA збирає роздачі разом', () {
+    final group = groupReleases([
+      release('1', 'Jaguar AKA Le jaguar 1996 1080p WEB-DL'),
+      release('2', 'Ягуар / Le Jaguar (1996) 1080p', source: 'b'),
+    ]).single;
+    expect(group.names, ['Ягуар', 'Le Jaguar']);
+  });
+
+  test('різні назви об’єднує номер, і нова відповідь сайту їх не розділяє', () {
+    final jaguar = release('1', 'Jaguar 1996 1080p', titleId: 'x:7');
+    final yahuar = release('2', 'Ягуар (1996) 1080p', source: 'b');
+    final other = release('3', 'Дюна (1996) 1080p', source: 'b');
+    final merged = mergeTitles(
+      groupReleases([jaguar, other, yahuar]),
+      (g) => g.name == 'Дюна' ? 'film:2' : 'film:1',
+    );
+    expect(
+      [
+        for (final g in merged) {for (final r in g.releases) r.id},
+      ],
+      [
+        {'1', '2'},
+        {'3'},
+      ],
+    );
+    expect(merged.first.name, 'Ягуар');
+    // Сторінка фільму додає свіжі роздачі до вже відомих.
+    final again = groupReleases([
+      ...merged.first.releases,
+      jaguar,
+      yahuar,
+      release('4', 'Ягуар (1996) 720p', source: 'b'),
+    ]);
+    expect(again.single.releases, hasLength(3));
+  });
+
+  test('різним номерам самого сайту віримо більше', () {
+    final groups = groupReleases([
+      release('1', 'Jaguar 1996 1080p', titleId: 'x:7'),
+      release('2', 'Ягуар (1996) 1080p', titleId: 'x:8'),
+    ]);
+    expect(mergeTitles(groups, (_) => 'film:1'), hasLength(2));
+    expect(mergeTitles(groups, (_) => null), hasLength(2));
   });
 
   test('серіали з однією назвою, але різними номерами не зливаються', () {

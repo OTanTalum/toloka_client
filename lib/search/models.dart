@@ -112,10 +112,29 @@ class Release {
   final Uri? torrentUrl;
 
   /// Номер фільму на сайті джерела, спільний для всіх його роздач.
+  /// Після [mergeTitles] буває й на роздачах інших сайтів.
   final String? titleId;
 
   /// Календарна дата публікації роздачі.
   final DateTime? addedOn;
+
+  Release withTitleId(String titleId) => Release(
+    id: id,
+    source: source,
+    title: title,
+    sourceUrl: sourceUrl,
+    year: year,
+    seasons: seasons,
+    kind: kind,
+    quality: quality,
+    ukrainian: ukrainian,
+    sizeBytes: sizeBytes,
+    seeders: seeders,
+    previewUrl: previewUrl,
+    torrentUrl: torrentUrl,
+    titleId: titleId,
+    addedOn: addedOn,
+  );
 }
 
 class SearchQuery {

@@ -288,6 +288,43 @@ typedef CatalogMatch = ({TmdbTitle title, TitleGroup? group});
   );
 }
 
+/// Додає до [matched] групи, які збіглися з фільмом не назвою, а номером у
+/// TMDB: [identify] каже, що це за фільм. null — невідомо.
+({List<CatalogMatch> titles, List<TitleGroup> others}) mergeMatches(
+  ({List<CatalogMatch> titles, List<TitleGroup> others}) matched,
+  TmdbTitle? Function(TitleGroup) identify,
+) {
+  String key(TmdbTitle title) => '${title.kind.name}:${title.id}';
+  final others = <String, List<TitleGroup>>{};
+  final ids = <TitleGroup, String>{};
+  final listed = {for (final (:title, group: _) in matched.titles) key(title)};
+  for (final group in matched.others) {
+    if (identify(group) case final title?) {
+      ids[group] = key(title);
+      others.putIfAbsent(key(title), () => []).add(group);
+    }
+  }
+  final left = {...matched.others};
+  final titles = <CatalogMatch>[];
+  for (final (:title, :group) in matched.titles) {
+    final parts = [?group, ...?others[key(title)]];
+    final merged = mergeTitles(parts, (_) => key(title));
+    // Якщо сайт дав різні номери, решта лишається окремими плитками.
+    if (merged.length == 1) left.removeAll(parts);
+    titles.add((
+      title: title,
+      group: merged.length == 1 ? merged.single : group,
+    ));
+  }
+  return (
+    titles: titles,
+    others: mergeTitles(
+      [...left],
+      (group) => listed.contains(ids[group]) ? null : ids[group],
+    ),
+  );
+}
+
 final _latin = RegExp('[a-zA-Z]');
 final _punctuation = RegExp(r"[^\p{L}\p{N}'’]+", unicode: true);
 

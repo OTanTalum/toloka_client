@@ -104,6 +104,7 @@ class LibraryStore implements PageCache {
   /// Є після першого обміну історією із сервером.
   static const _shared = 'account-history';
   static const _account = 'account';
+  static const _catalogIds = 'catalog-ids';
   static const _serverUrl = 'server-url';
 
   final AppDatabase _db;
@@ -416,6 +417,20 @@ class LibraryStore implements PageCache {
       .insertOnConflictUpdate(
         PreferencesCompanion.insert(id: id, data: jsonEncode(data)),
       );
+
+  /// Номери в TMDB для новинок головної, за [TitleGroup.key].
+  /// null — TMDB такого не знає.
+  Future<Map<String, String?>> catalogIds() async =>
+      switch (await _preference(_catalogIds)) {
+        final Map<String, Object?> saved => {
+          for (final MapEntry(:key, :value) in saved.entries)
+            if (value is String?) key: value,
+        },
+        _ => {},
+      };
+
+  Future<void> saveCatalogIds(Map<String, String?> ids) =>
+      _savePreference(_catalogIds, ids);
 
   Future<List<String>> recentQueries() async {
     final rows =

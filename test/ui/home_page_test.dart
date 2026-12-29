@@ -49,6 +49,34 @@ void main() {
     expect(largePoster(other), other);
   });
 
+  testWidgets('фільм під двома назвами — одна плитка, і номер зберігається', (
+    tester,
+  ) async {
+    final db = memoryDatabase();
+    addTearDown(db.close);
+    final seen = <Uri>[];
+    Future<void> open() async {
+      await pumpApp(
+        tester,
+        sources: [_TwoNames()],
+        tmdb: fakeTmdb(seen: seen),
+        database: db,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    }
+
+    await open();
+    expect(find.text('Арракіс'), findsNothing);
+    final asked = seen.length;
+    expect(asked, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+    // Збережений номер діє вже з першого кадру, без нових запитів.
+    final store = LibraryStore(db);
+    expect((await store.catalogIds()).values, everyElement('film:1'));
+    await open();
+    expect(find.text('Арракіс'), findsNothing);
+  });
+
   testWidgets('головна має банер і ряди без введення тексту', (tester) async {
     await pumpApp(tester);
     expect(find.byType(HomeBanner), findsOneWidget);
@@ -657,4 +685,19 @@ class _OnlyFirst extends DemoSource {
   @override
   Future<SourcePage> latest({required CancelSignal cancel}) async =>
       SourcePage([demoReleases.first]);
+}
+
+/// Той самий фільм: другої назви немає в роздачі першого сайту.
+class _TwoNames extends DemoSource {
+  @override
+  Future<SourcePage> latest({required CancelSignal cancel}) async =>
+      SourcePage([
+        for (final title in ['Дюна (2021) 2160p Ukr', 'Арракіс (2021) 1080p'])
+          describeRelease(
+            id: title,
+            source: DemoSource.sourceId,
+            title: title,
+            sourceUrl: Uri.https('a.test'),
+          ),
+      ]);
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../search/models.dart';
 import '../../search/title_group.dart';
 import '../../sources/release_source.dart';
+import '../../sources/tmdb.dart';
 import '../providers.dart';
 
 /// Новинки для рядів головної.
@@ -35,10 +36,16 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
   @override
   Future<HomeState> build() async {
     final cached = await ref.watch(libraryStoreProvider).cachedList(_cacheId);
+    _ids = await ref.watch(libraryStoreProvider).catalogIds();
+    if (!ref.mounted) return const HomeState();
+    ref.onDispose(() => _identifying?.cancel());
     final groups = _group(cached?.releases ?? const []);
     final fresh =
         cached != null && DateTime.now().difference(cached.fetchedAt) < _maxAge;
-    if (fresh && groups.isNotEmpty) return HomeState(latest: groups);
+    if (fresh && groups.isNotEmpty) {
+      _identify(cached.releases);
+      return HomeState(latest: groups);
+    }
     if (groups.isEmpty) return _load(groups);
     // Збережене видно одразу, поки вантажаться новинки.
     unawaited(Future(refresh));
@@ -92,14 +99,81 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
       (a, b) => (b.addedOn ?? DateTime(0)).compareTo(a.addedOn ?? DateTime(0)),
     );
     await store.cacheList(_cacheId, releases);
+    if (ref.mounted) _identify(releases);
     return HomeState(latest: _group(releases), failures: failures);
   }
 
   /// Трекери мають і книжки, музику та ігри, у них немає якості відео.
   static bool _isVideo(Release release) => release.quality != null;
 
-  static List<TitleGroup> _group(List<Release> releases) =>
-      groupReleases(releases);
+  List<TitleGroup> _group(List<Release> releases) =>
+      mergeTitles(groupReleases(releases), (group) => _ids[group.key]);
+
+  /// Номери в TMDB за [TitleGroup.key]; null — фільму там немає.
+  Map<String, String?> _ids = {};
+  CancelSignal? _identifying;
+
+  /// Той самий фільм на різних сайтах може мати різні назви. Дізнається номери
+  /// в TMDB і збирає такі плитки разом. Відповіді зберігаються, тож питає
+  /// лише про нові фільми.
+  void _identify(List<Release> releases) {
+    final tmdb = ref.read(tmdbProvider);
+    if (tmdb == null) return;
+    _identifying?.cancel();
+    final cancel = _identifying = CancelSignal();
+    unawaited(_findIds(tmdb, releases, cancel));
+  }
+
+  Future<void> _findIds(
+    Tmdb tmdb,
+    List<Release> releases,
+    CancelSignal cancel,
+  ) async {
+    final groups = groupReleases(releases);
+    final ids = {
+      for (final group in groups)
+        if (_ids.containsKey(group.key)) group.key: _ids[group.key],
+    };
+    final unknown = [
+      for (final group in groups)
+        if (!ids.containsKey(group.key) &&
+            groups.any((other) => _maySame(group, other)))
+          group,
+    ];
+    if (unknown.isEmpty) return;
+    for (final group in unknown) {
+      try {
+        final title = await tmdb.findTitle(group, cancel: cancel);
+        ids[group.key] = title == null
+            ? null
+            : '${title.kind.name}:${title.id}';
+      } on SourceException {
+        // Спитаємо наступного разу.
+      }
+      if (cancel.isCancelled || !ref.mounted) return;
+    }
+    _ids = ids;
+    await ref.read(libraryStoreProvider).saveCatalogIds(ids);
+    if (cancel.isCancelled || !ref.mounted) return;
+    if (state.value case final current?) {
+      state = AsyncData(
+        HomeState(
+          latest: _group(releases),
+          failures: current.failures,
+          loading: current.loading,
+        ),
+      );
+    }
+  }
+
+  /// Чи варто питати TMDB: тип той самий, а роки близькі.
+  static bool _maySame(TitleGroup a, TitleGroup b) {
+    if (identical(a, b) || a.kind != b.kind) return false;
+    if (a.kind == TitleKind.series) return true;
+    final first = a.year;
+    final second = b.year;
+    return first != null && second != null && (first - second).abs() <= 1;
+  }
 }
 
 /// Що показує головна: null — і фільми, і серіали.
