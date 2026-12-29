@@ -31,6 +31,7 @@ import '../sources/tmdb.dart';
 import '../sources/toloka_source.dart';
 import '../sources/uakino_source.dart';
 import '../sources/utp_source.dart';
+import '../sources/yts_source.dart';
 import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
@@ -84,10 +85,12 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
   final dio = ref.watch(dioProvider);
   return [
     if (settings.uaKino) UaKinoSource(dio),
+    if (settings.yts) YtsSource(dio),
     if (settings.myBit) MyBitSource(dio),
     if (settings.server case final server?)
       for (final entry in settings.selected.entries)
-        JackettSource(dio, server, entry.key, entry.value),
+        if (!settings.yts || entry.value != 'YTS')
+          JackettSource(dio, server, entry.key, entry.value),
   ];
 });
 
@@ -435,11 +438,17 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
       (titles: const <TmdbTitle>[], hasMore: false);
 }
 
+bool _isExtra(ReleaseSource source) =>
+    source is JackettSource ||
+    source is MyBitSource ||
+    source is UaKinoSource ||
+    source is YtsSource;
+
 final availabilityFinderProvider = Provider(
   (ref) => AvailabilityFinder(
     ref.watch(libraryStoreProvider),
     // Не розсилати запити для кожної плитки TMDB усім індексаторам.
-    ref.watch(sourcesProvider).where((s) => s is! JackettSource && s is! MyBitSource && s is! UaKinoSource).toList(),
+    ref.watch(sourcesProvider).where((s) => !_isExtra(s)).toList(),
     known: ref.watch(knownSearchesProvider),
   ),
 );
@@ -469,6 +478,21 @@ final availabilityProvider = FutureProvider.autoDispose
       return ref
           .watch(availabilityFinderProvider)
           .find(request.title, cancel: cancel);
+    }, retry: (_, _) => null);
+
+/// Окрема перевірка для відкритого фільму. Повторне натискання
+/// створює нові черги без закешованих відповідей додаткових сайтів.
+final detailAvailabilityProvider = FutureProvider.autoDispose
+    .family<TitleGroup?, CatalogRequest>((ref, request) {
+      final extra = ref.watch(sourcesProvider).where(_isExtra).toList();
+      if (extra.isEmpty) return ref.watch(availabilityProvider(request).future);
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final primary = ref.watch(availabilityFinderProvider)
+          .find(request.title, cancel: cancel);
+      final finder = AvailabilityFinder(ref.watch(libraryStoreProvider), extra);
+      return finder.findOnOpen(request.title, primary: primary, cancel: cancel)
+          .whenComplete(cancel.cancel);
     }, retry: (_, _) => null);
 
 /// null — дата давня або невідома, тож у кіно фільм уже не йде.

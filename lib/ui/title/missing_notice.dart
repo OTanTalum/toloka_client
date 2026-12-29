@@ -21,7 +21,7 @@ class MissingPoster extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final request = CatalogRequest(title);
-    final availability = ref.watch(availabilityProvider(request));
+    final availability = ref.watch(detailAvailabilityProvider(request));
     final dates = ref.watch(releaseDatesProvider(request)).value;
     final poster = CatalogPoster(title: title);
     // Доки невідомо, замок був би передчасним.
@@ -46,7 +46,7 @@ class MissingNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final request = CatalogRequest(title);
-    final availability = ref.watch(availabilityProvider(request));
+    final availability = ref.watch(detailAvailabilityProvider(request));
     final dates = ref.watch(releaseDatesProvider(request)).value;
     final checking = availability.isLoading;
     final waiting = ref.watch(waitingProvider).value?.contains(title) ?? false;
@@ -124,6 +124,7 @@ class MissingNotice extends ConsumerWidget {
                             .forget(title);
                         if (context.mounted) {
                           ref.invalidate(availabilityProvider(request));
+                          ref.invalidate(detailAvailabilityProvider(request));
                         }
                       },
                 child: const Text('Перевірити ще раз'),
@@ -142,7 +143,7 @@ class MissingNotice extends ConsumerWidget {
   }
 
   String _reason(ReleaseDates? dates) {
-    const none = 'На підключених трекерах роздач ще немає.';
+    const none = 'Не знайшли торентів у підключених джерелах. На сайті може бути лише онлайн-перегляд.';
     final digital = dates?.digital;
     return [
       switch (MissingReason.of(title, dates, DateTime.now())) {

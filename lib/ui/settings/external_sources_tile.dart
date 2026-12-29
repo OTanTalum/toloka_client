@@ -16,7 +16,7 @@ class ExternalSourcesTile extends ConsumerWidget {
       leading: const Icon(Icons.travel_explore),
       title: const Text('Додаткові джерела'),
       subtitle: Text(config.hasError ? 'Помилка захищеного сховища' :
-          'myBit, UAKino, Jackett · підключено ${ref.watch(externalSourcesProvider).length}'),
+          'Підключено джерел: ${ref.watch(externalSourcesProvider).length}'),
       trailing: const Icon(Icons.chevron_right),
       onTap: config.value == null ? null : () {
         Navigator.of(context).push(MaterialPageRoute<void>(
@@ -39,6 +39,7 @@ class _EditorState extends ConsumerState<_Editor> {
   late final _url = TextEditingController(text: widget.initial.server?.base.toString());
   late final _key = TextEditingController(text: widget.initial.server?.key);
   late bool _uaKino = widget.initial.uaKino;
+  late bool _yts = widget.initial.yts;
   late bool _myBit = widget.initial.myBit;
   late Jackett? _server = widget.initial.server;
   late Map<String, String> _options = widget.initial.selected;
@@ -94,7 +95,7 @@ class _EditorState extends ConsumerState<_Editor> {
     setState(() => _busy = true);
     try {
       await ref.read(externalProvider.notifier).save(ExternalConfig(
-        myBit: _myBit, uaKino: _uaKino, server: _server,
+        myBit: _myBit, yts: _yts, uaKino: _uaKino, server: _server,
         selected: {for (final id in _selected) id: _options[id]!},
       ));
       if (mounted) Navigator.of(context).pop();
@@ -125,6 +126,12 @@ class _EditorState extends ConsumerState<_Editor> {
           subtitle: const Text('Пошук торентів за назвою. Пряме посилання на торент можна вставити в поле пошуку.'),
           value: _uaKino,
           onChanged: _busy ? null : (v) => setState(() => _uaKino = v),
+        ),
+        SwitchListTile(
+          title: const Text('YTS'),
+          subtitle: const Text('Фільми без Jackett · пошук за оригінальною назвою через movies-api.accel.li'),
+          value: _yts,
+          onChanged: _busy ? null : (v) => setState(() => _yts = v),
         ),
         const Divider(),
         Text('Jackett', style: Theme.of(context).textTheme.titleLarge),
@@ -176,7 +183,7 @@ class _EditorState extends ConsumerState<_Editor> {
             }),
           ),
         ExpansionTile(
-          title: Text('Підтримувані індексатори (${jackettNames.length})'),
+          title: Text('Сумісні з Jackett, підключаються окремо (${jackettNames.length})'),
           children: [Text(jackettNames.join(' · '))],
         ),
         FilledButton(onPressed: _busy ? null : _save, child: const Text('Зберегти')),

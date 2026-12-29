@@ -36,7 +36,7 @@ class CatalogTitlePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final found = ref.watch(availabilityProvider(CatalogRequest(title))).value;
+    final found = ref.watch(detailAvailabilityProvider(CatalogRequest(title))).value;
     return TitlePage(
       group:
           found ??
