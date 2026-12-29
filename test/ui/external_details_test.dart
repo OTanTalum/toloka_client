@@ -68,9 +68,15 @@ void main() {
     extra.available = true;
     await tester.tap(find.text('Перевірити ще раз'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 2));
+    // Окремі кадри для очистки кешу, очікування плитки і відповіді сайту.
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     await tester.pumpAndSettle();
     expect(extra.calls, greaterThan(1));
+    final page = tester.widget<TitlePage>(find.byType(TitlePage));
+    expect(page.group.releases.map((r) => r.source), contains('uakino'),
+        reason: tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).join(' / '));
     expect(find.byType(ReleaseRow), findsOneWidget);
     expect(find.textContaining('UAKino'), findsWidgets);
   });
