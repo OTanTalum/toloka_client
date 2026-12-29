@@ -17,6 +17,7 @@ import '../../together/room_session.dart';
 import '../../together/room_view.dart';
 import '../../torrent/episodes.dart';
 import '../../torrent/film_stream.dart';
+import '../../torrent/own_torrents.dart';
 import '../../torrent/subtitle_tracks.dart';
 import '../../torrent/torrent_player.dart';
 import '../common/device.dart';
@@ -186,6 +187,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   /// Кличе інших дивитися те, що відкрито. Повертає причину, якщо не вийшло.
   Future<String?> _startRoom() async {
+    if (widget.release.source == ownTorrentSource) {
+      return 'фільм відкрито з вашого торент-файлу, а інші його не мають';
+    }
     final player = _player;
     final file = _file;
     if (player == null || file == null || !_ready) {

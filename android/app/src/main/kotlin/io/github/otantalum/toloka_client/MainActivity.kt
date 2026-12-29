@@ -1,6 +1,7 @@
 package io.github.otantalum.toloka_client
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -11,8 +12,11 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -31,6 +35,11 @@ class MainActivity : FlutterActivity() {
     /** Фільм, відкритий у плеєрі. */
     private var film: OpenFilm? = null
     private var visible = false
+
+    /** Чекає, доки людина вибере файл. */
+    private var picking: Picking? = null
+
+    private class Picking(val maxBytes: Int, val result: MethodChannel.Result)
 
     private inner class OpenFilm(override val title: String) : DownloadService.Film {
         override var meteredAllowed = false
@@ -66,6 +75,7 @@ class MainActivity : FlutterActivity() {
                         { result.success(null) },
                         { result.error("failed", it.toString(), null) },
                     )
+                    "pickFile" -> pickFile(call.arguments as Int, result)
                     "install" -> runCatching { installUpdate(File(call.arguments as String)) }.fold(
                         { result.success(null) },
                         { result.error("failed", it.toString(), null) },
@@ -156,6 +166,49 @@ class MainActivity : FlutterActivity() {
         ),
     )
 
+    /** Віддає не більше ніж [maxBytes] з початку вибраного файлу. */
+    private fun pickFile(maxBytes: Int, result: MethodChannel.Result) {
+        picking?.result?.success(null)
+        picking = Picking(maxBytes, result)
+        // Фільтра за типом немає: файлові менеджери позначають торенти по-різному.
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        try {
+            startActivityForResult(intent, PICK_FILE)
+        } catch (e: RuntimeException) {
+            picking = null
+            result.error(if (e is ActivityNotFoundException) "no_picker" else "failed", e.toString(), null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK_FILE) return super.onActivityResult(requestCode, resultCode, data)
+        val (maxBytes, result) = picking?.let { it.maxBytes to it.result } ?: return
+        picking = null
+        val uri = data?.data.takeIf { resultCode == RESULT_OK } ?: return result.success(null)
+        // Файл може лежати в хмарі, тож черга торент-рушія на нього не чекає.
+        thread {
+            val bytes = runCatching {
+                contentResolver.openInputStream(uri)!!.use { it.readAtMost(maxBytes) }
+            }
+            runOnUiThread {
+                bytes.fold({ result.success(it) }, { result.error("failed", it.toString(), null) })
+            }
+        }
+    }
+
+    private fun InputStream.readAtMost(limit: Int): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (bytes.size() < limit) {
+            val count = read(buffer, 0, minOf(buffer.size, limit - bytes.size()))
+            if (count < 0) break
+            bytes.write(buffer, 0, count)
+        }
+        return bytes.toByteArray()
+    }
+
     /** Система сама питає дозвіл на встановлення й перевіряє підпис. */
     private fun installUpdate(apk: File) = startActivity(
         Intent(Intent.ACTION_VIEW)
@@ -208,6 +261,7 @@ class MainActivity : FlutterActivity() {
     private companion object {
         /** Команди, після яких попередній торент уже не потрібен. */
         val SUPERSEDING = setOf("open", "close", "clearCache")
+        const val PICK_FILE = 0x7043
         const val NOTIFICATIONS_ASKED = "notifications_asked"
 
         /** Доки людина не вибрала іншої межі: на телефонах і телевізорах мало пам'яті, а фільм у 4K буває понад 40 ГБ. */

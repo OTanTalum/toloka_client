@@ -14,6 +14,7 @@ import 'package:toloka_client/sources/icon_filter.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/database.dart';
+import 'package:toloka_client/torrent/own_torrents.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 import 'package:toloka_client/torrent/torrent_files.dart';
 import 'package:toloka_client/torrent/torrent_player.dart';
@@ -123,6 +124,25 @@ class NoTorrentFiles implements TorrentFiles {
   Future<void> clear() async {}
 }
 
+/// Власні торент-файли в пам'яті.
+class MemoryTorrents implements OwnTorrents {
+  final files = <String, Uint8List>{};
+
+  @override
+  Future<void> save(Release release, Uint8List bytes) async =>
+      files[release.id] = bytes;
+  @override
+  Future<TorrentData?> load(Release release) async =>
+      switch (files[release.id]) {
+        final bytes? => TorrentFileData.parse(bytes),
+        null => null,
+      };
+  @override
+  Future<void> prune(Set<String> watched) async {}
+  @override
+  Future<void> clear() async => files.clear();
+}
+
 class FakePlayer implements TorrentPlayer {
   const FakePlayer();
 
@@ -176,6 +196,7 @@ Future<void> pumpApp(
   ImageProvider Function(Uri url)? images,
   TorrentPlayer player = const FakePlayer(),
   Future<void> Function()? clearImages,
+  OwnTorrents? ownTorrents,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -198,6 +219,7 @@ Future<void> pumpApp(
         meteredProvider.overrideWithValue(AsyncData(metered)),
         torrentPlayerProvider.overrideWithValue(player),
         torrentFilesProvider.overrideWithValue(const NoTorrentFiles()),
+        ownTorrentsProvider.overrideWithValue(ownTorrents ?? MemoryTorrents()),
         imageCacheCleanerProvider.overrideWithValue(clearImages ?? () async {}),
         iconFilterProvider.overrideWithValue(const KeepIcons()),
         imageLoaderProvider.overrideWithValue(images ?? (_) => testImage),
