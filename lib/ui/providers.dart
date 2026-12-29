@@ -34,6 +34,7 @@ import '../storage/library_store.dart';
 import '../sync/account.dart';
 import '../sync/server_address.dart';
 import '../sync/server_client.dart';
+import '../torrent/own_torrents.dart';
 import '../torrent/torrent_data.dart';
 import '../torrent/torrent_files.dart';
 import '../torrent/torrent_player.dart';
@@ -539,7 +540,12 @@ typedef TorrentLoader = Future<TorrentData> Function(Release release);
 final torrentLoaderProvider = Provider<TorrentLoader>((ref) {
   final sources = ref.watch(sourcesProvider);
   final files = ref.watch(torrentFilesProvider);
+  final own = ref.watch(ownTorrentsProvider);
   return (release) async {
+    if (release.source == ownTorrentSource) {
+      return await own.load(release) ??
+          (throw const SourceException(SourceStatus.failed));
+    }
     if (await files.load(release) case final saved?) return saved;
     final data = await sources
         .whereType<TorrentSource>()
@@ -557,6 +563,14 @@ final torrentFilesProvider = Provider(
   (_) => TorrentFiles(
     () async => Directory(
       '${(await getApplicationCacheDirectory()).path}/torrent-files',
+    ),
+  ),
+);
+
+final ownTorrentsProvider = Provider(
+  (_) => OwnTorrents(
+    () async => Directory(
+      '${(await getApplicationSupportDirectory()).path}/own-torrents',
     ),
   ),
 );

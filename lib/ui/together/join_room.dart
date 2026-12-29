@@ -205,8 +205,8 @@ class _JoinRoomDialogState extends ConsumerState<_JoinRoomDialog> {
 
 /// Вхід до чужого перегляду й повернення до щойно закритого. Без сервера
 /// нічого не показує.
-class JoinRoomCard extends ConsumerWidget {
-  const JoinRoomCard({super.key});
+class JoinRoomButtons extends ConsumerWidget {
+  const JoinRoomButtons({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -214,34 +214,30 @@ class JoinRoomCard extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final left = ref.watch(leftRoomProvider);
-    final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 8,
-        children: [
-          if (left != null)
-            FilledButton.icon(
-              onPressed: () => showJoinRoom(context, secret: left.secret),
-              icon: const Icon(Icons.group),
-              label: Text(
-                'Повернутися до «${left.title}»',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        if (left != null)
           FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.surfaceHigh,
-              foregroundColor: AppColors.text,
+            onPressed: () => showJoinRoom(context, secret: left.secret),
+            icon: const Icon(Icons.group),
+            label: Text(
+              'Повернутися до «${left.title}»',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            onPressed: () => showJoinRoom(context),
-            icon: const Icon(Icons.group_add_outlined),
-            label: const Text('Приєднатися до перегляду'),
           ),
-        ],
-      ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.surfaceHigh,
+            foregroundColor: AppColors.text,
+          ),
+          onPressed: () => showJoinRoom(context),
+          icon: const Icon(Icons.group_add_outlined),
+          label: const Text('Приєднатися до перегляду'),
+        ),
+      ],
     );
   }
 }

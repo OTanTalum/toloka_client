@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../log.dart';
 import '../../search/models.dart';
 import '../../search/title_group.dart';
 import '../../storage/library_store.dart';
@@ -110,7 +111,14 @@ class LibraryNotifier extends AsyncNotifier<LibraryState> {
   /// Історію змінив обмін з іншими пристроями.
   Future<void> reload() => _change((_) async {});
 
-  Future<void> clearHistory() => _change((_) => _store.clearHistory());
+  Future<void> clearHistory() => _change((_) async {
+    await _store.clearHistory();
+    try {
+      await ref.read(ownTorrentsProvider).clear();
+    } catch (e) {
+      appLog.add('Власний торент', e);
+    }
+  });
 
   Future<void> saveQuery(String query) =>
       _change((_) => _store.saveQuery(query));

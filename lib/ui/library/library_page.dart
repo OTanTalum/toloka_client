@@ -11,6 +11,7 @@ import '../common/tiles.dart';
 import '../title/release_actions.dart';
 import '../together/join_room.dart';
 import 'library_state.dart';
+import 'open_torrent.dart';
 import 'shared_history.dart';
 import 'waiting_state.dart';
 
@@ -33,14 +34,14 @@ class LibraryPage extends ConsumerWidget {
           ? const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                JoinRoomCard(),
+                _Actions(),
                 Expanded(child: _Empty()),
               ],
             )
           : CustomScrollView(
               scrollCacheExtent: const ScrollCacheExtent.pixels(600),
               slivers: [
-                const SliverToBoxAdapter(child: JoinRoomCard()),
+                const SliverToBoxAdapter(child: _Actions()),
                 for (final entry in waiting.arrived)
                   SliverToBoxAdapter(child: _Arrived(entry: entry)),
                 if (history.isNotEmpty)
@@ -147,6 +148,23 @@ class _Arrived extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Actions extends ConsumerWidget {
+  const _Actions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final edge = TileMetrics.of(context, tv: ref.watch(isTvProvider)).edge;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
+      child: const Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        children: [OpenTorrentButton(), JoinRoomButtons()],
       ),
     );
   }

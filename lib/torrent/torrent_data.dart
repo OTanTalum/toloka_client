@@ -49,8 +49,13 @@ class MagnetData implements TorrentData {
 }
 
 class TorrentFileData implements TorrentData {
-  TorrentFileData._(this.bytes, this.magnet, {required bool isPrivate})
-    : mayHoldKey = isPrivate || _hasKeyedAddress(magnet);
+  TorrentFileData._(
+    this.bytes,
+    this.magnet, {
+    required this.hash,
+    required this.name,
+    required bool isPrivate,
+  }) : mayHoldKey = isPrivate || _hasKeyedAddress(magnet);
 
   /// Кидає [FormatException], якщо це не торент-файл.
   factory TorrentFileData.parse(Uint8List bytes) {
@@ -71,7 +76,8 @@ class TorrentFileData implements TorrentData {
           if (tier is List)
             for (final url in tier) ?_text(url),
     };
-    final hash = sha1.convert(Uint8List.sublistView(bytes, span.$1, span.$2));
+    final hash =
+        '${sha1.convert(Uint8List.sublistView(bytes, span.$1, span.$2))}';
     final name = _text(info['name']);
     return TorrentFileData._(
       bytes,
@@ -82,11 +88,19 @@ class TorrentFileData implements TorrentData {
           for (final url in trackers) 'tr=${Uri.encodeComponent(url)}',
         ].join('&'),
       ),
+      hash: hash,
+      name: name,
       isPrivate: info['private'] == 1,
     );
   }
 
   final Uint8List bytes;
+
+  /// Номер торента: SHA-1 словника info.
+  final String hash;
+
+  /// Назва файлу або теки, яку дав автор роздачі.
+  final String? name;
   @override
   final Uri magnet;
   @override

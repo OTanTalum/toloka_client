@@ -10,6 +10,7 @@ import '../search/title_group.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
 import '../sync/account.dart';
+import '../torrent/own_torrents.dart';
 import 'database.dart';
 import 'release_json.dart';
 import 'subtitle_settings.dart';
@@ -169,7 +170,16 @@ class LibraryStore implements PageCache {
     _db.preferences,
   )..where((t) => t.id.like('$_delayPrefix%'))).go();
 
-  /// Що надіслати серверу: усе змінене з минулого обміну.
+  /// Номери власних торентів людини, які є в історії.
+  Future<Set<String>> ownTorrents() async {
+    final rows = await (_db.select(
+      _db.watchPositions,
+    )..where((t) => t.source.equals(ownTorrentSource))).get();
+    return {for (final row in rows) row.releaseId};
+  }
+
+  /// Що надіслати серверу: усе змінене з минулого обміну. Власні торенти
+  /// лишаються тут: на іншому пристрої немає файлу, з якого їх відкрито.
   Future<Map<String, Object?>> historyChanges() => _db.transaction(() async {
     final now = DateTime.now();
     final state = await _sharedState();
@@ -180,9 +190,11 @@ class LibraryStore implements PageCache {
     final rows =
         await (_db.select(_db.watchPositions)
               ..where(
-                (t) => t.watchedAt.isBiggerOrEqualValue(
-                  DateTime.fromMillisecondsSinceEpoch(since * 1000),
-                ),
+                (t) =>
+                    t.watchedAt.isBiggerOrEqualValue(
+                      DateTime.fromMillisecondsSinceEpoch(since * 1000),
+                    ) &
+                    t.source.equals(ownTorrentSource).not(),
               )
               ..orderBy([(t) => OrderingTerm.desc(t.watchedAt)])
               ..limit(historyLimit))

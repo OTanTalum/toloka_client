@@ -71,10 +71,14 @@ class _ReleaseSearchAppState extends ConsumerState<ReleaseSearchApp> {
   void initState() {
     super.initState();
     _detachFocusCue = FocusCue.attach(tv: ref.read(isTvProvider));
-    ref
-        .read(libraryStoreProvider)
-        .prune()
-        .onError<Object>((e, _) => appLog.add('База', e));
+    _prune().onError<Object>((e, _) => appLog.add('База', e));
+  }
+
+  Future<void> _prune() async {
+    final store = ref.read(libraryStoreProvider);
+    final own = ref.read(ownTorrentsProvider);
+    await store.prune();
+    await own.prune(await store.ownTorrents());
   }
 
   @override
