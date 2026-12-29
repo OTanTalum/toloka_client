@@ -54,27 +54,6 @@ typedef TmdbPerson = ({
 /// Фільм людини. [role] — як у [TmdbPerson].
 typedef TmdbRole = ({TmdbTitle title, String? role});
 
-/// Умови, на яких сервіс показує фільм, від найвигідніших.
-enum WatchTerms {
-  free('Безкоштовно', 'free'),
-  ads('З рекламою', 'ads'),
-  subscription('За підпискою', 'flatrate'),
-  rent('Оренда', 'rent'),
-  buy('Купівля', 'buy');
-
-  const WatchTerms(this.label, this.field);
-  final String label;
-
-  /// Назва в TMDB.
-  final String field;
-}
-
-typedef WatchService = ({int id, String name, Uri? logo, WatchTerms terms});
-
-/// Де фільм легально доступний в Україні, за даними JustWatch.
-/// [page] — сторінка TMDB з посиланнями на самі сервіси.
-typedef WatchServices = ({Uri page, List<WatchService> services});
-
 /// Ключові посади знімальної групи, від найважливішої.
 enum CrewJob {
   director('режисер', {'Director'}),
@@ -157,47 +136,6 @@ TmdbTag? _tag(Map<String, Object?> m) => switch (m) {
   ),
   _ => null,
 };
-
-/// null — в Україні фільму ніде немає або TMDB про це не знає.
-WatchServices? parseWatchServices(String body, {String country = 'UA'}) {
-  final Object? found;
-  try {
-    found = switch (jsonDecode(body)) {
-      {'watch/providers': {'results': final Map<String, Object?> countries}} =>
-        countries[country],
-      _ => null,
-    };
-  } on FormatException {
-    throw const SourceException(SourceStatus.parseError);
-  }
-  if (found is! Map<String, Object?>) return null;
-  final page = Uri.tryParse('${found['link']}');
-  if (page == null || !page.isScheme('https')) return null;
-  // Сервіс, який і показує за підпискою, і продає, стоїть один раз.
-  final services = <int, WatchService>{};
-  for (final terms in WatchTerms.values) {
-    final list = found[terms.field];
-    if (list is! List) continue;
-    for (final item in list) {
-      if (item case {
-        'provider_id': final int id,
-        'provider_name': final String name,
-      }) {
-        services.putIfAbsent(
-          id,
-          () => (
-            id: id,
-            name: name,
-            logo: _image('w92', item['logo_path']),
-            terms: terms,
-          ),
-        );
-      }
-    }
-  }
-  if (services.isEmpty) return null;
-  return (page: page, services: services.values.toList());
-}
 
 /// Актори зі сторінки фільму або серіалу.
 List<TmdbPerson> parseTmdbCast(String body) {

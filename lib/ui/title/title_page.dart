@@ -15,7 +15,6 @@ import '../library/library_state.dart';
 import '../providers.dart';
 import '../together/room_providers.dart';
 import 'cast_block.dart';
-import 'legal_block.dart';
 import 'missing_notice.dart';
 import 'overview_block.dart';
 import 'quality_sheet.dart';
@@ -382,8 +381,6 @@ class _Info extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 16),
             child: MissingNotice(title: title),
           ),
-        // Замість кнопки «Дивитися» це найкорисніше, інакше — довідка внизу.
-        if (missing != null) LegalBlock(group: catalog),
         GenresBlock(group: catalog),
         if (missing == null) ...[
           const SizedBox(height: 16),
@@ -462,7 +459,6 @@ class _Info extends ConsumerWidget {
           ),
         OverviewBlock(group: catalog),
         KeywordsBlock(group: catalog),
-        if (missing == null) LegalBlock(group: catalog),
       ],
     );
   }
