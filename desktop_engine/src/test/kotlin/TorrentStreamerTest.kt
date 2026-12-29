@@ -7,11 +7,12 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.KeyStore
-import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -24,8 +25,10 @@ private const val MB = 1024L * 1024
 class TorrentStreamerTest {
     @TempDir lateinit var root: File
 
-    private fun streamer(maxBytes: Long = Long.MAX_VALUE) =
-        TorrentStreamer(File(root, "torrents"), File(root, "last-video"), spareBytes = 0, maxBytes = maxBytes)
+    private fun streamer(maxBytes: Long = Long.MAX_VALUE, relayTrackers: Boolean = false) = TorrentStreamer(
+        File(root, "torrents"), File(root, "last-video"),
+        spareBytes = 0, maxBytes = maxBytes, relayTrackers = relayTrackers,
+    )
 
     private fun TorrentStreamer.start(torrent: ByteArray): String {
         val video = open(torrent, null, supersede()).single()
@@ -173,12 +176,33 @@ class TorrentStreamerTest {
     }
 
     @Test
-    fun `приватна роздача відкривається через трекер з https`() =
-        Swarm(File(root, "seed"), 2 * MB, selfSigned()).use { seed ->
-            val streamer = streamer()
-            assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream)
-            streamer.close()
+    fun `трекер з https питає система, а не libtorrent`() {
+        val tls = selfSigned()
+        val usual = HttpsURLConnection.getDefaultSSLSocketFactory()
+        Swarm(File(root, "seed"), 2 * MB, tls).use { seed ->
+            val streamer = streamer(relayTrackers = true)
+            // Система не довіряє сертифікату: причину має бути видно.
+            streamer.start(seed.torrent)
+            waitUntil { "SSLHandshakeException" in streamer.stats()["tracker"].toString() }
+            assertEquals(emptySet(), seed.secureAgents)
+
+            HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
+            try {
+                assertSame(seed.video, 0, request(streamer.start(seed.torrent)).inputStream)
+                assertTrue(seed.secureAgents.single().startsWith("libtorrent/"))
+                streamer.close()
+            } finally {
+                HttpsURLConnection.setDefaultSSLSocketFactory(usual)
+            }
         }
+    }
+
+    @Test
+    fun `у magnet підмінюються лише трекери з https`() = TrackerRelay().use { relay ->
+        val wrapped = relay.wrapMagnet("magnet:?xt=urn:btih:abc&tr=udp%3A%2F%2Fa.b%3A1&tr=https%3A%2F%2Fa.b%2Fannounce%2Fkey&dn=x")
+        assertTrue(wrapped.startsWith("magnet:?xt=urn:btih:abc&tr=udp%3A%2F%2Fa.b%3A1&tr=http%3A%2F%2F127.0.0.1%3A"), wrapped)
+        assertTrue(wrapped.endsWith("&dn=x") && "key" !in wrapped, wrapped)
+    }
 
     @Test
     fun `відмову трекера видно`() = Swarm(File(root, "seed"), 2 * MB).use { seed ->
@@ -189,7 +213,7 @@ class TorrentStreamerTest {
         streamer.close()
     }
 
-    /** Сертифікат для 127.0.0.1, якому довіряє libtorrent у цьому процесі. */
+    /** Сертифікат для 127.0.0.1, якому довіряє лише цей же контекст. */
     private fun selfSigned(): SSLContext {
         val password = "password".toCharArray()
         val file = File(root, "tracker.p12")
@@ -201,13 +225,13 @@ class TorrentStreamerTest {
         val output = process.inputReader().readText()
         check(process.waitFor() == 0) { output }
         val store = KeyStore.getInstance(file, password)
-        File(System.getenv("SSL_CERT_FILE")).writeText(
-            "-----BEGIN CERTIFICATE-----\n" +
-                Base64.getMimeEncoder().encodeToString(store.getCertificate("tracker").encoded) +
-                "\n-----END CERTIFICATE-----\n",
-        )
         val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password) }
-        return SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
+        val trusted = KeyStore.getInstance("PKCS12").apply {
+            load(null)
+            setCertificateEntry("tracker", store.getCertificate("tracker"))
+        }
+        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trusted) }
+        return SSLContext.getInstance("TLS").apply { init(keys.keyManagers, trust.trustManagers, null) }
     }
 
     private fun codeOf(action: () -> Unit) = assertFailsWith<StreamException> { action() }.code
