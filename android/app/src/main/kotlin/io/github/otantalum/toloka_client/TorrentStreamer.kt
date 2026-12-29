@@ -40,10 +40,13 @@ class TorrentStreamer(
      * і завантаження падає до 2 МБ/с.
      */
     private val reopenFile: Boolean = true,
+    /** Питати https-трекери через [TrackerRelay], бо libtorrent на Android цього не вміє. */
+    private val relayTrackers: Boolean = false,
 ) {
     private val cache = VideoCache(cache)
     private var session: SessionManager? = null
     private var params: AddTorrentParams? = null
+    private var relay: TrackerRelay? = null
     private var store: PieceStore? = null
     private var server: StreamServer? = null
     private val checkpoint = File(directory, "checkpoint")
@@ -92,14 +95,18 @@ class TorrentStreamer(
         }
         val session = SessionManager().also { session = it }
         session.start(sessionParams)
+        val relay = if (relayTrackers) TrackerRelay().also { relay = it } else null
 
         // TorrentInfo не зберігає трекерів і вебджерел, тому тримаємо повні параметри.
         val params = if (torrent != null) {
             val file = File(directory, "source.torrent").apply { writeBytes(torrent) }
-            AddTorrentParams(libtorrent.load_torrent_file(file.path))
+            AddTorrentParams(libtorrent.load_torrent_file(file.path)).apply {
+                if (relay != null) trackers = trackers.map(relay::wrap)
+            }
         } else {
-            val metadata = fetchMetadata(session, magnet!!, ticket)
-            AddTorrentParams.parseMagnetUri(magnet).apply { torrentInfo = TorrentInfo(metadata) }
+            val link = relay?.wrapMagnet(magnet!!) ?: magnet!!
+            val metadata = fetchMetadata(session, link, ticket)
+            AddTorrentParams.parseMagnetUri(link).apply { torrentInfo = TorrentInfo(metadata) }
         }
         this.params = params
         if (!params.torrentInfo.isPrivate) {
@@ -207,6 +214,9 @@ class TorrentStreamer(
         busy = false
         session?.stop()
         session = null
+        // Останнім libtorrent повідомляє трекеру, що роздачу закрито.
+        relay?.close()
+        relay = null
         finished?.keep()
         directory.deleteRecursively()
     }

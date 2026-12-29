@@ -9,7 +9,7 @@ val shared = "../android/app/src/main/kotlin/io/github/otantalum/toloka_client"
 sourceSets.main {
     kotlin.srcDir(shared)
 }
-val sharedFiles = setOf("TorrentStreamer.kt", "PieceStore.kt", "StreamServer.kt", "SideFiles.kt", "VideoCache.kt")
+val sharedFiles = setOf("TorrentStreamer.kt", "PieceStore.kt", "StreamServer.kt", "SideFiles.kt", "TrackerRelay.kt", "VideoCache.kt")
 val sharedDirectory = file(shared).canonicalFile
 kotlin.sourceSets.main {
     kotlin.exclude { it.file.parentFile.canonicalFile == sharedDirectory && it.name !in sharedFiles }
@@ -37,8 +37,6 @@ tasks.test {
     systemProperty("libtorrent4j.jni.path", "$library/${binary.substringAfterLast('/')}")
     // Без цього Java в контейнері без локалі псує кирилицю в іменах файлів.
     if (!windows) environment("LC_ALL", "C.UTF-8")
-    // Тут тест HTTPS-трекера лишає свій сертифікат. На Android це робить Certificates.kt.
-    environment("SSL_CERT_FILE", layout.buildDirectory.file("test-certificate.pem").get().asFile.path)
     testLogging { events("passed", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

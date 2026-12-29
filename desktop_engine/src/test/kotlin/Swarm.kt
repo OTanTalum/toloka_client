@@ -2,6 +2,7 @@ package io.github.otantalum.toloka_client
 
 import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsExchange
 import com.sun.net.httpserver.HttpsServer
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.SessionHandle
@@ -25,7 +26,8 @@ import javax.net.ssl.SSLContext
 
 /**
  * Трекер і один роздавач на цьому ж комп'ютері. Роздає файл [size] байтів.
- * Із [tls] адреса трекера починається з https.
+ * Із [tls] адреса трекера в [torrent] починається з https, а роздавач
+ * користується http: його libtorrent не довіряє тестовому сертифікату.
  */
 class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseable {
     private val ports: KeySetView<Int, Boolean> = ConcurrentHashMap.newKeySet()
@@ -34,10 +36,13 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseabl
     @Volatile var refusal: String? = null
 
     private val address = InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0)
-    private val server =
-        if (tls == null) HttpServer.create(address, 0)
-        else HttpsServer.create(address, 0).apply { httpsConfigurator = HttpsConfigurator(tls) }
-    private val tracker = server.apply {
+    private val tracker = serve(HttpServer.create(address, 0))
+    private val secure = tls?.let { serve(HttpsServer.create(address, 0).apply { httpsConfigurator = HttpsConfigurator(it) }) }
+
+    /** Назви клієнтів, які питали трекер через https. */
+    val secureAgents: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private fun <T : HttpServer> serve(server: T): T = server.apply {
         createContext("/announce") { exchange ->
             val port = Regex("[?&]port=(\\d+)").find(exchange.requestURI.rawQuery)!!.groupValues[1].toInt()
             // Власну адресу учаснику не повертаємо: він спершу з'єднувався б сам із собою.
@@ -45,6 +50,7 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseabl
                 listOf(127, 0, 0, 1, it shr 8, it and 255).map(Int::toByte)
             }.toByteArray()
             ports += port
+            if (exchange is HttpsExchange) secureAgents += exchange.requestHeaders.getFirst("User-Agent")
             val body = refusal?.let { "d14:failure reason${it.length}:${it}e".toByteArray() }
                 ?: ("d8:intervali60e5:peers${peers.size}:".toByteArray() + peers + "e".toByteArray())
             exchange.sendResponseHeaders(200, body.size.toLong())
@@ -70,12 +76,13 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseabl
                 left -= block.size
             }
         }
-        torrent = describe("${if (tls == null) "http" else "https"}://127.0.0.1:${tracker.address.port}/announce")
+        val plain = describe("http://127.0.0.1:${tracker.address.port}/announce")
+        torrent = secure?.let { describe("https://127.0.0.1:${it.address.port}/announce") } ?: plain
         val settings = SettingsPack.defaultSettings()
             .setString(settings_pack.string_types.listen_interfaces.swigValue(), "127.0.0.1:0")
         // Див. describe.
         session.start(SessionParams(settings).apply { setPosixDiskIO() })
-        val file = File(directory, "seed.torrent").apply { writeBytes(torrent) }
+        val file = File(directory, "seed.torrent").apply { writeBytes(plain) }
         val params = AddTorrentParams(libtorrent.load_torrent_file(file.path)).apply { savePath = directory.path }
         val handle = SessionHandle(session.swig()).addTorrent(params, ErrorCode(error_code()))
         handle.setFlags(TorrentFlags.SEED_MODE)
@@ -114,6 +121,7 @@ class Swarm(directory: File, size: Long, tls: SSLContext? = null) : AutoCloseabl
     override fun close() {
         session.stop()
         tracker.stop(0)
+        secure?.stop(0)
     }
 
     private companion object {
