@@ -48,6 +48,19 @@ void main() {
     expect(seen.every((r) => r.uri.host == '1337x.to'), isTrue);
   });
 
+  test('cached links must match the original host and numeric ID', () async {
+    final (dio, seen) = fakeDio((_) => reply(list));
+    final source = VideoIndexSource(dio, VideoIndex.one337);
+    final result = await source.search(query, cancel: CancelSignal());
+    for (final url in ['https://example.org/torrent/123/slug/', 'https://1337x.to/torrent/456/slug/']) {
+      final item = Release(id: 'page:123', title: result.releases.single.title,
+          source: source.id, sourceUrl: Uri.parse(url));
+      await expectLater(source.loadTorrent(item, cancel: CancelSignal()),
+          throwsA(isA<SourceException>()));
+    }
+    expect(seen, hasLength(1));
+  });
+
   test('Knaben fallback keeps its cursor and cached hashes', () async {
     final (dio, seen) = fakeDio((r) {
       if (r.uri.host == '1337x.to') return reply('Forbidden', status: 403);

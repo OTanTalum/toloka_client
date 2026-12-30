@@ -16,7 +16,9 @@ final _magnet = RegExp(r'^urn:btih:([a-f0-9]{40})$', caseSensitive: false);
 
 String? _number(Uri uri) {
   if (uri.scheme != 'https' || uri.host != _host || uri.port != 443 ||
-      uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) return null;
+      uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+    return null;
+  }
   return _detail.firstMatch(uri.path)?[1];
 }
 
