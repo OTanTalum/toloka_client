@@ -26,7 +26,6 @@ import '../sources/installed_module.dart';
 import '../sources/icon_filter.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
-import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
 import '../storage/library_store.dart';
