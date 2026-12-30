@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/lib/source_adapters/**)",
+      "Edit(/lib/source_adapters/**)",
+      "Read(/test/source_adapters/**)",
+      "Edit(/test/source_adapters/**)"
+    ]
+  }
+}

@@ -21,7 +21,6 @@ import '../search/title_group.dart';
 import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
 import '../sources/catalog.dart';
-import '../sources/demo_source.dart';
 import '../sources/installed_module.dart';
 import '../sources/icon_filter.dart';
 import '../sources/release_source.dart';
@@ -40,7 +39,6 @@ import '../update/updater.dart';
 import 'common/wide_image.dart';
 
 /// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
-const _demo = bool.fromEnvironment('DEMO');
 
 final dioProvider = Provider<Dio>(
   (ref) => Dio(BaseOptions(connectTimeout: const Duration(seconds: 10))),
@@ -58,12 +56,10 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>(
 );
 
 final sourcesProvider = Provider<List<ReleaseSource>>(
-  (ref) => _demo
-      ? const [DemoSource()]
-      : [
-          ...installedModule.primary(ref, ref.watch(dioProvider)),
-          ...ref.watch(externalSourcesProvider),
-        ],
+  (ref) => [
+    ...installedModule.primary(ref, ref.watch(dioProvider)),
+    ...ref.watch(externalSourcesProvider),
+  ],
 );
 
 final knownSearchesProvider = Provider((_) => KnownSearches());

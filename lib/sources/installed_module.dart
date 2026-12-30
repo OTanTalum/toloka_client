@@ -2,11 +2,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../source_adapters/installed_module.dart' show deviceModule;
 import 'demo_source.dart';
 import 'release_source.dart';
 import 'source_module.dart';
 
-const SourceModule installedModule = DemoModule();
+const SourceModule installedModule = bool.fromEnvironment('DEMO') ? DemoModule() : deviceModule;
 
 class DemoModule implements SourceModule {
   const DemoModule();
