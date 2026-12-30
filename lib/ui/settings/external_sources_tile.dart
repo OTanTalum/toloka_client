@@ -150,7 +150,7 @@ class _EditorState extends ConsumerState<_Editor> {
             subtitle: Text(switch (index) {
               VideoIndex.eztv => 'Серіали · пошук через TVmaze та EZTV',
               VideoIndex.nyaa => 'Аніме · через Knaben',
-              VideoIndex.one337 => 'Фільми й серіали · частина каталогу через Knaben',
+              VideoIndex.one337 => 'Прямий пошук на 1337x.to · резервний пошук через Knaben',
               VideoIndex.pirateBay => 'Відео з усіх категорій · через Knaben',
             }),
             value: _indexes.contains(index.key),
