@@ -120,6 +120,16 @@ void main() {
     );
     expect(match?.releases.single.source, 'uakino');
     expect(site.queries.first, 'Sex Positive');
+    expect(await find(primary, title), hasLength(1));
+    final base = FakeSite('base', []);
+    final disabled = AvailabilityFinder(
+      LibraryStore(db), [base],
+      enabledSources: {'base'},
+      gap: Duration.zero,
+      settle: Duration.zero,
+    );
+    expect(await find(disabled, title), isNull);
+    expect(base.queries, isNotEmpty);
   });
 
   test('збій додаткового сайту не означає відсутності роздачі', () async {
