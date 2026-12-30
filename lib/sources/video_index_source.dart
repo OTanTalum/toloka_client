@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
+import 'direct_1337x.dart';
 import 'release_source.dart';
 import 'source_http.dart';
 
@@ -40,8 +41,11 @@ class VideoIndexSource implements TorrentSource, PartialSource {
 
   final bool adultVideo;
   final bool noSeeds;
-  String get cacheKey => index == VideoIndex.pirateBay
-      ? '$id:video:$adultVideo:$noSeeds' : id;
+  String get cacheKey => switch (index) {
+    VideoIndex.pirateBay => '$id:video:$adultVideo:$noSeeds',
+    VideoIndex.one337 => '$id:direct-v1',
+    _ => id,
+  };
 
   final Dio dio;
   final VideoIndex index;
@@ -68,6 +72,22 @@ class VideoIndexSource implements TorrentSource, PartialSource {
     if (index == VideoIndex.eztv) {
       return _episodes(title, cursor, cancel);
     }
+    // Числовий курсор — сторінка Knaben. Не змішуємо дві видачі.
+    SourceException? directError;
+    if (index == VideoIndex.one337 && (cursor == null || cursor.startsWith('page:'))) {
+      final page = cursor == null ? 1 : int.tryParse(cursor.substring(5));
+      if (page == null) throw _invalid;
+      try {
+        final direct = await direct1337Search(dio, title, page, cancel);
+        if (cursor != null || direct.releases.isNotEmpty || direct.nextCursor != null) {
+          return direct;
+        }
+      } on SourceException catch (error) {
+        if (cursor != null || cancel.isCancelled) rethrow;
+        directError = error;
+      }
+      if (cancel.isCancelled) throw const SourceException(SourceStatus.failed);
+    }
     final offset = int.tryParse(cursor ?? '') ?? 0;
     final url = Uri.https('api.knaben.org', '/v2/search', {
       'q': title, 't': index.key,
@@ -78,7 +98,12 @@ class VideoIndexSource implements TorrentSource, PartialSource {
     });
     final response = await sourceRequest(dio, url, cancel: cancel);
     ensureSuccess(response);
-    return parseKnaben(responseText(response), index, offset: offset, adultVideo: adultVideo);
+    final result = parseKnaben(responseText(response), index,
+        offset: offset, adultVideo: adultVideo);
+    if (directError != null && result.releases.isEmpty && result.nextCursor == null) {
+      throw directError;
+    }
+    return result;
   }
 
   Future<SourcePage> _episodes(
@@ -114,10 +139,14 @@ class VideoIndexSource implements TorrentSource, PartialSource {
   Future<TorrentData> loadTorrent(
     Release release, {required CancelSignal cancel}
   ) async {
-    if (cancel.isCancelled || !_btih.hasMatch(release.id)) {
+    if (cancel.isCancelled) throw const SourceException(SourceStatus.failed);
+    final hash = index == VideoIndex.one337 && release.id.startsWith('page:')
+        ? await direct1337Hash(dio, release, cancel)
+        : release.id;
+    if (cancel.isCancelled || !_btih.hasMatch(hash)) {
       throw const SourceException(SourceStatus.failed);
     }
-    return MagnetData(Uri.parse('magnet:?xt=urn:btih:${release.id}'
+    return MagnetData(Uri.parse('magnet:?xt=urn:btih:$hash'
         '&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce'
         '&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80'));
   }
