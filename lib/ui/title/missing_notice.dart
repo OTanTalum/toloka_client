@@ -124,7 +124,7 @@ class MissingNotice extends ConsumerWidget {
                             .forget(title);
                         if (context.mounted) {
                           ref.invalidate(availabilityProvider(request));
-                          ref.invalidate(detailAvailabilityProvider(request));
+                          ref.invalidate(detailScanProvider(catalogKey(request)));
                         }
                       },
                 child: const Text('Перевірити ще раз'),

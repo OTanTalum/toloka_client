@@ -279,6 +279,7 @@ Set<String> _names(TitleGroup group) => {...group.names.map(normalName)};
 /// групу порівнюють багато разів.
 bool _isSame(TitleGroup group, Set<String> names, TmdbTitle title) {
   if (group.kind != title.kind) return false;
+  if (group.releases.any((r) => r.titleId == 'tmdb:${title.kind.name}:${title.id}')) return true;
   if (!names.any(title.names.contains)) return false;
   final year = group.year;
   final expected = title.year;

@@ -10,8 +10,10 @@ final externalProvider = AsyncNotifierProvider<ExternalSettings, ExternalConfig>
 );
 
 class ExternalConfig {
-  const ExternalConfig({this.myBit = false, this.uaKino = false, this.yts = false, this.indexes = const {}, this.server, this.selected = const {}});
+  const ExternalConfig({this.myBit = false, this.uaKino = false, this.yts = false, this.indexes = const {}, this.adultVideo = false, this.noSeeds = false, this.server, this.selected = const {}});
   final Set<String> indexes;
+  final bool adultVideo;
+  final bool noSeeds;
   final bool myBit;
   final bool yts;
   final bool uaKino;
@@ -28,6 +30,8 @@ class ExternalSettings extends AsyncNotifier<ExternalConfig> {
     if (raw == null) return const ExternalConfig();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     return ExternalConfig(
+      adultVideo: data['adultVideo'] == true,
+      noSeeds: data['noSeeds'] == true,
       uaKino: data['uaKino'] == true,
       indexes: (data['indexes'] as List?)?.whereType<String>().toSet() ?? const {},
       yts: data['yts'] == true,
@@ -40,6 +44,8 @@ class ExternalSettings extends AsyncNotifier<ExternalConfig> {
 
   Future<void> save(ExternalConfig value) async {
     await _store.write(value.server == null && !value.myBit && !value.uaKino && !value.yts && value.indexes.isEmpty ? null : jsonEncode({
+      'adultVideo': value.adultVideo,
+      'noSeeds': value.noSeeds,
       'indexes': value.indexes.toList(),
       'myBit': value.myBit,
       'yts': value.yts,

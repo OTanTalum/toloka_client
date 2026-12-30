@@ -105,7 +105,8 @@ Map<String, String> configuredIndexers(XmlElement root) {
 }
 
 class JackettSource implements TorrentSource {
-  JackettSource(this.dio, this.server, this.indexer, this.displayName);
+  JackettSource(this.dio, this.server, this.indexer, this.displayName, {this.adultVideo = false});
+  final bool adultVideo;
   final Dio dio;
   final Jackett server;
   final String indexer;
@@ -123,7 +124,8 @@ class JackettSource implements TorrentSource {
     final title = query.title.trim();
     if (title.isEmpty) return const SourcePage([]);
     final root = await server._request(dio, indexer, {
-      't': 'search', 'q': title, 'cat': '2000,5000',
+      't': 'search', 'q': title,
+      if (displayName != 'The Pirate Bay') 'cat': '2000,5000',
     }, cancel);
     return parseFeed(root, title);
   }
@@ -142,6 +144,22 @@ class JackettSource implements TorrentSource {
         if (e.localName == 'attr') e.getAttribute('name'): e.getAttribute('value'),
     };
     final title = _field(item, 'title') ?? '';
+    if (displayName == 'The Pirate Bay') {
+      final categories = item.childElements
+          .where((e) => e.localName == 'attr' && e.getAttribute('name') == 'category')
+          .map((e) => int.tryParse(e.getAttribute('value') ?? ''))
+          .whereType<int>();
+      if (categories.contains(6060) ||
+          (!adultVideo && categories.any((c) => c ~/ 1000 == 6))) {
+        return null;
+      }
+      final video = categories.any((c) => c ~/ 1000 == 2 || c ~/ 1000 == 5 ||
+          c == 3020 || const {6010, 6020, 6030, 6040, 6045, 6080, 6090}.contains(c));
+      if (!video && !RegExp(r'\b(480p|720p|1080[pi]|2160p|x26[45]|hevc|mkv|mp4|avi|webm|mov|m4v)\b',
+          caseSensitive: false).hasMatch(title)) {
+        return null;
+      }
+    }
     final enclosure = item.getElement('enclosure');
     final link = attrs['magneturl'] ?? enclosure?.getAttribute('url') ??
         _field(item, 'link') ?? '';

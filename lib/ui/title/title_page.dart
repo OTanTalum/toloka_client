@@ -15,6 +15,7 @@ import '../library/library_state.dart';
 import '../providers.dart';
 import '../together/room_providers.dart';
 import 'cast_block.dart';
+import 'detail_status.dart';
 import 'missing_notice.dart';
 import 'overview_block.dart';
 import 'quality_sheet.dart';
@@ -49,6 +50,7 @@ class CatalogTitlePage extends ConsumerWidget {
             kind: title.kind,
           ),
       heroTag: heroTag,
+      catalogTitle: title,
       complete: found == null,
       missing: found == null ? title : null,
     );
@@ -63,10 +65,12 @@ class TitlePage extends ConsumerStatefulWidget {
     required this.heroTag,
     this.complete = false,
     this.missing,
+    this.catalogTitle,
   });
 
   final TitleGroup group;
   final Object heroTag;
+  final TmdbTitle? catalogTitle;
 
   /// Список роздач уже повний, шукати решту не треба.
   final bool complete;
@@ -91,9 +95,13 @@ class _TitlePageState extends ConsumerState<TitlePage> {
 
   @override
   Widget build(BuildContext context) {
-    final TitlePage(:group, :heroTag, :complete, :missing) = widget;
-    final found = complete ? null : ref.watch(titleReleasesProvider(group));
-    final current = found?.value ?? group;
+    final TitlePage(:group, :heroTag, :missing) = widget;
+    final title = widget.catalogTitle;
+    final DetailKey lookup = title == null
+        ? (catalog: null, seed: group)
+        : catalogKey(CatalogRequest(title));
+    final scan = ref.watch(detailScanProvider(lookup)).value;
+    final current = scan?.group ?? group;
     final tv = ref.watch(isTvProvider);
     final metrics = TileMetrics.of(context, tv: tv);
     final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
@@ -137,11 +145,13 @@ class _TitlePageState extends ConsumerState<TitlePage> {
       children: [
         _Info(
           group: current,
+          lookup: lookup,
           catalog: group,
           best: best,
           choices: ref.qualityChoices(current, season: season),
           missing: missing,
         ),
+        if (missing != null) SourceProgress(lookup: lookup),
         if (seasons.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -173,7 +183,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
           ),
         ),
       ),
-      if (found?.isLoading ?? false)
+      if (scan == null || scan.reports.any((s) => s.status == SourceStatus.pending))
         const Padding(
           padding: EdgeInsets.only(bottom: 12),
           child: Text(
@@ -251,6 +261,11 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                 if (missing == null)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                    child: SourceProgress(lookup: lookup),
+                  ),
+                if (missing == null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: metrics.edge),
                     child: Cascade(
                       // Роздачі іншого сезону випливають наново.
                       // На телевізорі вони мають утримати фокус.
@@ -311,6 +326,7 @@ class _Info extends ConsumerWidget {
   const _Info({
     required this.group,
     required this.catalog,
+    required this.lookup,
     required this.best,
     required this.choices,
     required this.missing,
@@ -321,6 +337,7 @@ class _Info extends ConsumerWidget {
   /// Група, з якою відкрито сторінку. На відміну від [group], вона не
   /// змінюється під час пошуку роздач, тож опис не запитується знову.
   final TitleGroup catalog;
+  final DetailKey lookup;
   final Release? best;
 
   /// Найкраща роздача кожної якості.
@@ -372,9 +389,17 @@ class _Info extends ConsumerWidget {
             ),
           ),
         const SizedBox(height: 8),
-        Text(
-          groupMeta(group),
-          style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              groupMeta(group),
+              style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+            ),
+            RatingLine(lookup: lookup, series: group.kind == TitleKind.series),
+          ],
         ),
         if (missing case final title?)
           Padding(

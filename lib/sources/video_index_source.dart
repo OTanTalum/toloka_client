@@ -36,7 +36,12 @@ Map _read(String body) {
 }
 
 class VideoIndexSource implements TorrentSource, PartialSource {
-  VideoIndexSource(this.dio, this.index);
+  VideoIndexSource(this.dio, this.index, {this.adultVideo = false, this.noSeeds = false});
+
+  final bool adultVideo;
+  final bool noSeeds;
+  String get cacheKey => index == VideoIndex.pirateBay
+      ? '$id:video:$adultVideo:$noSeeds' : id;
 
   final Dio dio;
   final VideoIndex index;
@@ -65,12 +70,15 @@ class VideoIndexSource implements TorrentSource, PartialSource {
     }
     final offset = int.tryParse(cursor ?? '') ?? 0;
     final url = Uri.https('api.knaben.org', '/v2/search', {
-      'q': title, 't': index.key, 'c': '2000000,3000000,6000000',
+      'q': title, 't': index.key,
+      if (index != VideoIndex.pirateBay) 'c': '2000000,3000000,6000000',
+      if (index == VideoIndex.pirateBay && adultVideo) 'xxx': null,
+      if (index == VideoIndex.pirateBay && noSeeds) 'dead': null,
       'o': 'seeders', 's': '50', 'f': '$offset',
     });
     final response = await sourceRequest(dio, url, cancel: cancel);
     ensureSuccess(response);
-    return parseKnaben(responseText(response), index, offset: offset);
+    return parseKnaben(responseText(response), index, offset: offset, adultVideo: adultVideo);
   }
 
   Future<SourcePage> _episodes(
@@ -119,7 +127,28 @@ String _clean(String title) => title.trim().replaceAll(
   RegExp(r'[._]'), ' ',
 ).replaceAll(RegExp(r'\s+'), ' ');
 
-SourcePage parseKnaben(String body, VideoIndex index, {int offset = 0}) {
+/// The Pirate Bay має кліпи й концерти поза розділами кіно й ТБ.
+bool videoCategory(String category, String title, {required bool broad}) {
+  final label = category.toLowerCase();
+  if (RegExp(r'\b(literature|manga|games?|software|applications?|books?|audio only|soundtracks?)\b')
+      .hasMatch(label)) {
+    return false;
+  }
+  if (RegExp(r'\b(pictures?|images?|photos?|ebooks?)\b').hasMatch(label)) return false;
+  if (broad && RegExp(r'\b(videos?|clips?|concerts?|documentaries|sports|films?|movies|tv|anime|xxx|adult|porn|dvdr|3d|uhd|4k)\b')
+      .hasMatch(label)) {
+    return true;
+  }
+  if (label.contains('music') && !broad) return false;
+  if (RegExp(r'^(movies|tv|anime)( / |$)').hasMatch(label)) return true;
+  if (broad && RegExp(r'\b(1080[pi]|720p|2160p|x26[45]|hevc|web-dl|bdrip|bluray)\b', caseSensitive: false).hasMatch(title)) {
+    return true;
+  }
+  return broad && RegExp(r'\.(mkv|mp4|avi|webm|mov|m4v|ts|wmv|flv|mpeg|mpg|m2ts|vob|ogv|3gp)$', caseSensitive: false)
+      .hasMatch(title);
+}
+
+SourcePage parseKnaben(String body, VideoIndex index, {int offset = 0, bool adultVideo = false}) {
   final data = _read(body);
   final hits = data['hits'];
   if (hits is! List) throw _invalid;
@@ -127,17 +156,30 @@ SourcePage parseKnaben(String body, VideoIndex index, {int offset = 0}) {
   for (final item in hits.whereType<Map>()) {
     final title = item['title'];
     final hash = item['hash'];
-    final category = item['category'];
+    final category = item['category'] ?? '';
+    if (category is String && RegExp(r'\b(xxx|adult|porn)\b', caseSensitive: false).hasMatch(category) &&
+        (index != VideoIndex.pirateBay || !adultVideo)) {
+      continue;
+    }
     if (item['trackerId'] != index.key || index == VideoIndex.eztv ||
         hash is! String || !_btih.hasMatch(hash) || title is! String ||
         title.trim().isEmpty || category is! String ||
-        !RegExp(r'^(Movies|TV|Anime)( / |$)').hasMatch(category) ||
-        RegExp('music|audio only|soundtrack|games', caseSensitive: false)
-            .hasMatch(category)) {
+        !videoCategory(category, title, broad: index == VideoIndex.pirateBay)) {
       continue;
     }
     final id = hash.toLowerCase();
-    final name = _clean(title);
+    var name = _clean(title);
+    var series = RegExp(r'\bTV\b').hasMatch(category);
+    if (index == VideoIndex.nyaa) {
+      name = name.replaceFirst(RegExp(r'^(?:\[[^\]]+\]\s*)+'), '');
+      final episode = RegExp(r'\s+(?:-\s*|ep\s*)(\d{1,5})(?:v\d+)?(?=\s|$)',
+          caseSensitive: false).firstMatch(name);
+      if (episode != null && !RegExp(r'\b(?:19|20)\d\d\b').hasMatch(episode[1]!)) {
+        series = true;
+        name = name.replaceRange(episode.start, episode.end, ' E${episode[1]}');
+      }
+    }
+    if (name.isEmpty) continue;
     final details = Uri.tryParse('${item['details']}');
     final trusted = details != null && details.scheme == 'https' &&
         details.userInfo.isEmpty && details.port == 443 &&
@@ -149,7 +191,7 @@ SourcePage parseKnaben(String body, VideoIndex index, {int offset = 0}) {
       sizeBytes: _int(item['bytes']),
       seeders: _int(item['liveSeeders']) ?? _int(item['seeders']),
       addedOn: DateTime.tryParse('${item['date']}'),
-      kind: category.startsWith('TV') ? TitleKind.series : null,
+      kind: series ? TitleKind.series : null,
     );
   }
   final total = data['total'];

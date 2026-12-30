@@ -12,7 +12,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../search/detail_search.dart';
 import '../search/known_searches.dart';
+import '../sources/title_metadata.dart';
 import '../search/models.dart';
 import '../search/search_service.dart';
 import '../search/title_group.dart';
@@ -88,14 +90,16 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
     if (settings.uaKino) UaKinoSource(dio),
     if (settings.yts) YtsSource(dio),
     for (final index in VideoIndex.values)
-      if (settings.indexes.contains(index.key)) VideoIndexSource(dio, index),
+      if (settings.indexes.contains(index.key)) VideoIndexSource(
+        dio, index, adultVideo: settings.adultVideo, noSeeds: settings.noSeeds,
+      ),
     if (settings.myBit) MyBitSource(dio),
     if (settings.server case final server?)
       for (final entry in settings.selected.entries)
         if ((!settings.yts || entry.value != 'YTS') &&
             !VideoIndex.values.any((index) =>
                 settings.indexes.contains(index.key) && entry.value == index.label))
-          JackettSource(dio, server, entry.key, entry.value),
+          JackettSource(dio, server, entry.key, entry.value, adultVideo: settings.adultVideo),
   ];
 });
 
@@ -499,28 +503,104 @@ final availabilityProvider = FutureProvider.autoDispose
           .find(request.title, cancel: cancel);
     }, retry: (_, _) => null);
 
-/// Окрема перевірка для відкритого фільму. Повторне натискання
-/// створює нові черги без закешованих відповідей додаткових сайтів.
-final detailAvailabilityProvider = FutureProvider.autoDispose
-    .family<TitleGroup?, CatalogRequest>((ref, request) {
-      final extra = ref.watch(sourcesProvider).where(_isExtra).toList();
-      // Одна перевірка для плитки та сторінки, щоб пізня порожня
-      // відповідь плитки не перезаписала результат додаткового джерела.
-      final tile = availabilityProvider(request);
-      final primary = ref.watch(tile.future);
-      if (extra.isEmpty) return primary;
+typedef DetailKey = ({CatalogRequest? catalog, TitleGroup? seed});
+
+DetailKey catalogKey(CatalogRequest request) => (catalog: request, seed: null);
+
+final titleMetadataProvider = FutureProvider.autoDispose
+    .family<TitleMetadata, DetailKey>((ref, key) async {
+      final tmdb = ref.watch(tmdbProvider);
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
-      final finder = AvailabilityFinder(ref.watch(libraryStoreProvider), extra);
-      return finder.findOnOpen(
-        request.title,
-        primary: primary,
-        cancel: cancel,
-        onExtraFound: () {
-          if (ref.mounted) ref.invalidate(tile);
-        },
-      ).whenComplete(cancel.cancel);
+      final title = key.catalog?.title ??
+          await tmdb?.findTitle(key.seed!, cancel: cancel);
+      if (title == null) return const TitleMetadata();
+      try {
+        if (tmdb != null && !cancel.isCancelled) {
+          return TitleMetadata.parse(title, await tmdb.titleMetadata(title, cancel));
+        }
+      } catch (_) {
+        // Недоступність метаданих не блокує пошук за відомою назвою.
+      }
+      return TitleMetadata.parse(title, const {});
     }, retry: (_, _) => null);
+
+final imdbScoreProvider = FutureProvider.autoDispose
+    .family<Score?, (String, bool)>((ref, key) {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return imdbRating(ref.watch(dioProvider), key.$1, key.$2, cancel);
+    }, retry: (_, _) => null);
+
+final detailScanProvider = StreamProvider.autoDispose
+    .family<DetailResult, DetailKey>((ref, key) {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final sources = ref.watch(sourcesProvider);
+      final store = ref.watch(libraryStoreProvider);
+      final metadata = ref.watch(titleMetadataProvider(key).future);
+      final known = ref.watch(knownSearchesProvider);
+      final title = key.catalog?.title;
+      final target = key.seed ?? TitleGroup.unreleased(
+        names: {title!.title, title.original}.toList(),
+        year: title.year,
+        kind: title.kind,
+      );
+      Stream<DetailResult> scan() async* {
+        TitleMetadata info;
+        try {
+          info = await metadata.timeout(const Duration(seconds: 6));
+        } catch (_) {
+          info = const TitleMetadata();
+        }
+        if (cancel.isCancelled) return;
+        if (title?.year != null && title!.year! > DateTime.now().year) {
+          yield (group: null, reports: const <SourceReport>[]);
+          return;
+        }
+        var saved = 0;
+        await for (final update in detailSearch(
+          target: target, sources: sources, metadata: info, cancel: cancel, known: known,
+        )) {
+          if (cancel.isCancelled) return;
+          final group = update.group;
+          if (title != null && group != null && group.releases.length > saved &&
+              (saved == 0 || update.reports.every((s) => s.status != SourceStatus.pending))) {
+            final id = 'tmdb:${title.kind.name}:${title.id}';
+            try {
+              await store.saveAvailability(title, [
+                for (final r in group.releases) r.withTitleId(id),
+              ]);
+              saved = group.releases.length;
+              if (ref.mounted) ref.invalidate(availabilityProvider(key.catalog!));
+            } catch (_) {
+              // Навіть якщо кеш недоступний, результат має з'явитися одразу.
+            }
+          }
+          yield update;
+        }
+      }
+      return scan();
+    }, retry: (_, _) => null);
+
+final detailAvailabilityProvider = Provider.autoDispose
+    .family<AsyncValue<TitleGroup?>, CatalogRequest>((ref, request) {
+      final scan = ref.watch(detailScanProvider(catalogKey(request)));
+      if (scan.isLoading) return const AsyncLoading();
+      final data = scan.value;
+      if (data?.group != null) return AsyncData(data!.group);
+      if (scan.hasError) return AsyncError(scan.error!, scan.stackTrace!);
+      if (data == null || data.reports.any((s) => s.status == SourceStatus.pending)) {
+        return const AsyncLoading();
+      }
+      for (final report in data.reports) {
+        if (report.status.isError || report.hasMore) {
+          return AsyncError(SourceException(report.hasMore ? SourceStatus.failed : report.status),
+              StackTrace.current);
+        }
+      }
+      return const AsyncData(null);
+    });
 
 /// null — дата давня або невідома, тож у кіно фільм уже не йде.
 final releaseDatesProvider = FutureProvider.autoDispose

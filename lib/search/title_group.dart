@@ -5,6 +5,16 @@ import 'title_parser.dart';
 
 /// Один фільм або серіал і всі його роздачі. Самі роздачі лишаються окремими.
 class TitleGroup {
+  /// Збіги перевірено за тією самою карткою, включно з перекладами.
+  factory TitleGroup.details(TitleGroup target, Iterable<Release> items) {
+    final all = {for (final r in items) (r.source, r.id): r};
+    final rows = all.values.toList()..sort(compareReleases);
+    return TitleGroup._(List.unmodifiable(rows), {
+      ...target.keys,
+      for (final r in rows) 'release:${r.source}:${r.id}',
+    });
+  }
+
   TitleGroup._(this.releases, this.keys)
     : names = _namesOf(releases),
       _year = null,
