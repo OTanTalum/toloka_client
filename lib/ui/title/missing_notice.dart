@@ -123,7 +123,6 @@ class MissingNotice extends ConsumerWidget {
                             .read(availabilityFinderProvider)
                             .forget(title);
                         if (context.mounted) {
-                          ref.invalidate(availabilityProvider(request));
                           ref.invalidate(detailScanProvider(catalogKey(request)));
                         }
                       },
