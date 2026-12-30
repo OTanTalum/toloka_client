@@ -9,7 +9,7 @@ import 'package:toloka_client/together/server_clock.dart';
 
 final roomRelease = describeRelease(
   id: '1',
-  source: 'utp',
+  source: 'demo',
   title: 'Дюна / Dune (2021) 1080p',
   sourceUrl: Uri.parse('https://example.com/1'),
 );

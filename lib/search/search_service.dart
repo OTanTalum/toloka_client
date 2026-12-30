@@ -3,8 +3,6 @@ import 'dart:math';
 
 import '../log.dart';
 import '../sources/release_source.dart';
-import '../sources/video_index_source.dart';
-import '../sources/jackett_source.dart';
 import 'known_searches.dart';
 import 'matching.dart';
 import 'models.dart';
@@ -27,7 +25,7 @@ class SearchService {
 
   static const cacheAge = Duration(hours: 1);
 
-  /// Мазепа нумерує сторінки в межах одного пошуку й за якийсь час його забуває.
+  /// Деякі джерела нумерують сторінки в межах одного пошуку й за якийсь час його забувають.
   static const _cursorAge = Duration(minutes: 5);
 
   final List<ReleaseSource> sources;
@@ -170,11 +168,7 @@ class SearchService {
     SearchQuery query,
     String? cursor,
   ) => (
-    source: switch (source) {
-      VideoIndexSource() => source.cacheKey,
-      JackettSource(displayName: 'The Pirate Bay') => '${source.id}:video:${source.adultVideo}',
-      _ => source.id,
-    },
+    source: source is SearchPolicy ? source.cacheKey : source.id,
     title: _title(query),
     addedFrom: query.addedFrom,
     cursor: cursor,

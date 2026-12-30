@@ -5,7 +5,7 @@ import '../torrent/torrent_data.dart';
 import 'release_source.dart';
 
 /// Локальні вигадані роздачі для розробки екрана без мережі.
-class DemoSource implements LatestSource, TorrentSource {
+class DemoSource implements LatestSource, TorrentSource, LocalSource {
   const DemoSource();
 
   static const sourceId = 'demo';

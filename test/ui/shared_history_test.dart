@@ -27,7 +27,7 @@ final _real = Platform.environment['KINOTOLOKA_SERVER'];
 WatchEntry _entry(int minute, {String film = 'Дюна', required int ago}) {
   final release = describeRelease(
     id: film,
-    source: 'utp',
+    source: 'demo',
     title: '$film (2021) 1080p',
     sourceUrl: Uri.parse('https://example.com/1'),
   );

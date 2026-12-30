@@ -1,6 +1,6 @@
+import '../sources/installed_module.dart';
 import 'models.dart';
 
-// Правила перенесено з toloka_mcp/search/releases.py (коміт 87787d3).
 // У Dart \b розуміє лише латиницю, тому межі слів описано явно.
 const _before = r'(?<![\p{L}\p{N}_])';
 const _after = r'(?![\p{L}\p{N}_])';
@@ -109,7 +109,7 @@ final _nameEnd = [
   ),
 ];
 
-/// Утопія пише іншу назву через AKA: «Jaguar AKA Le jaguar».
+/// Джерело може передати іншу назву через AKA: «Jaguar AKA Le jaguar».
 final _nameSeparator = RegExp(r'\s*[/|]\s*|\s+(?:AKA|aka|a\.k\.a\.)\s+');
 final _brackets = _rx(r'[(\[][^)\]]*[)\]]');
 final _nameEdges = _rx(r'^[^\p{L}\p{N}]+|[^\p{L}\p{N}!?.]+$');
@@ -154,13 +154,8 @@ final _videoSource = _word(
 );
 
 /// Джерела, де є лише фільми, а якості в назві немає.
-const _filmsOnly = {'archive', 'mybit', 'uakino', 'yts'};
-
-/// Трекери мають і книжки, музику та ігри з тими самими назвами.
 bool isVideo(Release release) =>
-    _filmsOnly.contains(release.source) ||
-    release.source.startsWith('index_') ||
-    release.source.startsWith('jackett_') ||
+    installedModule.videoOnly(release.source) ||
     release.quality != null ||
     _videoSource.hasMatch(release.title.toLowerCase());
 

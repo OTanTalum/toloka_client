@@ -30,7 +30,7 @@ final homeProvider = AsyncNotifierProvider<HomeNotifier, HomeState>(
 class HomeNotifier extends AsyncNotifier<HomeState> {
   static const _cacheId = 'latest';
 
-  /// Постери Толоки — окремі запити, тому ряди оновлюються нечасто.
+  /// Постери — окремі запити, тому ряди оновлюються нечасто.
   static const _maxAge = Duration(hours: 3);
 
   @override

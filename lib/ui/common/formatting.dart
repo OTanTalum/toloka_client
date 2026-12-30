@@ -10,7 +10,7 @@ String formatDate(DateTime? date) {
 
 String formatSize(int? bytes) {
   if (bytes == null) return unknown;
-  // Десяткові одиниці, як у toloka-mcp.
+  // Десяткові одиниці.
   const mb = 1000 * 1000;
   const gb = 1000 * mb;
   return bytes >= gb

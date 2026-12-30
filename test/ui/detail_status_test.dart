@@ -21,8 +21,8 @@ void main() {
         detailScanProvider(lookup).overrideWith((ref) => Stream.value((
           group: null,
           reports: const [
-            SourceReport(sourceId: 'uakino', sourceName: 'UAKino', status: SourceStatus.blocked),
-            SourceReport(sourceId: 'yts', sourceName: 'YTS', status: SourceStatus.empty),
+            SourceReport(sourceId: 'exampleA', sourceName: 'ExampleA', status: SourceStatus.blocked),
+            SourceReport(sourceId: 'exampleB', sourceName: 'ExampleB', status: SourceStatus.empty),
           ],
         ))),
       ],
@@ -36,7 +36,7 @@ void main() {
     expect(find.textContaining('7.3/10'), findsOneWidget);
     await tester.tap(find.textContaining('Перевірено джерел'));
     await tester.pumpAndSettle();
-    expect(find.text('UAKino'), findsOneWidget);
+    expect(find.text('ExampleA'), findsOneWidget);
     expect(find.textContaining('403'), findsOneWidget);
     expect(find.text('нічого не знайдено'), findsOneWidget);
   });

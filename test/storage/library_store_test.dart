@@ -12,7 +12,7 @@ import 'package:toloka_client/storage/subtitle_settings.dart';
 
 final release = describeRelease(
   id: '1',
-  source: 'utp',
+  source: 'demo',
   title: 'Чорнобиль (Сезон 1) / Chernobyl (2019) 1080p Ukr Dub',
   sourceUrl: Uri.parse('https://example.com/1'),
   sizeBytes: 5,
@@ -20,7 +20,7 @@ final release = describeRelease(
   addedOn: DateTime.utc(2026, 4, 26),
   previewUrl: Uri.parse('https://example.com/p.jpg'),
   torrentUrl: Uri.parse('https://example.com/1?passkey=secret'),
-  titleId: 'utp:2.7',
+  titleId: 'demo:2.7',
 );
 
 void main() {
@@ -79,7 +79,7 @@ void main() {
       color: SubtitleColor.gray,
       background: SubtitleBackground.black,
       height: SubtitleHeight.high,
-      choice: SubtitleChoice(language: 'uk', title: 'Толока', forced: true),
+      choice: SubtitleChoice(language: 'uk', title: 'Студія', forced: true),
     );
     await store.saveSubtitleSettings(settings);
     expect((await store.subtitleSettings()).toJson(), settings.toJson());

@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/search/title_parser.dart';
 
-// Приклади з tests/test_release.py проєкту toloka-mcp.
 void main() {
   test('український звук і субтитри', () {
     const cases = {
