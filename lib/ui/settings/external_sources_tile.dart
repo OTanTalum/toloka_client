@@ -41,6 +41,8 @@ class _EditorState extends ConsumerState<_Editor> {
   late final _key = TextEditingController(text: widget.initial.server?.key);
   late bool _uaKino = widget.initial.uaKino;
   late final _indexes = widget.initial.indexes.toSet();
+  late bool _adult = widget.initial.adultVideo;
+  late bool _noSeeds = widget.initial.noSeeds;
   late bool _yts = widget.initial.yts;
   late bool _myBit = widget.initial.myBit;
   late Jackett? _server = widget.initial.server;
@@ -97,10 +99,16 @@ class _EditorState extends ConsumerState<_Editor> {
     setState(() => _busy = true);
     try {
       await ref.read(externalProvider.notifier).save(ExternalConfig(
+        adultVideo: _adult,
+        noSeeds: _noSeeds,
         indexes: Set.unmodifiable(_indexes),
         myBit: _myBit, yts: _yts, uaKino: _uaKino, server: _server,
         selected: {for (final id in _selected) id: _options[id]!},
       ));
+      if (mounted) {
+        ref.invalidate(knownSearchesProvider);
+        await ref.read(libraryStoreProvider).clearAvailability();
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
@@ -143,7 +151,7 @@ class _EditorState extends ConsumerState<_Editor> {
               VideoIndex.eztv => 'Серіали · пошук через TVmaze та EZTV',
               VideoIndex.nyaa => 'Аніме · через Knaben',
               VideoIndex.one337 => 'Фільми й серіали · частина каталогу через Knaben',
-              VideoIndex.pirateBay => 'Фільми й серіали · через Knaben',
+              VideoIndex.pirateBay => 'Відео з усіх категорій · через Knaben',
             }),
             value: _indexes.contains(index.key),
             onChanged: _busy ? null : (on) => setState(() {
@@ -154,6 +162,19 @@ class _EditorState extends ConsumerState<_Editor> {
               }
             }),
           ),
+        if (_indexes.contains(VideoIndex.pirateBay.key)) ...[
+          SwitchListTile(
+            title: const Text('The Pirate Bay · відео 18+'),
+            value: _adult,
+            onChanged: _busy ? null : (on) => setState(() => _adult = on),
+          ),
+          SwitchListTile(
+            title: const Text('The Pirate Bay · показувати також без сідів'),
+            subtitle: const Text('Такі роздачі можуть не відтворюватися.'),
+            value: _noSeeds,
+            onChanged: _busy ? null : (on) => setState(() => _noSeeds = on),
+          ),
+        ],
         const Divider(),
         Text('Jackett', style: Theme.of(context).textTheme.titleLarge),
         const Text('Додайте трекери у власний Jackett. Запити пошуку отримають '

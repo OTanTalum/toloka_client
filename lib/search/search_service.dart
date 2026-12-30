@@ -3,6 +3,7 @@ import 'dart:math';
 
 import '../log.dart';
 import '../sources/release_source.dart';
+import '../sources/video_index_source.dart';
 import 'known_searches.dart';
 import 'matching.dart';
 import 'models.dart';
@@ -105,7 +106,8 @@ class SearchService {
           }
           cursor = page.nextCursor;
           // Сторінка без нових роздач означає, що сайт не зважає на номер.
-          if (cursor == null || count >= limit || seen.length == before) {
+          if (cursor == null || count >= limit ||
+              (seen.length == before && page.releases.isNotEmpty)) {
             break;
           }
           emit();
@@ -167,7 +169,7 @@ class SearchService {
     SearchQuery query,
     String? cursor,
   ) => (
-    source: source.id,
+    source: source is VideoIndexSource ? source.cacheKey : source.id,
     title: _title(query),
     addedFrom: query.addedFrom,
     cursor: cursor,

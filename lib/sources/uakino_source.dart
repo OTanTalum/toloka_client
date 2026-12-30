@@ -47,8 +47,9 @@ class UaKinoSource implements TorrentSource {
     final pages = uaKinoPages(responseText(response));
     final releases = <String, Release>{};
     SourceException? failure;
-    // Не опитуємо всі результати неоднозначної назви.
-    for (final page in pages.take(3)) {
+    // Переглядаємо видачу частинами, щоб не завантажувати всі сторінки разом.
+    final offset = int.tryParse(cursor ?? '') ?? 0;
+    for (final page in pages.skip(offset).take(3)) {
       if (cancel.isCancelled) break;
       try {
         final data = await sourceRequest(dio, page, cancel: cancel);
@@ -72,11 +73,15 @@ class UaKinoSource implements TorrentSource {
           releases[row.id] = row;
         }
       } on SourceException catch (e) {
+        if (e.status == SourceStatus.blocked || e.status == SourceStatus.rateLimited) rethrow;
         failure = e;
       }
     }
     if (releases.isEmpty && failure != null) throw failure;
-    return SourcePage(releases.values.toList());
+    return SourcePage(
+      releases.values.toList(),
+      nextCursor: offset + 3 < pages.length ? '${offset + 3}' : null,
+    );
   }
 
   @override

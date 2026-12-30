@@ -45,7 +45,8 @@ class YtsSource implements TorrentSource, PartialSource {
     });
     final response = await sourceRequest(_dio, url, cancel: cancel);
     ensureSuccess(response);
-    return parseYts(responseText(response), page: page);
+    return parseYts(responseText(response), page: page,
+        imdb: RegExp(r'^tt\d{7,10}$').hasMatch(title) ? title : null);
   }
 
   @override
@@ -64,7 +65,7 @@ class YtsSource implements TorrentSource, PartialSource {
 
 int? _number(Object? value) => int.tryParse('$value');
 
-SourcePage parseYts(String body, {int page = 1}) {
+SourcePage parseYts(String body, {int page = 1, String? imdb}) {
   const invalid = SourceException(SourceStatus.parseError);
   final Object? root;
   try {
@@ -81,6 +82,7 @@ SourcePage parseYts(String body, {int page = 1}) {
   if (movies is! List || count == null) throw invalid;
   final items = <String, Release>{};
   for (final movie in movies.whereType<Map>()) {
+    if (imdb != null && movie['imdb_code'] != imdb) continue;
     final title = movie['title'];
     final year = _number(movie['year']);
     final slug = movie['slug'];

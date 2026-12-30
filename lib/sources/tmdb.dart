@@ -153,10 +153,13 @@ class Tmdb {
     bool urgent = true,
   }) => _get(
     _path(title),
-    {'append_to_response': '${_credits(title.kind)},keywords,recommendations'},
+    {'append_to_response': '${_credits(title.kind)},keywords,recommendations,alternative_titles,external_ids,translations'},
     cancel,
     urgent: urgent,
   );
+
+  Future<Map<String, dynamic>> titleMetadata(TmdbTitle title, CancelSignal cancel) async =>
+      jsonDecode(await _page(title, cancel)) as Map<String, dynamic>;
 
   static String _path(TmdbTitle title) => '${_type(title.kind)}/${title.id}';
 

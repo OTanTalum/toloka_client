@@ -123,7 +123,8 @@ class JackettSource implements TorrentSource {
     final title = query.title.trim();
     if (title.isEmpty) return const SourcePage([]);
     final root = await server._request(dio, indexer, {
-      't': 'search', 'q': title, 'cat': '2000,5000',
+      't': 'search', 'q': title,
+      if (displayName != 'The Pirate Bay') 'cat': '2000,5000',
     }, cancel);
     return parseFeed(root, title);
   }
@@ -142,6 +143,16 @@ class JackettSource implements TorrentSource {
         if (e.localName == 'attr') e.getAttribute('name'): e.getAttribute('value'),
     };
     final title = _field(item, 'title') ?? '';
+    if (displayName == 'The Pirate Bay') {
+      final categories = item.childElements
+          .where((e) => e.localName == 'attr' && e.getAttribute('name') == 'category')
+          .map((e) => int.tryParse(e.getAttribute('value') ?? ''))
+          .whereType<int>();
+      final video = categories.any((c) => c ~/ 1000 == 2 || c ~/ 1000 == 5 ||
+          c == 3020 || c == 6040 || c == 6050 || c == 6060);
+      if (!video && !RegExp(r'\b(480p|720p|1080[pi]|2160p|x26[45]|hevc|mkv|mp4|avi|webm|mov|m4v)\b',
+          caseSensitive: false).hasMatch(title)) return null;
+    }
     final enclosure = item.getElement('enclosure');
     final link = attrs['magneturl'] ?? enclosure?.getAttribute('url') ??
         _field(item, 'link') ?? '';
