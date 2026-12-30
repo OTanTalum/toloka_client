@@ -131,12 +131,19 @@ String _clean(String title) => title.trim().replaceAll(
 bool videoCategory(String category, String title, {required bool broad}) {
   final label = category.toLowerCase();
   if (RegExp(r'\b(literature|manga|games?|software|applications?|books?|audio only|soundtracks?)\b')
-      .hasMatch(label)) return false;
+      .hasMatch(label)) {
+    return false;
+  }
   if (RegExp(r'\b(pictures?|images?|photos?|ebooks?)\b').hasMatch(label)) return false;
   if (broad && RegExp(r'\b(videos?|clips?|concerts?|documentaries|sports|films?|movies|tv|anime|xxx|adult|porn|dvdr|3d|uhd|4k)\b')
-      .hasMatch(label)) return true;
+      .hasMatch(label)) {
+    return true;
+  }
   if (label.contains('music') && !broad) return false;
   if (RegExp(r'^(movies|tv|anime)( / |$)').hasMatch(label)) return true;
+  if (broad && RegExp(r'\b(1080[pi]|720p|2160p|x26[45]|hevc|web-dl|bdrip|bluray)\b', caseSensitive: false).hasMatch(title)) {
+    return true;
+  }
   return broad && RegExp(r'\.(mkv|mp4|avi|webm|mov|m4v|ts|wmv|flv|mpeg|mpg|m2ts|vob|ogv|3gp)$', caseSensitive: false)
       .hasMatch(title);
 }
@@ -151,7 +158,9 @@ SourcePage parseKnaben(String body, VideoIndex index, {int offset = 0, bool adul
     final hash = item['hash'];
     final category = item['category'] ?? '';
     if (category is String && RegExp(r'\b(xxx|adult|porn)\b', caseSensitive: false).hasMatch(category) &&
-        (index != VideoIndex.pirateBay || !adultVideo)) continue;
+        (index != VideoIndex.pirateBay || !adultVideo)) {
+      continue;
+    }
     if (item['trackerId'] != index.key || index == VideoIndex.eztv ||
         hash is! String || !_btih.hasMatch(hash) || title is! String ||
         title.trim().isEmpty || category is! String ||

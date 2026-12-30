@@ -162,13 +162,14 @@ class _EditorState extends ConsumerState<_Editor> {
               }
             }),
           ),
-        if (_indexes.contains(VideoIndex.pirateBay.key)) ...[
+        if (_indexes.contains(VideoIndex.pirateBay.key) ||
+            _selected.any((id) => _options[id] == 'The Pirate Bay')) ...[
           SwitchListTile(
             title: const Text('The Pirate Bay · відео 18+'),
             value: _adult,
             onChanged: _busy ? null : (on) => setState(() => _adult = on),
           ),
-          SwitchListTile(
+          if (_indexes.contains(VideoIndex.pirateBay.key)) SwitchListTile(
             title: const Text('The Pirate Bay · показувати також без сідів'),
             subtitle: const Text('Такі роздачі можуть не відтворюватися.'),
             value: _noSeeds,

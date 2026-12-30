@@ -99,7 +99,7 @@ final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
         if ((!settings.yts || entry.value != 'YTS') &&
             !VideoIndex.values.any((index) =>
                 settings.indexes.contains(index.key) && entry.value == index.label))
-          JackettSource(dio, server, entry.key, entry.value),
+          JackettSource(dio, server, entry.key, entry.value, adultVideo: settings.adultVideo),
   ];
 });
 

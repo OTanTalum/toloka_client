@@ -4,6 +4,7 @@ import 'dart:math';
 import '../log.dart';
 import '../sources/release_source.dart';
 import '../sources/video_index_source.dart';
+import '../sources/jackett_source.dart';
 import 'known_searches.dart';
 import 'matching.dart';
 import 'models.dart';
@@ -169,7 +170,11 @@ class SearchService {
     SearchQuery query,
     String? cursor,
   ) => (
-    source: source is VideoIndexSource ? source.cacheKey : source.id,
+    source: switch (source) {
+      VideoIndexSource() => source.cacheKey,
+      JackettSource(displayName: 'The Pirate Bay') => '${source.id}:video:${source.adultVideo}',
+      _ => source.id,
+    },
     title: _title(query),
     addedFrom: query.addedFrom,
     cursor: cursor,

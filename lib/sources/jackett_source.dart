@@ -105,7 +105,8 @@ Map<String, String> configuredIndexers(XmlElement root) {
 }
 
 class JackettSource implements TorrentSource {
-  JackettSource(this.dio, this.server, this.indexer, this.displayName);
+  JackettSource(this.dio, this.server, this.indexer, this.displayName, {this.adultVideo = false});
+  final bool adultVideo;
   final Dio dio;
   final Jackett server;
   final String indexer;
@@ -148,10 +149,16 @@ class JackettSource implements TorrentSource {
           .where((e) => e.localName == 'attr' && e.getAttribute('name') == 'category')
           .map((e) => int.tryParse(e.getAttribute('value') ?? ''))
           .whereType<int>();
+      if (categories.contains(6060) ||
+          (!adultVideo && categories.any((c) => c ~/ 1000 == 6))) {
+        return null;
+      }
       final video = categories.any((c) => c ~/ 1000 == 2 || c ~/ 1000 == 5 ||
-          c == 3020 || c == 6040 || c == 6050 || c == 6060);
+          c == 3020 || const {6010, 6020, 6030, 6040, 6045, 6080, 6090}.contains(c));
       if (!video && !RegExp(r'\b(480p|720p|1080[pi]|2160p|x26[45]|hevc|mkv|mp4|avi|webm|mov|m4v)\b',
-          caseSensitive: false).hasMatch(title)) return null;
+          caseSensitive: false).hasMatch(title)) {
+        return null;
+      }
     }
     final enclosure = item.getElement('enclosure');
     final link = attrs['magneturl'] ?? enclosure?.getAttribute('url') ??
