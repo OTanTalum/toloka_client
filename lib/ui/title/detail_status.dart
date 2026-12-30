@@ -30,13 +30,10 @@ class RatingLine extends ConsumerWidget {
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: Wrap(spacing: 8, runSpacing: 6, children: [
-        score('IMDb', imdb?.value, const Color(0xffffd54f), loading: imdb?.isLoading ?? false),
-        score('TMDB', info?.tmdb, const Color(0xff58dfcb)),
-      ]),
-    );
+    return Wrap(spacing: 8, runSpacing: 6, children: [
+      score('IMDb', imdb?.value, const Color(0xffffd54f), loading: imdb?.isLoading ?? false),
+      score('TMDB', info?.tmdb, const Color(0xff58dfcb)),
+    ]);
   }
 }
 

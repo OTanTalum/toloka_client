@@ -135,6 +135,11 @@ bool videoCategory(String category, String title, {required bool broad}) {
     return false;
   }
   if (RegExp(r'\b(pictures?|images?|photos?|ebooks?)\b').hasMatch(label)) return false;
+  if (RegExp(r'\b(audio|mp3|flac|lossless|music)\b').hasMatch(label) &&
+      !RegExp(r'\b(videos?|clips?|concerts?)\b').hasMatch(label) &&
+      !RegExp(r'\.(mkv|mp4|avi|webm|mov|m4v|ts|wmv|flv|mpeg|mpg|m2ts|vob|ogv|3gp)$', caseSensitive: false).hasMatch(title)) {
+    return false;
+  }
   if (broad && RegExp(r'\b(videos?|clips?|concerts?|documentaries|sports|films?|movies|tv|anime|xxx|adult|porn|dvdr|3d|uhd|4k)\b')
       .hasMatch(label)) {
     return true;

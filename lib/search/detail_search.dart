@@ -2,10 +2,10 @@ import 'dart:async';
 
 import '../sources/release_source.dart';
 import '../sources/demo_source.dart';
-import 'known_searches.dart';
 import '../sources/title_metadata.dart';
 import '../sources/video_index_source.dart';
 import '../sources/yts_source.dart';
+import 'known_searches.dart';
 import 'matching.dart';
 import 'models.dart';
 import 'title_group.dart';

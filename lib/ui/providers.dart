@@ -564,6 +564,18 @@ final detailScanProvider = StreamProvider.autoDispose
         )) {
           if (cancel.isCancelled) return;
           final group = update.group;
+          // Не запускаємо ще одну фонову перевірку плитки під час повтору.
+          // Порожню відповідь зберігаємо лише після повної перевірки.
+          if (title != null && group == null && update.reports.isNotEmpty &&
+              update.reports.every((s) => s.status == SourceStatus.empty && !s.hasMore) &&
+              sources.any((s) => s is! PartialSource)) {
+            try {
+              await store.saveAvailability(title, const []);
+              if (ref.mounted) ref.invalidate(availabilityProvider(key.catalog!));
+            } catch (_) {
+              // Помилка збереження не змінює відповідь джерел.
+            }
+          }
           if (title != null && group != null && group.releases.length > saved &&
               (saved == 0 || update.reports.every((s) => s.status != SourceStatus.pending))) {
             final id = 'tmdb:${title.kind.name}:${title.id}';
