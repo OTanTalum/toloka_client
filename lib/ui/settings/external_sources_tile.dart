@@ -148,6 +148,8 @@ class _EditorState extends ConsumerState<_Editor> {
           SwitchListTile(
             title: Text(index.label),
             subtitle: Text(switch (index) {
+              VideoIndex.uindex => 'Прямий пошук відео на UIndex · без категорії 18+',
+              VideoIndex.torrentsCsv => 'Прямий пошук відео за назвою · від 3 символів',
               VideoIndex.eztv => 'Серіали · пошук через TVmaze та EZTV',
               VideoIndex.nyaa => 'Аніме · через Knaben',
               VideoIndex.one337 => 'Прямий пошук на 1337x.to · резервний пошук через Knaben',
