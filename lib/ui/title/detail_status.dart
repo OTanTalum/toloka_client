@@ -31,7 +31,7 @@ class RatingLine extends ConsumerWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: EdgeInsets.zero,
       child: Wrap(spacing: 8, runSpacing: 6, children: [
         score('IMDb', imdb?.value, const Color(0xffffd54f), loading: imdb?.isLoading ?? false),
         score('TMDB', info?.tmdb, const Color(0xff58dfcb)),
@@ -74,7 +74,12 @@ class SourceProgress extends ConsumerWidget {
             );
           }),
         TextButton.icon(
-          onPressed: () => ref.invalidate(detailScanProvider(lookup)),
+          onPressed: () {
+            if (lookup.seed case final seed?) {
+              ref.read(knownSearchesProvider).forget(seed.name);
+            }
+            ref.invalidate(detailScanProvider(lookup));
+          },
           icon: const Icon(Icons.refresh),
           label: const Text('Оновити джерела'),
         ),

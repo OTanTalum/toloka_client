@@ -151,7 +151,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
           choices: ref.qualityChoices(current, season: season),
           missing: missing,
         ),
-        SourceProgress(lookup: lookup),
+        if (missing != null) SourceProgress(lookup: lookup),
         if (seasons.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -258,6 +258,11 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                 ScreenshotsBlock(group: group),
                 PeopleBlock(group: group),
                 RecommendationsBlock(group: group),
+                if (missing == null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: metrics.edge),
+                    child: SourceProgress(lookup: lookup),
+                  ),
                 if (missing == null)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: metrics.edge),
@@ -384,11 +389,18 @@ class _Info extends ConsumerWidget {
             ),
           ),
         const SizedBox(height: 8),
-        Text(
-          groupMeta(group),
-          style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              groupMeta(group),
+              style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+            ),
+            RatingLine(lookup: lookup, series: group.kind == TitleKind.series),
+          ],
         ),
-        RatingLine(lookup: lookup, series: group.kind == TitleKind.series),
         if (missing case final title?)
           Padding(
             padding: const EdgeInsets.only(top: 16),

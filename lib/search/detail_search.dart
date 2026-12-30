@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import '../sources/release_source.dart';
+import '../sources/demo_source.dart';
+import 'known_searches.dart';
 import '../sources/title_metadata.dart';
 import '../sources/video_index_source.dart';
 import '../sources/yts_source.dart';
@@ -17,6 +19,7 @@ Stream<DetailResult> detailSearch({
   required List<ReleaseSource> sources,
   required TitleMetadata metadata,
   required CancelSignal cancel,
+  KnownSearches? known,
   Duration gap = const Duration(milliseconds: 500),
 }) {
   final names = <String, String>{};
@@ -50,6 +53,13 @@ Stream<DetailResult> detailSearch({
 
   Future<void> run(ReleaseSource source) async {
     final id = source.id;
+    if (metadata.names.isEmpty && target.releases.any((r) => r.source == id) &&
+        known?.find(id, target.name) != null) {
+      reports[id] = SourceReport(sourceId: id, sourceName: source.displayName,
+          status: SourceStatus.ok);
+      emit();
+      return;
+    }
     final byId = source is YtsSource ||
         (source is VideoIndexSource && source.index == VideoIndex.eztv);
     final queries = <String>{
@@ -68,8 +78,11 @@ Stream<DetailResult> detailSearch({
         final cursors = <String?>{};
         do {
           if (cancel.isCancelled) return;
-          if (!first && gap > Duration.zero) {
-            await Future.any([Future<void>.delayed(gap), cancel.whenCancelled]);
+          if (!first && gap > Duration.zero && source is! DemoSource) {
+            final wait = Completer<void>();
+            final timer = Timer(gap, wait.complete);
+            await Future.any([wait.future, cancel.whenCancelled]);
+            timer.cancel();
           }
           if (cancel.isCancelled) return;
           first = false;

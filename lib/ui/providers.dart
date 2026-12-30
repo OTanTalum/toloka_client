@@ -539,6 +539,7 @@ final detailScanProvider = StreamProvider.autoDispose
       final sources = ref.watch(sourcesProvider);
       final store = ref.watch(libraryStoreProvider);
       final metadata = ref.watch(titleMetadataProvider(key).future);
+      final known = ref.watch(knownSearchesProvider);
       final title = key.catalog?.title;
       final target = key.seed ?? TitleGroup.unreleased(
         names: {title!.title, title.original}.toList(),
@@ -559,7 +560,7 @@ final detailScanProvider = StreamProvider.autoDispose
         }
         var saved = 0;
         await for (final update in detailSearch(
-          target: target, sources: sources, metadata: info, cancel: cancel,
+          target: target, sources: sources, metadata: info, cancel: cancel, known: known,
         )) {
           if (cancel.isCancelled) return;
           final group = update.group;
@@ -585,6 +586,7 @@ final detailScanProvider = StreamProvider.autoDispose
 final detailAvailabilityProvider = Provider.autoDispose
     .family<AsyncValue<TitleGroup?>, CatalogRequest>((ref, request) {
       final scan = ref.watch(detailScanProvider(catalogKey(request)));
+      if (scan.isLoading) return const AsyncLoading();
       final data = scan.value;
       if (data?.group != null) return AsyncData(data!.group);
       if (scan.hasError) return AsyncError(scan.error!, scan.stackTrace!);
