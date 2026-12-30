@@ -8,11 +8,11 @@ import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/title_metadata.dart';
 import 'package:toloka_client/sources/tmdb.dart';
-import 'package:toloka_client/sources/uakino_source.dart';
-import 'package:toloka_client/sources/video_index_source.dart';
-import 'package:toloka_client/sources/yts_source.dart';
+import 'package:toloka_client/source_adapters/uakino_source.dart';
+import 'package:toloka_client/source_adapters/video_index_source.dart';
+import 'package:toloka_client/source_adapters/yts_source.dart';
 
-import 'fake_http.dart';
+import '../sources/fake_http.dart';
 
 void main() {
   final title = parseTmdbSearch(jsonEncode({

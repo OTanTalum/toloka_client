@@ -21,7 +21,7 @@ import '../providers.dart';
 import '../search/search_state.dart';
 import '../title/release_actions.dart';
 import 'devices_section.dart';
-import 'external_sources_tile.dart';
+import '../../sources/installed_module.dart';
 import 'log_page.dart';
 
 /// Налаштування: вхід у всі джерела, яким потрібен акаунт.
@@ -115,7 +115,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               for (final source in accounts)
                 AccountCard(key: ValueKey(source.id), source: source),
               const DevicesSection(),
-              const ExternalSourcesTile(),
+              installedModule.settings(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
                 child: Text(

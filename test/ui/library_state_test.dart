@@ -24,7 +24,7 @@ class _CountingStore extends LibraryStore {
 WatchEntry _entry(String film, int minute, {String file = 'film.mkv'}) {
   final release = describeRelease(
     id: film,
-    source: 'utp',
+    source: 'demo',
     title: '$film (2021) 1080p',
     sourceUrl: Uri.parse('https://example.com/$film'),
   );

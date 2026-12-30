@@ -112,13 +112,13 @@ void main() {
     final title = catalog('Sex-Positive', '2024-01-01');
     final primary = finder([FakeSite('base', [])]);
     expect(await find(primary, title), isNull);
-    final site = FakeSite('uakino', ['Секс позитивні / Sex-Positive (2024) 1080p']);
+    final site = FakeSite('exampleA', ['Секс позитивні / Sex-Positive (2024) 1080p']);
     final match = await finder([site]).findOnOpen(
       title,
       primary: primary.find(title, cancel: CancelSignal()),
       cancel: CancelSignal(),
     );
-    expect(match?.releases.single.source, 'uakino');
+    expect(match?.releases.single.source, 'exampleA');
     expect(site.queries.first, 'Sex Positive');
     expect(await find(primary, title), hasLength(1));
     final base = FakeSite('base', []);
@@ -133,7 +133,7 @@ void main() {
   });
 
   test('збій додаткового сайту не означає відсутності роздачі', () async {
-    final site = FakeSite('uakino', [])..failure = SourceStatus.blocked;
+    final site = FakeSite('exampleA', [])..failure = SourceStatus.blocked;
     await expectLater(
       finder([site]).findOnOpen(
         catalog('Sintel', '2010-01-01'),

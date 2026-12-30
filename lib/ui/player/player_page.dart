@@ -11,7 +11,7 @@ import '../../log.dart';
 import '../../search/models.dart';
 import '../../search/title_group.dart';
 import '../../search/title_parser.dart';
-import '../../sources/archive_source.dart';
+import '../../sources/installed_module.dart';
 import '../../sources/release_source.dart';
 import '../../storage/library_store.dart';
 import '../../together/room_session.dart';
@@ -285,7 +285,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     if (!mounted) return;
     setState(() => _message = 'Читаємо список файлів…');
     final files = await _film.open(data);
-    final videos = widget.release.source == ArchiveSource.sourceId
+    final videos = installedModule.collapseCopies(widget.release.source)
         ? withoutCopies(files)
         : files;
     if (!mounted) return;

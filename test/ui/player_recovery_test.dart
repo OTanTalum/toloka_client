@@ -60,7 +60,7 @@ void main() {
     addTearDown(db.close);
     final release = describeRelease(
       id: '1',
-      source: 'utp',
+      source: 'demo',
       title: 'Дюна / Dune (2021) 1080p',
       sourceUrl: Uri.parse('https://example.com/1'),
     );

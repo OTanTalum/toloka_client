@@ -1,10 +1,7 @@
 import 'dart:async';
 
 import '../sources/release_source.dart';
-import '../sources/demo_source.dart';
 import '../sources/title_metadata.dart';
-import '../sources/video_index_source.dart';
-import '../sources/yts_source.dart';
 import 'known_searches.dart';
 import 'matching.dart';
 import 'models.dart';
@@ -60,8 +57,7 @@ Stream<DetailResult> detailSearch({
       emit();
       return;
     }
-    final byId = source is YtsSource ||
-        (source is VideoIndexSource && source.index == VideoIndex.eztv);
+    final byId = source is SearchPolicy && source.supportsImdb;
     final queries = <String>{
       if (byId && metadata.imdb != null) metadata.imdb!,
       ...names.values,
@@ -78,7 +74,7 @@ Stream<DetailResult> detailSearch({
         final cursors = <String?>{};
         do {
           if (cancel.isCancelled) return;
-          if (!first && gap > Duration.zero && source is! DemoSource) {
+          if (!first && gap > Duration.zero && source is! LocalSource) {
             final wait = Completer<void>();
             final timer = Timer(gap, wait.complete);
             await Future.any([wait.future, cancel.whenCancelled]);
@@ -91,7 +87,7 @@ Stream<DetailResult> detailSearch({
               cursor: cursor, cancel: cancel).timeout(source.timeout);
           if (cancel.isCancelled) return;
           for (final r in result.releases) {
-            // YTS і EZTV перевіряють ID кожного запису під час розбору.
+            // Такі адаптери перевіряють ID кожного запису під час розбору.
             if (!(byId && q == metadata.imdb) && !matches(r)) continue;
             items[(id, r.id)] = r;
             any = true;

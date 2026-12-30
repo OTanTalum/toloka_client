@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
-import 'package:toloka_client/sources/video_index_source.dart';
+import 'package:toloka_client/source_adapters/video_index_source.dart';
 import 'package:toloka_client/storage/release_json.dart';
 
 void main() {

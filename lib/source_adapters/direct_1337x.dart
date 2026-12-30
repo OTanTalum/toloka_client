@@ -3,8 +3,8 @@ import 'package:html/parser.dart' as html;
 
 import '../search/models.dart';
 import '../search/title_parser.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 const _host = '1337x.to';
 const _movies = {1, 2, 3, 4, 42, 54, 55, 66, 70, 73, 76};

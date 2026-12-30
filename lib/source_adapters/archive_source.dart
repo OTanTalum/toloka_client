@@ -7,8 +7,8 @@ import '../search/matching.dart';
 import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 final archiveBase = Uri.https('archive.org', '/');
 

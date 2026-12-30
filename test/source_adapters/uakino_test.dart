@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toloka_client/sources/uakino_source.dart';
+import 'package:toloka_client/source_adapters/uakino_source.dart';
 
 void main() {
   final page = Uri.parse('https://uakino.best/filmy/genre/123-title/download.html');

@@ -4,8 +4,8 @@ import 'package:html/parser.dart' as html;
 import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 final _home = Uri.https('uakino.best', '/');
 final _download = RegExp(r'^/download/(\d+)/torrent/?$');
@@ -22,7 +22,7 @@ String? uaKinoId(String text) {
 
 Uri _file(String id) => _home.resolve('/download/$id/torrent/');
 
-class UaKinoSource implements TorrentSource {
+class UaKinoSource implements TorrentSource, OptionalSource {
   UaKinoSource(this.dio);
   final Dio dio;
 

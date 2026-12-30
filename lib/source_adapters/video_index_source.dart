@@ -8,8 +8,8 @@ import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
 import 'direct_1337x.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 enum VideoIndex {
   one337('1337x', '1337x'),
@@ -40,11 +40,15 @@ Map _read(String body) {
   throw _invalid;
 }
 
-class VideoIndexSource implements TorrentSource, PartialSource {
+class VideoIndexSource implements TorrentSource, PartialSource, OptionalSource, SearchPolicy {
+  @override
+  bool get supportsImdb => index == VideoIndex.eztv;
+
   VideoIndexSource(this.dio, this.index, {this.adultVideo = false, this.noSeeds = false});
 
   final bool adultVideo;
   final bool noSeeds;
+  @override
   String get cacheKey => switch (index) {
     VideoIndex.pirateBay => '$id:video:$adultVideo:$noSeeds',
     VideoIndex.one337 => '$id:direct-v1',

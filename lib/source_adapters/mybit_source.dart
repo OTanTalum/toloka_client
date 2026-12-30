@@ -4,8 +4,8 @@ import 'package:html/parser.dart' show parse;
 import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 final _home = Uri.https('mybit.at.ua', '/');
 final _entry = RegExp(r'/(\d+)-\d+-\d+-(\d+)$');
@@ -20,7 +20,7 @@ Uri? _local(Uri page, String href) {
       : null;
 }
 
-class MyBitSource implements TorrentSource {
+class MyBitSource implements TorrentSource, OptionalSource {
   MyBitSource(this.dio);
   final Dio dio;
 

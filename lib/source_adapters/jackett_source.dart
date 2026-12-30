@@ -8,8 +8,8 @@ import 'package:xml/xml.dart';
 import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 const jackettNames = [
   '1337x', 'YTS', 'Knaben', 'The Pirate Bay', 'LimeTorrents',
@@ -104,7 +104,12 @@ Map<String, String> configuredIndexers(XmlElement root) {
   return result;
 }
 
-class JackettSource implements TorrentSource {
+class JackettSource implements TorrentSource, OptionalSource, SearchPolicy {
+  @override
+  bool get supportsImdb => false;
+  @override
+  String get cacheKey => displayName == 'The Pirate Bay' ? '$id:video:$adultVideo' : id;
+
   JackettSource(this.dio, this.server, this.indexer, this.displayName, {this.adultVideo = false});
   final bool adultVideo;
   final Dio dio;

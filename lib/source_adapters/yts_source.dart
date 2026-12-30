@@ -4,15 +4,20 @@ import 'package:dio/dio.dart';
 
 import '../search/models.dart';
 import '../torrent/torrent_data.dart';
-import 'release_source.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/source_http.dart';
 
 final _hash = RegExp(r'^[a-fA-F0-9]{40}$');
 final _slug = RegExp(r'^[a-zA-Z0-9_-]+$');
 
 /// Публічний API з документації YTS. На пристрої достатньо infohash
 /// для відтворення, зокрема після відновлення роздачі з кешу.
-class YtsSource implements TorrentSource, PartialSource {
+class YtsSource implements TorrentSource, PartialSource, OptionalSource, SearchPolicy {
+  @override
+  bool get supportsImdb => true;
+  @override
+  String get cacheKey => id;
+
   YtsSource(this._dio);
 
   final Dio _dio;

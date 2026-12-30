@@ -3,11 +3,11 @@ import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/site_client.dart';
 import 'package:toloka_client/sources/site_gate.dart';
-import 'package:toloka_client/sources/toloka_source.dart';
+import 'package:toloka_client/source_adapters/toloka_source.dart';
 import 'package:toloka_client/storage/cookie_session.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 
-import 'fake_http.dart';
+import '../sources/fake_http.dart';
 
 const logout = '<a href="/login.php?logout=true&sid=1">Вихід [ me ]</a>';
 const guest = '<a href="/login.php">Вхід</a>';

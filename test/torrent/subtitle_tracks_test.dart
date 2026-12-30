@@ -35,13 +35,13 @@ void main() {
     const options = [
       SubtitleOption(id: '1', language: 'ukr', title: 'Forced'),
       SubtitleOption(id: '2', language: 'ukr', title: 'Netflix'),
-      SubtitleOption(id: '3', language: 'ukr', title: 'Толока'),
+      SubtitleOption(id: '3', language: 'ukr', title: 'Студія'),
       SubtitleOption(id: '4', language: 'eng'),
       SubtitleOption(id: '5'),
     ];
     String? match(SubtitleChoice choice) => matchSubtitles(options, choice)?.id;
     expect(match(const SubtitleChoice(language: 'uk')), '2');
-    expect(match(const SubtitleChoice(language: 'uk', title: 'Толока')), '3');
+    expect(match(const SubtitleChoice(language: 'uk', title: 'Студія')), '3');
     expect(match(const SubtitleChoice(language: 'uk', forced: true)), '1');
     expect(match(const SubtitleChoice(language: 'en', forced: true)), '4');
     expect(match(const SubtitleChoice()), '5');

@@ -112,3 +112,13 @@ class CancelSignal {
     if (!isCancelled) _completer.complete();
   }
 }
+
+/// Додаткові джерела перевіряються на запит, поза фоновим скануванням.
+abstract interface class OptionalSource implements ReleaseSource {}
+
+abstract interface class SearchPolicy implements ReleaseSource {
+  String get cacheKey;
+  bool get supportsImdb;
+}
+
+abstract interface class LocalSource implements ReleaseSource {}

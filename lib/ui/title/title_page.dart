@@ -538,7 +538,7 @@ class ReleaseRow extends ConsumerWidget {
               child: InkWell(
                 onTap: canWatch
                     ? () => ref.watchRelease(group, release)
-                    : release.sourceUrl.scheme == 'jackett' ? null : () => ref.openSourcePage(release),
+                    : !release.sourceUrl.isScheme('https') ? null : () => ref.openSourcePage(release),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
                   child: Row(
@@ -589,7 +589,7 @@ class ReleaseRow extends ConsumerWidget {
                   value: () => ref.showMagnet(release),
                   child: const Text('Magnet'),
                 ),
-              if (release.sourceUrl.scheme != 'jackett')
+              if (release.sourceUrl.isScheme('https'))
                 PopupMenuItem(
                 value: () => ref.openSourcePage(release),
                 child: const Text('Відкрити сторінку'),

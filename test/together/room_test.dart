@@ -130,15 +130,10 @@ void main() {
     String? page(Map<String, Object?> changes) =>
         film(changes)?.release.sourceUrl.toString();
     const bad = {
-      'sourceUrl': 'https://www.mazepa.to/login.php?logout=1',
+      'sourceUrl': 'https://evil.invalid/login.php?logout=1',
       'previewUrl': 'https://example.com/spy.png',
     };
-    expect(page({...bad, 'source': 'toloka'}), 'https://toloka.to/t1');
-    expect(page({...bad, 'source': 'utp'}), 'https://utp.to/torrents/1');
-    expect(
-      page({...bad, 'source': 'mazepa'}),
-      'https://www.mazepa.to/viewtopic.php?t=1',
-    );
+    expect(page(bad), 'https://example.com/releases/1');
     expect(film(bad)!.release.previewUrl, isNull);
     expect(film({'source': 'other'}), isNull);
     expect(film({'id': '../logout'}), isNull);

@@ -11,7 +11,7 @@ import 'wide_image.dart';
 
 final _tmdbSize = RegExp(r'^/t/p/w\d+/');
 
-/// Утопія дає мініатюри TMDB завширшки 92 px. Той самий файл є й більшим.
+/// Джерело може надати мініатюри TMDB завширшки 92 px. Той самий файл є й більшим.
 Uri largePoster(Uri url) => url.host == 'image.tmdb.org'
     ? url.replace(path: url.path.replaceFirst(_tmdbSize, '/t/p/w500/'))
     : url;

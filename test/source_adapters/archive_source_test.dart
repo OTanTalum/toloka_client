@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/search/title_parser.dart';
-import 'package:toloka_client/sources/archive_source.dart';
+import 'package:toloka_client/source_adapters/archive_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/torrent/torrent_data.dart';
 
-import 'fake_http.dart';
+import '../sources/fake_http.dart';
 
 Map<String, Object?> item(String id, Object title, Object? year) => {
   'identifier': id,

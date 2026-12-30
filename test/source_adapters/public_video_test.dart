@@ -6,9 +6,9 @@ import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/title_metadata.dart';
-import 'package:toloka_client/sources/video_index_source.dart';
+import 'package:toloka_client/source_adapters/video_index_source.dart';
 
-import 'fake_http.dart';
+import '../sources/fake_http.dart';
 
 const hash = '0123456789012345678901234567890123456789';
 const other = 'abcdefabcdefabcdefabcdefabcdefabcdefabcd';

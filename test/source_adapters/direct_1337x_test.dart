@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/sources/release_source.dart';
-import 'package:toloka_client/sources/video_index_source.dart';
+import 'package:toloka_client/source_adapters/video_index_source.dart';
 import 'package:toloka_client/storage/release_json.dart';
 
-import 'fake_http.dart';
+import '../sources/fake_http.dart';
 
 void main() {
   const hash = '0123456789abcdef0123456789abcdef01234567';

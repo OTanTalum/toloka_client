@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../sources/jackett_source.dart';
-import '../../sources/release_source.dart';
-import '../../sources/video_index_source.dart';
-import '../providers.dart';
+import 'jackett_source.dart';
+import '../sources/release_source.dart';
+import 'video_index_source.dart';
+import '../ui/providers.dart';
 import 'external_settings.dart';
 
 class ExternalSourcesTile extends ConsumerWidget {

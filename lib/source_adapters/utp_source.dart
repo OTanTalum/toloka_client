@@ -5,10 +5,10 @@ import 'package:html/parser.dart' as html;
 import '../search/models.dart';
 import '../search/title_parser.dart';
 import '../torrent/torrent_data.dart';
-import 'release_source.dart';
-import 'request_queue.dart';
-import 'site_client.dart';
-import 'source_http.dart';
+import '../sources/release_source.dart';
+import '../sources/request_queue.dart';
+import '../sources/site_client.dart';
+import '../sources/source_http.dart';
 
 final utpBase = Uri.https('utp.to', '/');
 

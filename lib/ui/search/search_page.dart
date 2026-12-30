@@ -13,7 +13,8 @@ import '../../sources/availability.dart';
 import '../../sources/catalog.dart';
 import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
-import '../../sources/uakino_source.dart';
+import '../../sources/installed_module.dart';
+import '../../sources/source_module.dart';
 import '../../torrent/own_torrents.dart';
 import '../../torrent/torrent_data.dart';
 import '../common/catalog_tile.dart';
@@ -73,16 +74,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   CancelSignal? _opening;
 
-  Future<void> _openUaKino(String id) async {
+  Future<void> _openDirect(DirectDownload download) async {
     final cancel = CancelSignal();
     _opening = cancel;
     try {
-      final source = UaKinoSource(ref.read(dioProvider));
-      final link = Uri.https('uakino.best', '/download/$id/torrent/');
-      final data = await source.loadTorrent(
-        Release(id: id, source: source.id, title: 'UAKino', sourceUrl: link),
-        cancel: cancel,
-      );
+      final data = await download(ref.read(dioProvider), cancel);
       if (!mounted || cancel.isCancelled) return;
       if (data is! TorrentFileData || data.bytes.length > OwnTorrents.maxBytes) {
         throw const FormatException();
@@ -95,7 +91,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     } catch (_) {
       if (mounted && !cancel.isCancelled) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Не вдалося відкрити торент UAKino. Перевірте посилання або виберіть завантажений .torrent.'),
+          content: Text('Не вдалося відкрити торент. Перевірте посилання або виберіть завантажений .torrent.'),
         ));
       }
     } finally {
@@ -116,9 +112,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final title = _text.text.trim();
     _opening?.cancel();
     // Пряме посилання не потрапляє до інших трекерів, TMDB та історії пошуку.
-    final id = uaKinoId(title);
-    if (id != null) {
-      unawaited(_openUaKino(id));
+    final download = installedModule.resolve(title);
+    if (download != null) {
+      unawaited(_openDirect(download));
       return;
     }
     setState(() {

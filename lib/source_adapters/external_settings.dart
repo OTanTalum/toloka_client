@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../sources/jackett_source.dart';
-import '../../storage/credentials.dart';
+import 'jackett_source.dart';
+import '../storage/credentials.dart';
 
 final externalProvider = AsyncNotifierProvider<ExternalSettings, ExternalConfig>(
   ExternalSettings.new,

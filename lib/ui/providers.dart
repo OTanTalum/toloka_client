@@ -18,24 +18,13 @@ import '../sources/title_metadata.dart';
 import '../search/models.dart';
 import '../search/search_service.dart';
 import '../search/title_group.dart';
-import '../sources/archive_source.dart';
 import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
 import '../sources/catalog.dart';
-import '../sources/demo_source.dart';
+import '../sources/installed_module.dart';
 import '../sources/icon_filter.dart';
-import '../sources/jackett_source.dart';
-import '../sources/mazepa_source.dart';
-import '../sources/mybit_source.dart';
 import '../sources/release_source.dart';
-import '../sources/site_client.dart';
 import '../sources/tmdb.dart';
-import '../sources/toloka_source.dart';
-import '../sources/uakino_source.dart';
-import '../sources/utp_source.dart';
-import '../sources/video_index_source.dart';
-import '../sources/yts_source.dart';
-import '../storage/cookie_session.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
 import '../storage/library_store.dart';
@@ -48,10 +37,6 @@ import '../torrent/torrent_files.dart';
 import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
 import 'common/wide_image.dart';
-import 'settings/external_settings.dart';
-
-/// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
-const _demo = bool.fromEnvironment('DEMO');
 
 final dioProvider = Provider<Dio>(
   (ref) => Dio(BaseOptions(connectTimeout: const Duration(seconds: 10))),
@@ -64,44 +49,16 @@ final playerFactoryProvider = Provider<Player Function(PlayerConfiguration)>(
       (configuration) => Player(configuration: configuration),
 );
 
-SiteClient _site(Ref ref, Uri base, String storageKey) => SiteClient(
-  ref.watch(dioProvider),
-  CookieSession(SecureTokenStore(storageKey)),
-  base,
+final externalSourcesProvider = Provider<List<ReleaseSource>>(
+  (ref) => installedModule.optional(ref, ref.watch(dioProvider)),
 );
 
 final sourcesProvider = Provider<List<ReleaseSource>>(
-  (ref) => _demo
-      ? const [DemoSource()]
-      : [
-          UtpSource(_site(ref, utpBase, 'utp_cookies')),
-          TolokaSource(_site(ref, tolokaBase, 'toloka_cookies')),
-          MazepaSource(_site(ref, mazepaBase, 'mazepa_cookies')),
-          ArchiveSource(ref.watch(dioProvider)),
-          ...ref.watch(externalSourcesProvider),
-        ],
+  (ref) => [
+    ...installedModule.primary(ref, ref.watch(dioProvider)),
+    ...ref.watch(externalSourcesProvider),
+  ],
 );
-
-final externalSourcesProvider = Provider<List<ReleaseSource>>((ref) {
-  final settings = ref.watch(externalProvider).value;
-  if (settings == null) return const [];
-  final dio = ref.watch(dioProvider);
-  return [
-    if (settings.uaKino) UaKinoSource(dio),
-    if (settings.yts) YtsSource(dio),
-    for (final index in VideoIndex.values)
-      if (settings.indexes.contains(index.key)) VideoIndexSource(
-        dio, index, adultVideo: settings.adultVideo, noSeeds: settings.noSeeds,
-      ),
-    if (settings.myBit) MyBitSource(dio),
-    if (settings.server case final server?)
-      for (final entry in settings.selected.entries)
-        if ((!settings.yts || entry.value != 'YTS') &&
-            !VideoIndex.values.any((index) =>
-                settings.indexes.contains(index.key) && entry.value == index.label))
-          JackettSource(dio, server, entry.key, entry.value, adultVideo: settings.adultVideo),
-  ];
-});
 
 final knownSearchesProvider = Provider((_) => KnownSearches());
 
@@ -447,19 +404,12 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
       (titles: const <TmdbTitle>[], hasMore: false);
 }
 
-bool _isExtra(ReleaseSource source) =>
-    source is JackettSource ||
-    source is MyBitSource ||
-    source is UaKinoSource ||
-    source is VideoIndexSource ||
-    source is YtsSource;
-
 final availabilityFinderProvider = Provider(
   (ref) {
     final sources = ref.watch(sourcesProvider);
     return AvailabilityFinder(
       ref.watch(libraryStoreProvider),
-      sources.where((s) => !_isExtra(s)).toList(),
+      sources.where((s) => s is! OptionalSource).toList(),
       enabledSources: {for (final source in sources) source.id},
       known: ref.watch(knownSearchesProvider),
     );

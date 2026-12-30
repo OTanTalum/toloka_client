@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/search/models.dart';
 import 'package:toloka_client/search/title_group.dart';
 import 'package:toloka_client/sources/release_source.dart';
-import 'package:toloka_client/sources/yts_source.dart';
+import 'package:toloka_client/source_adapters/yts_source.dart';
 import 'package:toloka_client/storage/release_json.dart';
 
 void main() {

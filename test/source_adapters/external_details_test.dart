@@ -8,12 +8,12 @@ import 'package:toloka_client/search/title_parser.dart';
 import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
-import 'package:toloka_client/sources/uakino_source.dart';
+import 'package:toloka_client/source_adapters/uakino_source.dart';
 import 'package:toloka_client/storage/library_store.dart';
 import 'package:toloka_client/ui/common/catalog_tile.dart';
 import 'package:toloka_client/ui/title/title_page.dart';
 
-import 'pump_app.dart';
+import '../ui/pump_app.dart';
 
 class _UAKino extends UaKinoSource {
   _UAKino() : super(Dio());

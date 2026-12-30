@@ -12,7 +12,7 @@ void main() {
       const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
       (_) => throw PlatformException(code: 'Libsecret error'),
     );
-    final session = CookieSession(const SecureTokenStore('toloka'));
+    final session = CookieSession(const SecureTokenStore('sample'));
     expect(await session.header(), isNull);
     await session.update(['sid=1; path=/']);
     expect(await session.header(), 'sid=1');
