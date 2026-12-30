@@ -79,10 +79,10 @@ class VideoIndexSource implements TorrentSource, PartialSource {
       if (csv && title.runes.length < 3) return const SourcePage([]);
       final url = csv
           ? Uri.https('torrents-csv.com', '/service/search', {
-              'q': title, 'size': '100', if (cursor != null) 'after': cursor,
+              'q': title, 'size': '100', 'after': ?cursor,
             })
           : Uri.https('uindex.org', '/search.php', {
-              'search': title, 'c': '0', if (cursor != null) 'page': cursor,
+              'search': title, 'c': '0', 'page': ?cursor,
             });
       final response = await sourceRequest(dio, url, cancel: cancel);
       ensureSuccess(response);
