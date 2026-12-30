@@ -7,6 +7,7 @@ import 'demo_source.dart';
 import 'release_source.dart';
 import 'source_module.dart';
 
+/// DEMO=true замінює мережеві джерела вигаданими даними.
 const SourceModule installedModule = bool.fromEnvironment('DEMO') ? DemoModule() : deviceModule;
 
 class DemoModule implements SourceModule {

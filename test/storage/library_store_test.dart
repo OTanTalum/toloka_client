@@ -127,7 +127,7 @@ void main() {
       sourceUrl: Uri.https('a.test'),
       torrentUrl: Uri.parse(url),
     );
-    const open = 'https://toloka.to/download.php?id=777';
+    const open = 'https://example.org/download.php?id=777';
     await store.save(
       key('100%'),
       SourcePage([

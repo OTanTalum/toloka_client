@@ -38,8 +38,6 @@ import '../torrent/torrent_player.dart';
 import '../update/updater.dart';
 import 'common/wide_image.dart';
 
-/// `--dart-define=DEMO=true` замінює мережеві джерела вигаданими даними.
-
 final dioProvider = Provider<Dio>(
   (ref) => Dio(BaseOptions(connectTimeout: const Duration(seconds: 10))),
 );
