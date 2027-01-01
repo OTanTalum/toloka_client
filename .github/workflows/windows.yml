@@ -60,7 +60,14 @@ jobs:
         run: flutter build windows --release --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
       - name: Check closing and updating
         shell: pwsh
-        run: windows/test_update.ps1 -App build/windows/x64/runner/Release
+        run: |
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
+          $app = "$PWD\build\windows\x64\runner\Release"
+          $setup = "$env:RUNNER_TEMP\toloka-setup.exe"
+          & $makensis "-DAPP=$app" "-DOUT=$setup" windows/installer.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          windows/test_update.ps1 -App $app -Setup $setup
       - uses: actions/upload-artifact@v4
         with:
           name: toloka-windows-x64
