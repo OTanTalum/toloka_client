@@ -40,4 +40,6 @@
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+Переліки учасників кінонагород: [film-awards-db](https://github.com/fluzao/film-awards-db) (CC0, чотири записи MIT), Оскар — [oscar_data](https://github.com/DLu/oscar_data) (BSD-2-Clause), Еммі — статті [Вікіпедії](https://en.wikipedia.org) (CC BY-SA 4.0) і [Wikidata](https://www.wikidata.org) (CC0).
+
 На скріншотах у README — вільні фільми [Blender Foundation](https://studio.blender.org/films/) (Creative Commons Attribution).

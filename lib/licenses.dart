@@ -8,6 +8,7 @@ const _licenses = {
   'mpv, FFmpeg': 'assets/licenses/LGPL-3.0.txt',
   'libtorrent': 'assets/licenses/libtorrent.txt',
   'libtorrent4j': 'assets/licenses/libtorrent4j.txt',
+  'oscar_data, film-awards-db': 'assets/licenses/awards.txt',
 };
 
 Stream<LicenseEntry> bundledLicenses() async* {

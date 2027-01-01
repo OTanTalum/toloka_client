@@ -298,6 +298,20 @@ class Tmdb {
     title.kind,
   );
 
+  /// Фільм чи серіал за номером.
+  Future<TmdbTitle?> titleById(
+    TitleKind kind,
+    int id, {
+    required CancelSignal cancel,
+  }) async => parseTmdbTitle(
+    (jsonDecode(
+              await _get('${_type(kind)}/$id', const {}, cancel, urgent: true),
+            )
+            as Map)
+        .cast(),
+    kind,
+  );
+
   /// Номери ключових слів фільму чи серіалу.
   Future<Set<int>> titleKeywords(
     TmdbTitle title, {

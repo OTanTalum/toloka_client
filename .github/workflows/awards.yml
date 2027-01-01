@@ -1,0 +1,59 @@
+name: Awards
+
+# Щопонеділка складає список кінонагород і кладе його в гілку awards-data,
+# звідки його бере застосунок (lib/sources/awards.dart). Набори звіряються
+# з Вікіпедією, тож нові номінанти з'являться, навіть якщо набір не оновився.
+# Якщо щось викликає сумнів, старі дані лишаються, а запуск стає червоним.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: awards
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        run: python3 -m unittest discover tool
+      - name: Take the published list
+        run: |
+          if git fetch --depth 1 origin awards-data; then
+            git show FETCH_HEAD:awards.json > awards.json
+          else
+            cp assets/awards.json awards.json
+          fi
+      - name: Update the list
+        id: update
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          code=0
+          python3 tool/awards.py awards.json > report.md || code=$?
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          # 2 — дані записано, але є попередження.
+          if [ "$code" != 0 ] && [ "$code" != 2 ]; then exit "$code"; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      # Гілка має один коміт, щоб репозиторій не ріс щотижня.
+      - name: Publish
+        run: |
+          mkdir publish && cp awards.json report.md publish/
+          cd publish
+          git init -q -b awards-data
+          git add .
+          git -c user.name=github-actions[bot] \
+              -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit -qm "Кінонагороди $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" awards-data
+      - name: Report warnings
+        if: steps.update.outputs.code == '2'
+        run: |
+          echo "::error::Частину даних не оновлено, подробиці у звіті"
+          exit 1

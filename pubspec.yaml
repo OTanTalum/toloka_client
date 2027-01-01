@@ -86,6 +86,7 @@ flutter:
   assets:
     - LICENSE
     - assets/licenses/
+    - assets/awards.json
     - assets/fonts/OFL.txt
     - assets/images/tmdb.png
   fonts:
