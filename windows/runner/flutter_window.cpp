@@ -9,7 +9,12 @@
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  // Після WM_QUIT (так закриває застосунок оновлення) вікно ще існує. Якби
+  // flutter_controller_ знищувався разом із полями класу, повідомлення, що
+  // надходять тієї миті, потрапляли б у вже звільнений рушій.
+  Destroy();
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {

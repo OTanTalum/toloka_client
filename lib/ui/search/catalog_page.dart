@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../search/models.dart';
 import '../../sources/catalog.dart';
+import '../../sources/tmdb.dart' show CatalogRequest;
 import '../common/catalog_tile.dart';
 import '../common/device.dart';
 import '../common/kind_chips.dart';
@@ -97,6 +98,10 @@ class _CatalogPageState extends ConsumerState<CatalogPage> {
   }
 }
 
+/// Підпис плитки, коли за цією оцінкою впорядковано.
+String? imdbNote(double? score) =>
+    score == null ? null : 'IMDb ${score.toStringAsFixed(1)}';
+
 /// Сітка добірки, яка сама довантажує наступні сторінки.
 class CatalogGrid extends ConsumerWidget {
   const CatalogGrid({super.key, required this.query, this.autofocus = false});
@@ -121,7 +126,15 @@ class CatalogGrid extends ConsumerWidget {
         hasScrollBody: false,
         child: Center(
           child: found.isLoading
-              ? const CircularProgressIndicator()
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 12,
+                  children: [
+                    const CircularProgressIndicator(),
+                    if (query.sort == SortOrder.imdb)
+                      const Text('Порівнюємо оцінки IMDb…'),
+                  ],
+                )
               : found.hasError
               ? _Failure(onRetry: () => ref.invalidate(provider))
               : const Text('Нічого не знайдено'),
@@ -137,6 +150,7 @@ class CatalogGrid extends ConsumerWidget {
             key: ValueKey((titles[index].kind, titles[index].id)),
             title: titles[index],
             heroPrefix: 'catalog',
+            note: imdbNote(list.imdb[CatalogRequest(titles[index])]),
             autofocus: autofocus && index == 0,
           ),
         ),

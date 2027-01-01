@@ -191,7 +191,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final names = {
       for (final s in ref.watch(sourcesProvider)) s.id: s.displayName,
     };
-    // Оцінки знає лише TMDB.
+    // Оцінки відомі лише для фільмів, які впізнав TMDB.
     final rated = ref.watch(tmdbProvider) != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,6 +248,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           ? order.inCatalog
                           : rated ||
                                 (order != SortOrder.rating &&
+                                    order != SortOrder.imdb &&
                                     order != SortOrder.match))
                         order,
                   ],
@@ -412,6 +413,32 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// Впорядковує за IMDb, коли відомі всі оцінки: інакше плитки стрибали б
+  /// з кожною відповіддю. Питає не більш як про [_factsLimit].
+  ({List<T> items, int checked, int total, int failed}) _byImdb<T>(
+    List<T> items,
+    AsyncValue<double?> Function(T item) scoreOf,
+  ) {
+    final asked = items.take(_factsLimit).toList();
+    final scores = [for (final item in asked) scoreOf(item)];
+    final checked = scores.where((s) => !s.isLoading).length;
+    final rows = [
+      for (final (index, item) in items.indexed)
+        (item: item, score: index < asked.length ? scores[index].value : null),
+    ];
+    return (
+      items: checked < asked.length
+          ? items
+          : [
+              for (final row in sortByKeys(rows, (r) => [r.score ?? -1]))
+                row.item,
+            ],
+      checked: checked,
+      total: asked.length,
+      failed: scores.where((s) => s.hasError).length,
+    );
+  }
+
   /// Відбирає та впорядковує фільми каталогу.
   /// [checking] — ключові слова ще не для всіх відомі.
   ({List<CatalogMatch> titles, bool checking}) _arrangeTitles(
@@ -480,7 +507,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     }
     // З фільтрами видно лише частину роздач.
     if (result.isComplete && state.filters.isEmpty) _remember(matched.titles);
-    final (:titles, checking: checkingTitles) = _arrangeTitles(
+    var (:titles, checking: checkingTitles) = _arrangeTitles(
       matched.titles,
       state,
     );
@@ -488,8 +515,35 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       for (final group in matched.others)
         if (state.kind == null || group.kind == state.kind) group,
     ];
-    final (:groups, :checked, :total, :unknown) = _arrange(all, state);
+    var (:groups, :checked, :total, :unknown) = _arrange(all, state);
     final checking = checked < total;
+    final imdb = state.sort == SortOrder.imdb;
+    String? imdbStatus;
+    if (imdb) {
+      final byTitle = _byImdb(
+        titles,
+        (m) => ref.watch(titleImdbProvider(CatalogRequest(m.title))),
+      );
+      final byGroup = _byImdb(
+        groups,
+        (group) => ref.watch(groupImdbProvider(ArtworkRequest(group))),
+      );
+      titles = byTitle.items;
+      groups = byGroup.items;
+      final done = byTitle.checked + byGroup.checked;
+      final asked = byTitle.total + byGroup.total;
+      final failed = byTitle.failed + byGroup.failed;
+      imdbStatus = done < asked
+          ? 'перевіряємо оцінки IMDb: $done з $asked'
+          : failed == 0
+          ? null
+          : failed == asked
+          ? 'оцінки IMDb недоступні'
+          : 'без оцінки IMDb через збій: $failed';
+    }
+    String? note(TmdbTitle title) => imdb
+        ? imdbNote(ref.watch(titleImdbProvider(CatalogRequest(title))).value)
+        : null;
     final available = <CatalogMatch>[];
     final missing = <TmdbTitle>[];
     for (final (:title, :group) in titles) {
@@ -542,6 +596,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 'Знайдено: ${titles.length + groups.length}',
                 if (catalog.hasError) 'TMDB не відповідає',
                 if (checking) 'перевіряємо за TMDB: $checked з $total',
+                ?imdbStatus,
                 if (filtered && !checking && unknown > 0)
                   'TMDB не впізнав: $unknown',
                 if (filtered && all.length > total)
@@ -569,6 +624,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 key: ValueKey((title.kind, title.id)),
                 title: title,
                 heroPrefix: 'search',
+                note: note(title),
                 found: group,
                 complete: complete && !_late.containsKey(CatalogRequest(title)),
               );
@@ -593,6 +649,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 key: ValueKey((title.kind, title.id)),
                 title: title,
                 heroPrefix: 'search',
+                note: note(title),
                 searching: !result.isComplete,
                 onFound: (group) =>
                     setState(() => _late[CatalogRequest(title)] = group),

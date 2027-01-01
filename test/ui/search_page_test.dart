@@ -184,7 +184,7 @@ void main() {
     final before = years();
     await tester.tap(find.text('За якістю'));
     await tester.pumpAndSettle();
-    expect(find.text('За оцінкою'), findsNothing);
+    expect(find.textContaining('За оцінкою'), findsNothing);
     await tester.tap(find.text('За новизною'));
     await tester.pumpAndSettle();
     expect(find.text('За новизною'), findsOneWidget);

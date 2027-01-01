@@ -14,7 +14,8 @@ List<TitleGroup> sortGroups(
     SortOrder.added => (g) => [_added(g)],
     SortOrder.popular => (g) => [_seeders(g)],
     SortOrder.rating => (g) => [rating?.call(g) ?? -1],
-    SortOrder.match || SortOrder.quality => null,
+    // Оцінки IMDb приходять окремо, за ними впорядковує екран пошуку.
+    SortOrder.match || SortOrder.quality || SortOrder.imdb => null,
   };
   return keys == null ? groups : sortByKeys(groups, keys);
 }
@@ -34,7 +35,7 @@ List<T> sortMatches<T>(
         null => List.filled(count, -2),
       };
   final List<num> Function(T)? keys = switch (order) {
-    SortOrder.match => null,
+    SortOrder.match || SortOrder.imdb => null,
     SortOrder.newest => (m) => [
       // Новий сезон серіалу каталог роком не позначає.
       _max([year(m), if (group(m) case final found?) _year(found)]),

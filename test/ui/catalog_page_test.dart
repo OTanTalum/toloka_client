@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toloka_client/ui/common/catalog_tile.dart';
 import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/providers.dart';
 import 'package:toloka_client/ui/search/catalog_page.dart';
 import 'package:toloka_client/ui/title/title_page.dart';
 
@@ -20,7 +21,13 @@ void main() {
     tester,
   ) async {
     final seen = <Uri>[];
-    await pumpApp(tester, tmdb: fakeTmdb(seen: seen));
+    await pumpApp(
+      tester,
+      tmdb: fakeTmdb(seen: seen),
+      overrides: [
+        imdbRatingsProvider.overrideWithValue(fakeImdb({1: 8.5, 2: 9})),
+      ],
+    );
     await tester.tap(find.byType(PosterTile).first);
     await tester.pumpAndSettle();
     await wait(tester);
@@ -51,12 +58,31 @@ void main() {
 
     await tester.tap(find.text('За новизною'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('За оцінкою'));
+    await tester.tap(find.text('За оцінкою TMDB'));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
     await tester.pumpAndSettle();
     expect(seen.last.queryParameters['sort_by'], 'vote_average.desc');
+
+    // Сторінки TMDB зібрано разом і впорядковано за IMDb.
+    await tester.tap(find.text('За оцінкою TMDB'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('За оцінкою IMDb'));
+    await wait(tester);
+    expect(
+      [
+        for (final tile in tester.widgetList<CatalogTile>(
+          find.byType(CatalogTile),
+        ))
+          (tile.title.title, tile.note),
+      ],
+      [
+        ('Вонка', 'IMDb 9.0'),
+        ('Дюна', 'IMDb 8.5'),
+        ('Дюна: Частина друга', null),
+      ],
+    );
 
     await tester.tap(find.text('Серіали'));
     await tester.pump(const Duration(seconds: 1));
