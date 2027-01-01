@@ -15,6 +15,10 @@ Score? _score(Object? value, Object? votes) {
   return (value: value.toDouble(), votes: votes is num ? votes.toInt() : null);
 }
 
+/// null — номера немає або він не схожий на справжній.
+String? parseImdbId(Object? id) =>
+    id is String && RegExp(r'^tt\d{7,10}$').hasMatch(id) ? id : null;
+
 class TitleMetadata {
   const TitleMetadata({this.names = const [], this.imdb, this.tmdb});
   final List<String> names;
@@ -51,10 +55,11 @@ class TitleMetadata {
       }
     }
     final links = data['external_ids'];
-    final id = data['imdb_id'] ?? (links is Map ? links['imdb_id'] : null);
     return TitleMetadata(
       names: names.values.take(6).toList(),
-      imdb: id is String && RegExp(r'^tt\d{7,10}$').hasMatch(id) ? id : null,
+      imdb: parseImdbId(
+        data['imdb_id'] ?? (links is Map ? links['imdb_id'] : null),
+      ),
       tmdb: _score(data['vote_average'], data['vote_count']) ?? _score(title.rating, null),
     );
   }
@@ -73,6 +78,7 @@ Future<Score?> imdbRating(Dio dio, String id, bool series, CancelSignal cancel) 
   final response = await sourceRequest(
     dio, Uri.https('v3-cinemeta.strem.io', '/meta/$type/$id.json'), cancel: cancel,
   );
+  if (response.statusCode == 404) return null;
   ensureSuccess(response);
   return parseImdb(responseText(response), id);
 }

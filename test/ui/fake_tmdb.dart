@@ -1,8 +1,39 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+import 'package:toloka_client/sources/imdb_ratings.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 
 import '../sources/fake_http.dart';
+
+/// Оцінки IMDb за номером фільму в [fakeTmdb]; [broken] дають збій,
+/// а [ready] затримує всі відповіді.
+ImdbRatings fakeImdb(
+  Map<int, double?> scores, {
+  Set<int> broken = const {},
+  Future<void>? ready,
+}) {
+  final (dio, _) = fakeDio((request) {
+    final id = RegExp(r'(tt\d+)\.json$').firstMatch(request.uri.path)![1]!;
+    final number = int.parse(id.substring(2));
+    if (broken.contains(number)) return reply('', status: 500);
+    if (!scores.containsKey(number)) return reply('', status: 404);
+    return reply(
+      jsonEncode({
+        'meta': {'imdb_id': id, 'imdbRating': scores[number]?.toString()},
+      }),
+    );
+  });
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        await ready;
+        handler.next(options);
+      },
+    ),
+  );
+  return ImdbRatings(dio);
+}
 
 /// Каталог із двох «Дюн» на трекерах і «Вонки», якої там немає.
 /// [seen] отримує всі запити, [search] — назви, які знаходить пошук.
@@ -39,6 +70,9 @@ Tmdb fakeTmdb({
             ])
               if (search.contains(item['title'])) item,
           ],
+        },
+        final path when path.endsWith('/external_ids') => {
+          'imdb_id': 'tt000000${path.split('/')[3]}',
         },
         '/3/movie/2' => {...wonka, 'overview': 'Шоколад.', 'genres': []},
         '/3/movie/1' || '/3/movie/3' => {
