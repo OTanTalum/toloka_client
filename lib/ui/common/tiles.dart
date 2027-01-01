@@ -162,9 +162,13 @@ class PosterTile extends ConsumerWidget {
     required this.group,
     required this.heroTag,
     required this.onTap,
+    this.note,
   });
 
   final TitleGroup group;
+
+  /// Напис унизу постера, наприклад назва трекера.
+  final String? note;
   final Object heroTag;
   final VoidCallback onTap;
 
@@ -179,7 +183,7 @@ class PosterTile extends ConsumerWidget {
     final tv = ref.watch(isTvProvider);
     final style = Theme.of(context).textTheme.titleSmall;
     return FocusableTile(
-      label: describeGroup(group),
+      label: [describeGroup(group), ?note].join(', '),
       onTap: onTap,
       builder: (context, focused) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,6 +200,16 @@ class PosterTile extends ConsumerWidget {
                     child: PosterImage(group: group),
                   ),
                   Positioned(left: 8, top: 8, child: GroupBadges(group: group)),
+                  if (note case final note?)
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom: 8,
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: TileBadge(note),
+                      ),
+                    ),
                 ],
               ),
             ),

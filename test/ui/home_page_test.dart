@@ -12,6 +12,7 @@ import 'package:toloka_client/sources/demo_source.dart';
 import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/storage/library_store.dart';
+import 'package:toloka_client/ui/common/catalog_tile.dart';
 import 'package:toloka_client/ui/common/poster_image.dart';
 import 'package:toloka_client/ui/common/theme.dart';
 import 'package:toloka_client/ui/common/tiles.dart';
@@ -80,8 +81,8 @@ void main() {
   testWidgets('головна має банер і ряди без введення тексту', (tester) async {
     await pumpApp(tester);
     expect(find.byType(HomeBanner), findsOneWidget);
-    expect(find.text('Нові фільми'), findsOneWidget);
-    expect(find.text('Нові серіали'), findsOneWidget);
+    expect(find.text('Останні релізи: фільми'), findsOneWidget);
+    expect(find.text('Останні релізи: серіали'), findsOneWidget);
     expect(find.text('Нове в 4K'), findsOneWidget);
     expect(find.text('З українським дубляжем'), findsOneWidget);
     expect(find.text('Продовжити перегляд'), findsNothing);
@@ -91,7 +92,7 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
     await tester.pumpAndSettle();
-    expect(find.text('Нові фільми'), findsNothing);
+    expect(find.text('Останні релізи: фільми'), findsNothing);
     expect(
       tester
           .widgetList<PosterTile>(find.byType(PosterTile))
@@ -99,6 +100,62 @@ void main() {
           .toSet(),
       {'Чорнобиль'},
     );
+  });
+
+  testWidgets('тренди TMDB окремо для фільмів і серіалів', (tester) async {
+    final seen = <Uri>[];
+    await pumpApp(tester, tmdb: fakeTmdb(seen: seen, trending: true));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    Finder rail(String title) => find.ancestor(
+      of: find.text(title),
+      matching: find.byType(TileRail),
+    );
+    Set<String> titles(String title) => tester
+        .widgetList<CatalogTile>(
+          find.descendant(
+            of: rail(title),
+            matching: find.byType(CatalogTile),
+          ),
+        )
+        .map((t) => t.title.title)
+        .toSet();
+    expect(titles('У тренді: фільми'), {'Дюна', 'Вонка'});
+    expect(titles('У тренді: серіали'), {'Чорнобиль', 'Тіні', 'Хвиля'});
+    // Фільму, якого немає на трекерах, не сплутати з доступним.
+    expect(
+      find.descendant(
+        of: rail('У тренді: фільми'),
+        matching: find.byIcon(Icons.lock),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: rail('Останні релізи: фільми'),
+        matching: find.text('Демо'),
+      ),
+      findsWidgets,
+    );
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pumpAndSettle();
+    expect(find.text('У тренді: фільми'), findsNothing);
+    expect(find.text('У тренді: серіали'), findsOneWidget);
+  });
+
+  testWidgets('тренди видно, навіть коли трекери не відповіли', (tester) async {
+    await pumpApp(
+      tester,
+      sources: [FakeAccount()],
+      tmdb: fakeTmdb(trending: true),
+    );
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pumpAndSettle();
+    expect(find.text('У тренді: фільми'), findsOneWidget);
+    expect(find.text('Тест: потрібен вхід'), findsOneWidget);
+    expect(find.text('Тут з’являться новинки'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Серіали'), findsOneWidget);
   });
 
   testWidgets('банер бере новинку з широким зображенням', (tester) async {
@@ -506,6 +563,30 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(TitlePage), findsOneWidget);
+    });
+
+    testWidgets('пульт проходить усі ряди головної по черзі', (tester) async {
+      await pumpApp(
+        tester,
+        size: size,
+        tv: true,
+        tmdb: fakeTmdb(trending: true),
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      final rails = <String>[];
+      for (var i = 0; i < 3; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        rails.add(focused.findAncestorWidgetOfExactType<TileRail>()!.title);
+      }
+      expect(rails, [
+        'У тренді: фільми',
+        'У тренді: серіали',
+        'Останні релізи: фільми',
+      ]);
     });
 
     testWidgets('інша якість вибирається пультом', (tester) async {

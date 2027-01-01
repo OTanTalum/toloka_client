@@ -363,6 +363,19 @@ class Tmdb {
     query.kind,
   );
 
+  /// Найпопулярніше за тиждень, від першого місця. Без постера плитка нічого
+  /// не каже про незнайомий фільм.
+  Future<List<TmdbTitle>> trending(
+    TitleKind kind, {
+    required CancelSignal cancel,
+  }) async => [
+    for (final title in parseCatalogPage(
+      await _get('trending/${_type(kind)}/week', const {}, cancel, urgent: true),
+      kind,
+    ).titles)
+      if (title.artwork.poster != null) title,
+  ];
+
   Future<TmdbTitle?> _find(
     TitleGroup group,
     CancelSignal cancel, {

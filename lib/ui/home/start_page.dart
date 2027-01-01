@@ -6,16 +6,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../search/models.dart';
 import '../../search/title_group.dart';
+import '../../sources/tmdb.dart';
 import '../../storage/library_store.dart';
+import '../common/catalog_tile.dart';
 import '../common/device.dart';
 import '../common/kind_chips.dart';
 import '../common/motion.dart';
 import '../common/poster_image.dart';
+import '../common/seen.dart';
 import '../common/source_notice.dart';
 import '../common/theme.dart';
 import '../common/tiles.dart';
 import '../common/wide_image.dart';
 import '../library/library_state.dart';
+import '../providers.dart';
+import '../search/catalog_page.dart';
 import '../title/release_actions.dart';
 import 'home_page.dart';
 import 'home_state.dart';
@@ -53,6 +58,11 @@ class _StartPageState extends ConsumerState<StartPage> {
         if (kind == null || e.group.kind == kind) e,
     ];
     final loading = home.isLoading || (home.value?.loading ?? false);
+    final trends = {
+      for (final k in TitleKind.values) k: ref.watch(trendingProvider(k)),
+    };
+    final hasTrends = trends.values.any((t) => t.value?.isNotEmpty ?? false);
+    final trendsLoading = trends.values.any((t) => t.isLoading && !t.hasValue);
 
     return Scaffold(
       body: Stack(
@@ -79,7 +89,7 @@ class _StartPageState extends ConsumerState<StartPage> {
                               16,
                               0,
                             ),
-                            child: all.isEmpty
+                            child: all.isEmpty && !hasTrends
                                 ? const SizedBox.shrink()
                                 : const _HomeKinds(),
                           ),
@@ -91,13 +101,21 @@ class _StartPageState extends ConsumerState<StartPage> {
                 for (final failure
                     in home.value?.failures ?? const <SourceReport>[])
                   SliverToBoxAdapter(child: SourceNotice(report: failure)),
+                for (final k in TitleKind.values)
+                  if (kind == null || kind == k)
+                    SliverToBoxAdapter(
+                      // Після перемикання типу ряд з'являється наново.
+                      key: ValueKey(('trends', k, kind)),
+                      child: _TrendRail(kind: k),
+                    ),
                 if (all.isEmpty && loading)
                   const SliverToBoxAdapter(
-                    child: RailSkeleton(title: 'Новинки'),
+                    child: RailSkeleton(title: 'Останні релізи'),
                   )
-                else if (all.isEmpty)
-                  const SliverToBoxAdapter(child: _Empty())
-                else if (latest.isEmpty)
+                else if (all.isEmpty) ...[
+                  if (!hasTrends && !trendsLoading)
+                    const SliverToBoxAdapter(child: _Empty()),
+                ] else if (latest.isEmpty)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.all(48),
@@ -110,8 +128,9 @@ class _StartPageState extends ConsumerState<StartPage> {
                   ),
                 for (final k in TitleKind.values)
                   _rail(
-                    'Нові ${k.plural.toLowerCase()}',
+                    'Останні релізи: ${k.plural.toLowerCase()}',
                     latest.where((g) => g.kind == k),
+                    showSource: true,
                   ),
                 _rail(
                   'Нове в 4K',
@@ -131,7 +150,11 @@ class _StartPageState extends ConsumerState<StartPage> {
     );
   }
 
-  Widget _rail(String title, Iterable<TitleGroup> groups) {
+  Widget _rail(
+    String title,
+    Iterable<TitleGroup> groups, {
+    bool showSource = false,
+  }) {
     final items = groups.take(20).toList();
     return SliverToBoxAdapter(
       child: items.isEmpty
@@ -141,6 +164,7 @@ class _StartPageState extends ConsumerState<StartPage> {
               key: ValueKey(ref.watch(homeKindProvider)),
               title: title,
               groups: items,
+              showSource: showSource,
             ),
     );
   }
@@ -185,15 +209,33 @@ class _HomeKinds extends ConsumerWidget {
 }
 
 class _PosterRail extends ConsumerWidget {
-  const _PosterRail({super.key, required this.title, required this.groups});
+  const _PosterRail({
+    super.key,
+    required this.title,
+    required this.groups,
+    required this.showSource,
+  });
 
   final String title;
   final List<TitleGroup> groups;
+
+  /// Підписати, на якому трекері з'явилася роздача.
+  final bool showSource;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final width = TileMetrics.of(context, tv: tv).poster;
+    final sources = showSource ? ref.watch(sourcesProvider) : const [];
+    String? note(TitleGroup group) {
+      final ids = {for (final r in group.releases) r.source};
+      final names = [
+        for (final s in sources)
+          if (ids.contains(s.id)) s.displayName,
+      ];
+      return names.isEmpty ? null : names.join(' · ');
+    }
+
     return TileRail(
       title: title,
       itemCount: groups.length,
@@ -205,9 +247,49 @@ class _PosterRail extends ConsumerWidget {
         return PosterTile(
           group: group,
           heroTag: tag,
+          note: note(group),
           onTap: () => ref.openTitle(group, heroTag: tag),
         );
       },
+    );
+  }
+}
+
+/// Тренди TMDB. Плитка сама з'ясовує, чи є фільм на трекерах.
+class _TrendRail extends ConsumerWidget {
+  const _TrendRail({required this.kind});
+
+  final TitleKind kind;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = 'У тренді: ${kind.plural.toLowerCase()}';
+    final found = ref.watch(trendingProvider(kind));
+    final titles = found.value ?? const <TmdbTitle>[];
+    if (titles.isEmpty) {
+      return found.isLoading && !found.hasError
+          ? RailSkeleton(title: name)
+          : const SizedBox.shrink();
+    }
+    final tv = ref.watch(isTvProvider);
+    final width = TileMetrics.of(context, tv: tv).poster;
+    return SeenBuilder(
+      // Пульт переходить лише на плитку, яка вже існує.
+      margin: tv ? 200 : 0,
+      builder: (context, _, seen) => TileRail(
+        title: name,
+        itemCount: titles.length,
+        itemWidth: width,
+        itemHeight: PosterTile.height(context, width, tv: tv),
+        cacheExtent: CatalogGrid.cacheExtent(tv: tv),
+        itemBuilder: (_, index) => seen
+            ? CatalogTile(
+                key: ValueKey(titles[index].id),
+                title: titles[index],
+                heroPrefix: 'trending',
+              )
+            : const SizedBox.shrink(),
+      ),
     );
   }
 }

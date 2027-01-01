@@ -283,6 +283,15 @@ final recommendationsProvider = FutureProvider.autoDispose
           const [];
     }, retry: _retryCatalog);
 
+/// Тренди тижня для головної. Без ключа TMDB порожньо.
+final trendingProvider = FutureProvider.autoDispose
+    .family<List<TmdbTitle>, TitleKind>((ref, kind) async {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      return await ref.watch(tmdbProvider)?.trending(kind, cancel: cancel) ??
+          const [];
+    }, retry: _retryCatalog);
+
 final filmographyProvider = FutureProvider.autoDispose
     .family<List<TmdbRole>, ({int id, bool crew})>((ref, person) async {
       final cancel = CancelSignal();
