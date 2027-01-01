@@ -106,6 +106,7 @@ class LibraryStore implements PageCache {
   static const _account = 'account';
   static const _catalogIds = 'catalog-ids';
   static const _serverUrl = 'server-url';
+  static const _awards = 'awards';
 
   final AppDatabase _db;
 
@@ -318,6 +319,21 @@ class LibraryStore implements PageCache {
   Future<String?> serverUrl() async => await _preference(_serverUrl) as String?;
 
   Future<void> saveServerUrl(String url) => _savePreference(_serverUrl, url);
+
+  /// Завантажений список кінонагород і коли про нього питали.
+  Future<({String body, DateTime checkedAt})?> awards() async =>
+      switch (await _preference(_awards)) {
+        {'body': final String body, 'at': final int at} => (
+          body: body,
+          checkedAt: DateTime.fromMillisecondsSinceEpoch(at),
+        ),
+        _ => null,
+      };
+
+  Future<void> saveAwards(String body, DateTime checkedAt) => _savePreference(
+    _awards,
+    {'body': body, 'at': checkedAt.millisecondsSinceEpoch},
+  );
 
   Future<_SharedState?> _sharedState() async {
     final json = await _preference(_shared);

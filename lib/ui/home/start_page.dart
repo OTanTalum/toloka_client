@@ -8,6 +8,7 @@ import '../../search/models.dart';
 import '../../search/title_group.dart';
 import '../../sources/tmdb.dart';
 import '../../storage/library_store.dart';
+import '../awards/awards_rail.dart';
 import '../common/catalog_tile.dart';
 import '../common/device.dart';
 import '../common/kind_chips.dart';
@@ -132,6 +133,10 @@ class _StartPageState extends ConsumerState<StartPage> {
                     latest.where((g) => g.kind == k),
                     showSource: true,
                   ),
+                SliverToBoxAdapter(
+                  key: ValueKey(('awards', kind)),
+                  child: AwardsRail(kind: kind),
+                ),
                 _rail(
                   'Нове в 4K',
                   latest.where((g) => g.quality == Quality.uhd4k),

@@ -37,12 +37,13 @@ ImdbRatings fakeImdb(
 
 /// Каталог із двох «Дюн» на трекерах і «Вонки», якої там немає.
 /// [seen] отримує всі запити, [search] — назви, які знаходить пошук,
-/// [trending] — чи є тренди.
+/// [trending] — чи є тренди, [byId] — чи має відповідь за номером назву «Дюни».
 Tmdb fakeTmdb({
   String overview = 'Пол Атрід летить на Арракіс.',
   List<Uri>? seen,
   List<String> search = const ['Дюна', 'Дюна: Частина друга'],
   bool trending = false,
+  bool byId = false,
 }) {
   Map<String, Object?> film(int id, String title, String original, int year) =>
       {
@@ -78,6 +79,7 @@ Tmdb fakeTmdb({
         },
         '/3/movie/2' => {...wonka, 'overview': 'Шоколад.', 'genres': []},
         '/3/movie/1' || '/3/movie/3' => {
+          if (byId) ...dune,
           'overview': overview,
           'genres': [
             {'id': 878, 'name': 'Фантастика'},

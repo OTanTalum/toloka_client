@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:flutter/widgets.dart' show ImageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
@@ -26,6 +26,7 @@ import '../sources/installed_module.dart';
 import '../sources/icon_filter.dart';
 import '../sources/imdb_ratings.dart';
 import '../sources/release_source.dart';
+import '../sources/awards.dart';
 import '../sources/tmdb.dart';
 import '../storage/credentials.dart';
 import '../storage/database.dart';
@@ -291,6 +292,29 @@ final trendingProvider = FutureProvider.autoDispose
       return await ref.watch(tmdbProvider)?.trending(kind, cancel: cancel) ??
           const [];
     }, retry: _retryCatalog);
+
+/// Учасників конкурсів немає в API TMDB, тож вони мають окремий список.
+final awardsProvider = FutureProvider<AwardsTable>(
+  (ref) => AwardsFile(
+    ref.watch(dioProvider),
+    ref.watch(libraryStoreProvider),
+    bundled: () => rootBundle.loadString('assets/awards.json'),
+  ).load(),
+  retry: (_, _) => null,
+);
+
+final awardTitlesProvider = StreamProvider.autoDispose
+    .family<List<AwardTitle>, AwardEdition>((ref, edition) async* {
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final tmdb = ref.watch(tmdbProvider);
+      final table = await ref.watch(awardsProvider.future);
+      if (tmdb == null) {
+        yield const [];
+      } else {
+        yield* loadAwardTitles(table.entries(edition), tmdb, cancel: cancel);
+      }
+    }, retry: (_, _) => null);
 
 final filmographyProvider = FutureProvider.autoDispose
     .family<List<TmdbRole>, ({int id, bool crew})>((ref, person) async {

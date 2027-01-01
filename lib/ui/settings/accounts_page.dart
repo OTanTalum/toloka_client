@@ -463,7 +463,9 @@ class _TmdbNotice extends ConsumerWidget {
           'Описи, жанри, дані про акторів і частина зображень — '
           'з каталогу TMDB.\n'
           'This product uses the TMDB API but is not endorsed or certified '
-          'by TMDB.',
+          'by TMDB.\n'
+          'Учасники кінонагород — з film-awards-db, oscar_data, Вікіпедії '
+          '(CC BY-SA 4.0) і Wikidata.',
         ),
         TextButton(
           onPressed: () => ref.openPage(Uri.https('www.themoviedb.org')),
