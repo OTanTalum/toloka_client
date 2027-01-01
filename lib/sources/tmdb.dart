@@ -11,11 +11,28 @@ import 'keywords.dart';
 import 'release_source.dart';
 import 'request_queue.dart';
 import 'source_http.dart';
+import 'title_metadata.dart';
 import 'tmdb_data.dart';
 
 export 'tmdb_data.dart';
 
 final _api = Uri.https('api.themoviedb.org', '/3/');
+
+/// Записи порівнюють множини й вкладені поля за посиланням, а не за вмістом.
+class CatalogRequest {
+  const CatalogRequest(this.title);
+
+  final TmdbTitle title;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CatalogRequest &&
+      other.title.kind == title.kind &&
+      other.title.id == title.id;
+
+  @override
+  int get hashCode => Object.hash(title.kind, title.id);
+}
 
 /// Каталог TMDB: зображення, описи, жанри, актори, знімальна група та їхні фільми.
 class Tmdb {
@@ -27,10 +44,16 @@ class Tmdb {
       _films = List.generate(
         3,
         (_) => RequestQueue(
-          (path, cancel) async => parseFilmTraits(
-            await _load(dio, key, Uri.parse(path), cancel),
-            path.startsWith('tv/') ? TitleKind.series : TitleKind.film,
-          ),
+          (path, cancel) async {
+            final body = await _load(dio, key, Uri.parse(path), cancel);
+            if (path.endsWith(_externalIds)) {
+              return (imdb: parseImdbId((jsonDecode(body) as Map)['imdb_id']));
+            }
+            return parseFilmTraits(
+              body,
+              path.startsWith('tv/') ? TitleKind.series : TitleKind.film,
+            );
+          },
           gap: gap,
           // Один підбір бере близько ста фільмів, а ознаки займають мало.
           limit: 1000,
@@ -41,10 +64,12 @@ class Tmdb {
   /// приблизно 40 запитів за секунду, черга з паузою робить не більше семи.
   final RequestQueue<String> _queue;
 
-  /// Радник бере десятки фільмів за раз, тому пам'ятає лише потрібні йому
-  /// ознаки, а не цілі відповіді, і має кілька черг. Разом із [_queue] вони
+  /// Радник і сортування за IMDb беруть десятки фільмів за раз, тому тут
+  /// лишаються тільки ознаки або номер IMDb, а не цілі відповіді, і черг кілька. Разом із [_queue] вони
   /// роблять до 28 запитів за секунду.
-  final List<RequestQueue<FilmTraits>> _films;
+  final List<RequestQueue<Object>> _films;
+
+  static const _externalIds = '/external_ids';
 
   /// Порожній результат — фільму немає або збіг непевний.
   /// Збій передає [SourceException].
@@ -243,10 +268,24 @@ class Tmdb {
   Future<FilmTraits> filmTraits(
     TmdbTitle title, {
     required CancelSignal cancel,
-  }) => _films[title.id % _films.length].get(
-    '${Uri(path: _path(title), queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
-    cancel,
-  );
+  }) async =>
+      await _films[title.id % _films.length].get(
+            '${Uri(path: _path(title), queryParameters: {'append_to_response': 'keywords,credits', 'language': 'uk-UA'})}',
+            cancel,
+          )
+          as FilmTraits;
+
+  /// null — TMDB не знає номера цього фільму в IMDb.
+  Future<String?> imdbId(
+    TmdbTitle title, {
+    required CancelSignal cancel,
+  }) async {
+    final found = await _films[title.id % _films.length].get(
+      '${_path(title)}$_externalIds',
+      cancel,
+    );
+    return (found as ({String? imdb})).imdb;
+  }
 
   /// Фільми й серіали за назвою: список росте з кожною сторінкою.
   Stream<List<TmdbTitle>> searchTitles(

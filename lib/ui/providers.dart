@@ -17,12 +17,14 @@ import '../search/known_searches.dart';
 import '../sources/title_metadata.dart';
 import '../search/models.dart';
 import '../search/search_service.dart';
+import '../search/sorting.dart';
 import '../search/title_group.dart';
 import '../sources/artwork_finder.dart';
 import '../sources/availability.dart';
 import '../sources/catalog.dart';
 import '../sources/installed_module.dart';
 import '../sources/icon_filter.dart';
+import '../sources/imdb_ratings.dart';
 import '../sources/release_source.dart';
 import '../sources/tmdb.dart';
 import '../storage/credentials.dart';
@@ -353,7 +355,20 @@ final titleKeywordsProvider = FutureProvider.autoDispose
           const {};
     }, retry: (_, _) => null);
 
-typedef CatalogList = ({List<TmdbTitle> titles, bool hasMore, bool failed});
+/// [imdb] заповнено, лише коли за цими оцінками й упорядковано.
+typedef CatalogList = ({
+  List<TmdbTitle> titles,
+  Map<CatalogRequest, double> imdb,
+  bool hasMore,
+  bool failed,
+});
+
+typedef _CatalogPart = ({
+  List<TmdbTitle> titles,
+  Map<CatalogRequest, double> imdb,
+  bool hasMore,
+  int page,
+});
 
 /// Добірка з каталогу TMDB, яка довантажується сторінками.
 final catalogProvider = AsyncNotifierProvider.autoDispose
@@ -374,8 +389,14 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
   Future<CatalogList> build() async {
     _cancel = CancelSignal();
     ref.onDispose(_cancel.cancel);
-    final first = await _load(_page = 1);
-    return (titles: first.titles, hasMore: first.hasMore, failed: false);
+    final first = await _load(1);
+    _page = first.page;
+    return (
+      titles: first.titles,
+      imdb: first.imdb,
+      hasMore: first.hasMore,
+      failed: false,
+    );
   }
 
   /// Збій лишає вже завантажене, повторний виклик пробує ту саму сторінку.
@@ -386,7 +407,7 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
     try {
       final next = await _load(_page + 1);
       if (!ref.mounted) return;
-      _page++;
+      _page = next.page;
       // Поки гортали, список міг зсунутися й повторити фільм.
       final seen = {for (final t in current.titles) t.id};
       state = AsyncData((
@@ -395,22 +416,65 @@ class CatalogNotifier extends AsyncNotifier<CatalogList> {
           for (final t in next.titles)
             if (seen.add(t.id)) t,
         ],
+        imdb: {...current.imdb, ...next.imdb},
         hasMore: next.hasMore,
         failed: false,
       ));
     } on SourceException {
       if (!ref.mounted) return;
-      state = AsyncData((titles: current.titles, hasMore: true, failed: true));
+      state = AsyncData((
+        titles: current.titles,
+        imdb: current.imdb,
+        hasMore: true,
+        failed: true,
+      ));
     } finally {
       _loading = false;
     }
   }
 
-  Future<CatalogResults> _load(int page) async =>
-      await ref
-          .read(tmdbProvider)
-          ?.discover(query, page: page, cancel: _cancel) ??
-      (titles: const <TmdbTitle>[], hasMore: false);
+  /// TMDB не впорядковує за IMDb, тому беремо одразу кілька його сторінок
+  /// найкращих і впорядковуємо їх самі. Наступні стають нижче: показане
+  /// не має стрибати під час гортання.
+  static const _imdbPages = 3;
+
+  /// Повертає й номер останньої завантаженої сторінки.
+  Future<_CatalogPart> _load(int page) async {
+    final tmdb = ref.read(tmdbProvider);
+    if (tmdb == null) {
+      return (
+        titles: const <TmdbTitle>[],
+        imdb: const <CatalogRequest, double>{},
+        hasMore: false,
+        page: page,
+      );
+    }
+    final rated = query.sort == SortOrder.imdb;
+    var last = await tmdb.discover(query, page: page, cancel: _cancel);
+    final titles = {for (final t in last.titles) t.id: t};
+    if (rated) {
+      for (var i = 1; i < _imdbPages && last.hasMore; i++) {
+        last = await tmdb.discover(query, page: ++page, cancel: _cancel);
+        for (final t in last.titles) {
+          titles.putIfAbsent(t.id, () => t);
+        }
+      }
+    }
+    final list = titles.values.toList();
+    final imdb = rated
+        ? await _ratings.findAll(tmdb, list, cancel: _cancel)
+        : const <CatalogRequest, double>{};
+    return (
+      titles: rated
+          ? sortByKeys(list, (t) => [imdb[CatalogRequest(t)] ?? -1])
+          : list,
+      imdb: imdb,
+      hasMore: last.hasMore,
+      page: page,
+    );
+  }
+
+  ImdbRatings get _ratings => ref.read(imdbRatingsProvider);
 }
 
 final availabilityFinderProvider = Provider(
@@ -424,22 +488,6 @@ final availabilityFinderProvider = Provider(
     );
   },
 );
-
-/// Записи порівнюють множини й вкладені поля за посиланням, а не за вмістом.
-class CatalogRequest {
-  const CatalogRequest(this.title);
-
-  final TmdbTitle title;
-
-  @override
-  bool operator ==(Object other) =>
-      other is CatalogRequest &&
-      other.title.kind == title.kind &&
-      other.title.id == title.id;
-
-  @override
-  int get hashCode => Object.hash(title.kind, title.id);
-}
 
 /// Фільм каталогу для знайденої на трекерах групи. null — TMDB його не впізнав.
 final catalogTitleProvider = FutureProvider.autoDispose
@@ -484,11 +532,38 @@ final titleMetadataProvider = FutureProvider.autoDispose
       return TitleMetadata.parse(title, const {});
     }, retry: (_, _) => null);
 
+final imdbRatingsProvider = Provider(
+  (ref) => ImdbRatings(ref.watch(dioProvider)),
+);
+
 final imdbScoreProvider = FutureProvider.autoDispose
     .family<Score?, (String, bool)>((ref, key) {
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
-      return imdbRating(ref.watch(dioProvider), key.$1, key.$2, cancel);
+      return ref
+          .watch(imdbRatingsProvider)
+          .byId(key.$1, series: key.$2, cancel: cancel);
+    }, retry: (_, _) => null);
+
+/// Оцінка IMDb фільму з каталогу. null — її немає.
+final titleImdbProvider = FutureProvider.autoDispose
+    .family<double?, CatalogRequest>((ref, request) async {
+      final tmdb = ref.watch(tmdbProvider);
+      if (tmdb == null) return null;
+      final cancel = CancelSignal();
+      ref.onDispose(cancel.cancel);
+      final score = await ref
+          .watch(imdbRatingsProvider)
+          .find(tmdb, request.title, cancel: cancel);
+      return score?.value;
+    }, retry: (_, _) => null);
+
+/// Те саме для знайденого на трекерах. null — і коли TMDB його не впізнав.
+final groupImdbProvider = FutureProvider.autoDispose
+    .family<double?, ArtworkRequest>((ref, request) async {
+      final title = await ref.watch(catalogTitleProvider(request).future);
+      if (title == null) return null;
+      return ref.watch(titleImdbProvider(CatalogRequest(title)).future);
     }, retry: (_, _) => null);
 
 final detailScanProvider = StreamProvider.autoDispose

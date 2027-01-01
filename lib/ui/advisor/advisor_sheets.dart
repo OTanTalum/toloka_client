@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../advisor/similarity.dart';
 import '../../search/models.dart';
+import '../../sources/tmdb.dart' show CatalogRequest;
 import '../common/device.dart';
 import '../common/film_strip.dart';
 import '../common/theme.dart';

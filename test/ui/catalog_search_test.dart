@@ -9,6 +9,7 @@ import 'package:toloka_client/sources/release_source.dart';
 import 'package:toloka_client/sources/tmdb.dart';
 import 'package:toloka_client/ui/common/catalog_tile.dart';
 import 'package:toloka_client/ui/common/tiles.dart';
+import 'package:toloka_client/ui/providers.dart';
 import 'package:toloka_client/ui/search/search_state.dart';
 import 'package:toloka_client/ui/title/title_page.dart';
 
@@ -123,7 +124,7 @@ void main() {
 
     await tester.tap(find.text('За збігом'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('За оцінкою'));
+    await tester.tap(find.text('За оцінкою TMDB'));
     await wait(tester);
     // Невідома оцінка фільму 1984 року — в кінці.
     expect(years(), [2024, 2021, 1984]);
@@ -133,6 +134,44 @@ void main() {
     await toggleGenre(tester, 'Пригоди');
     expect(years(), [2024]);
     expect(seen.where((uri) => uri.path.contains('/discover/')), isEmpty);
+  });
+
+  testWidgets('за IMDb порядок змінюється, коли відомі всі оцінки', (
+    tester,
+  ) async {
+    final ready = Completer<void>();
+    await pumpApp(
+      tester,
+      tmdb: fakeTmdb(search: ['Дюна', 'Дюна: Частина друга', 'Вонка']),
+      // Фільм 2 не відповідає, номер 1 оцінки ще не має.
+      overrides: [
+        imdbRatingsProvider.overrideWithValue(
+          fakeImdb({1: null, 3: 8.5}, broken: {2}, ready: ready.future),
+        ),
+      ],
+    );
+    await search(tester, 'дюна');
+    await wait(tester);
+    List<(String, String?)> shown() => [
+      for (final tile in tester.widgetList<CatalogTile>(
+        find.byType(CatalogTile),
+      ))
+        (tile.title.title, tile.note),
+    ];
+    await tester.tap(find.text('За збігом'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('За оцінкою IMDb'));
+    await wait(tester);
+    expect(find.textContaining('перевіряємо оцінки IMDb'), findsOneWidget);
+    expect(shown().first.$1, 'Дюна');
+    ready.complete();
+    await wait(tester);
+    expect(shown(), [
+      ('Дюна: Частина друга', 'IMDb 8.5'),
+      ('Дюна', null),
+      ('Вонка', null),
+    ]);
+    expect(find.textContaining('IMDb через збій: 1'), findsOneWidget);
   });
 
   testWidgets('знайдене пошуком зберігається як наявне', (tester) async {

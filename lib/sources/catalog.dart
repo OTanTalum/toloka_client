@@ -47,11 +47,12 @@ class CatalogQuery {
         : 'primary_release_date';
     final today = _day(now);
     final last = '${years.to}-12-31';
-    final rated = sort == SortOrder.rating;
+    // Порядку за IMDb TMDB не має, його уточнює CatalogNotifier.
+    final rated = sort == SortOrder.rating || sort == SortOrder.imdb;
     return {
       'sort_by': switch (sort) {
         SortOrder.popular => 'popularity.desc',
-        SortOrder.rating => 'vote_average.desc',
+        SortOrder.rating || SortOrder.imdb => 'vote_average.desc',
         _ => '$date.desc',
       },
       if (years.from case final from?) '$date.gte': '$from-01-01',

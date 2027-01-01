@@ -55,7 +55,8 @@ enum SortOrder {
   quality('За якістю', inCatalog: false),
   newest('За новизною'),
   popular('За популярністю'),
-  rating('За оцінкою'),
+  imdb('За оцінкою IMDb'),
+  rating('За оцінкою TMDB'),
   added('Нещодавно додані', inCatalog: false);
 
   const SortOrder(this.label, {this.inCatalog = true});
