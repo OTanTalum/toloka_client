@@ -357,7 +357,7 @@ void main() {
     await openTab(tester, 'Пошук');
     expect(find.byType(PosterTile), findsOneWidget);
     await openTab(tester, 'Головна');
-    expect(find.text('Нові фільми'), findsOneWidget);
+    expect(find.text('Останні релізи: фільми'), findsOneWidget);
   });
 
   testWidgets('наступні сторінки вантажить кнопка, знову питає «Оновити»', (

@@ -54,6 +54,7 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
 
   Future<void> refresh() async {
     if (!ref.mounted) return;
+    ref.invalidate(trendingProvider);
     final before = state.value?.latest ?? const <TitleGroup>[];
     state = AsyncData(HomeState(latest: before, loading: true));
     final next = await _load(before);
