@@ -5,11 +5,13 @@ import 'package:toloka_client/sources/tmdb.dart';
 import '../sources/fake_http.dart';
 
 /// Каталог із двох «Дюн» на трекерах і «Вонки», якої там немає.
-/// [seen] отримує всі запити, [search] — назви, які знаходить пошук.
+/// [seen] отримує всі запити, [search] — назви, які знаходить пошук,
+/// [trending] — чи є тренди.
 Tmdb fakeTmdb({
   String overview = 'Пол Атрід летить на Арракіс.',
   List<Uri>? seen,
   List<String> search = const ['Дюна', 'Дюна: Частина друга'],
+  bool trending = false,
 }) {
   Map<String, Object?> film(int id, String title, String original, int year) =>
       {
@@ -91,6 +93,23 @@ Tmdb fakeTmdb({
           'results': [
             {'id': 9882, 'name': 'space'},
             {'id': 3388, 'name': 'space colony'},
+          ],
+        },
+        '/3/trending/movie/week' => {
+          'results': [if (trending) ...[dune, wonka]],
+        },
+        '/3/trending/tv/week' => {
+          'results': [
+            if (trending)
+              for (final (i, name) in ['Чорнобиль', 'Тіні', 'Хвиля'].indexed)
+                {
+                  'id': 50 + i,
+                  'media_type': 'tv',
+                  'name': name,
+                  'original_name': name,
+                  'first_air_date': '2019-05-06',
+                  'poster_path': '/5$i.jpg',
+                },
           ],
         },
         '/3/discover/tv' => {'page': 1, 'total_pages': 1, 'results': []},
