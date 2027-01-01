@@ -12,6 +12,13 @@ Unicode true
 ; уже встановлений застосунок.
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\toloka_client"
 
+; Реліз складають на Linux, перевірку — на Windows.
+!ifdef NSIS_WIN32_MAKENSIS
+  !define FILES "${APP}\*"
+!else
+  !define FILES "${APP}/*"
+!endif
+
 Name "${NAME}"
 OutFile "${OUT}"
 RequestExecutionLevel user
@@ -195,7 +202,7 @@ Section
   ${Loop}
   !insertmacro RemoveFiles
   SetOutPath "$INSTDIR"
-  File /r "${APP}/*"
+  File /r "${FILES}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\toloka_client.exe"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\toloka_client.exe"
