@@ -12,6 +12,13 @@ Unicode true
 ; уже встановлений застосунок.
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\toloka_client"
 
+; Реліз складають на Linux, перевірку — на Windows.
+!ifdef NSIS_WIN32_MAKENSIS
+  !define FILES "${APP}\*"
+!else
+  !define FILES "${APP}/*"
+!endif
+
 Name "${NAME}"
 OutFile "${OUT}"
 RequestExecutionLevel user
@@ -43,7 +50,9 @@ SetCompressor /SOLID lzma
 
 ; Рушій закривається на кілька секунд пізніше за вікно. Запущений файл
 ; не відкривається для запису, тож до цієї миті нічого не змінюємо.
+; $2 = 1, якщо за 15 секунд файл так і не звільнився.
 !macro WaitForExit FILE
+  StrCpy $2 0
   ${If} ${FileExists} "${FILE}"
     StrCpy $1 0
     ${Do}
@@ -54,15 +63,83 @@ SetCompressor /SOLID lzma
         ${ExitDo}
       ${EndIf}
       IntOp $1 $1 + 1
-      ${If} $1 > 60
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "«${NAME}» ще працює або тека недоступна для запису:$\n${FILE}" /SD IDCANCEL IDRETRY +2
-        Abort
-        StrCpy $1 0
+      ${If} $1 > 30
+        StrCpy $2 1
+        ${ExitDo}
       ${EndIf}
       Sleep 500
     ${Loop}
   ${EndIf}
 !macroend
+
+!define BUSY "«${NAME}» ще працює або тека недоступна для запису:$\n$INSTDIR$\n$\nЯкщо застосунок закрито, перезавантажте комп'ютер і спробуйте ще раз."
+
+; Після збою Windows якийсь час тримає копію процесу, яку не завершує навіть
+; Диспетчер завдань.
+; Видалити чи перезаписати його файли не можна, а перейменувати можна, тож
+; відсуваємо їх сюди. Тека зникає під час наступного оновлення.
+!define OLD_FILES "$INSTDIR\.toloka_old"
+Var Failed
+
+; Переносить файли $R2 з теки $R0, разом із вкладеними теками, до $R1.
+Function MoveFiles
+  Push $0
+  Push $1
+  CreateDirectory "$R1"
+  FindFirst $0 $1 "$R0\$R2"
+  ${DoWhile} $1 != ""
+    ${If} $1 == "."
+    ${OrIf} $1 == ".."
+      ; Пропускаємо.
+    ${ElseIf} ${FileExists} "$R0\$1\*.*"
+      Push $R0
+      Push $R1
+      StrCpy $R0 "$R0\$1"
+      StrCpy $R1 "$R1\$1"
+      Call MoveFiles
+      Pop $R1
+      Pop $R0
+    ${Else}
+      ClearErrors
+      Rename "$R0\$1" "$R1\$1"
+      ${If} ${Errors}
+        StrCpy $Failed 1
+      ${EndIf}
+    ${EndIf}
+    FindNext $0 $1
+  ${Loop}
+  FindClose $0
+  Pop $1
+  Pop $0
+FunctionEnd
+
+!macro MoveFiles FROM TO PATTERN
+  ${If} ${FileExists} "${FROM}\*.*"
+    StrCpy $R0 "${FROM}"
+    StrCpy $R1 "${TO}"
+    StrCpy $R2 "${PATTERN}"
+    Call MoveFiles
+  ${EndIf}
+!macroend
+
+; Або відсуває всі файли застосунку, або повертає їх на місце й ставить $Failed.
+Function MoveAside
+  StrCpy $3 1
+  ${DoWhile} ${FileExists} "${OLD_FILES}\$3\*.*"
+    IntOp $3 $3 + 1
+  ${Loop}
+  StrCpy $3 "${OLD_FILES}\$3"
+  StrCpy $Failed 0
+  !insertmacro MoveFiles "$INSTDIR" "$3" "toloka_client.exe"
+  !insertmacro MoveFiles "$INSTDIR" "$3" "*.dll"
+  !insertmacro MoveFiles "$INSTDIR\data" "$3\data" "*.*"
+  !insertmacro MoveFiles "$INSTDIR\engine" "$3\engine" "*.*"
+  ${If} $Failed != 0
+    !insertmacro MoveFiles "$3" "$INSTDIR" "*.*"
+    RMDir /r "${OLD_FILES}"
+    StrCpy $Failed 1
+  ${EndIf}
+FunctionEnd
 
 ; Теку застосунку, який оновлюється сам, передає lib/update/updater.dart.
 ; Вона може бути й не та, куди ставить інсталятор: архів розпаковують будь-куди.
@@ -107,11 +184,25 @@ FunctionEnd
 !macroend
 
 Section
-  !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
-  !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
+  RMDir /r "${OLD_FILES}"
+  ${Do}
+    !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
+    ${If} $2 == 0
+      !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
+    ${EndIf}
+    ${If} $2 == 0
+      ${ExitDo}
+    ${EndIf}
+    Call MoveAside
+    ${If} $Failed == 0
+      ${ExitDo}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${BUSY}" /SD IDCANCEL IDRETRY +2
+    Abort
+  ${Loop}
   !insertmacro RemoveFiles
   SetOutPath "$INSTDIR"
-  File /r "${APP}/*"
+  File /r "${FILES}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\toloka_client.exe"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\toloka_client.exe"
@@ -123,8 +214,18 @@ Section
 SectionEnd
 
 Section "Uninstall"
-  !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
-  !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
+  ${Do}
+    !insertmacro WaitForExit "$INSTDIR\toloka_client.exe"
+    ${If} $2 == 0
+      !insertmacro WaitForExit "$INSTDIR\engine\runtime\bin\javaw.exe"
+    ${EndIf}
+    ${If} $2 == 0
+      ${ExitDo}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${BUSY}" /SD IDCANCEL IDRETRY +2
+    Abort
+  ${Loop}
+  RMDir /r "${OLD_FILES}"
   !insertmacro RemoveFiles
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
