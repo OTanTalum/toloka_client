@@ -58,6 +58,9 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: flutter build windows --release --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
+      - name: Check closing and updating
+        shell: pwsh
+        run: windows/test_update.ps1 -App build/windows/x64/runner/Release
       - uses: actions/upload-artifact@v4
         with:
           name: toloka-windows-x64
