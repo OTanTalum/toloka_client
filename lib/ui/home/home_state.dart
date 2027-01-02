@@ -8,6 +8,7 @@ import '../../sources/catalog.dart';
 import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
 import '../providers.dart';
+import 'history_picks.dart';
 
 /// Трекери мають і книжки, музику та ігри, у них немає якості відео.
 bool isVideo(Release release) => release.quality != null;
@@ -63,6 +64,7 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
   Future<void> refresh() async {
     if (!ref.mounted) return;
     ref.invalidate(catalogRailProvider);
+    ref.invalidate(historyPicksProvider);
     final before = state.value?.latest ?? const <TitleGroup>[];
     state = AsyncData(HomeState(latest: before, loading: true));
     final next = await _load(before);

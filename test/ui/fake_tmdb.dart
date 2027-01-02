@@ -134,6 +134,13 @@ Tmdb fakeTmdb({
               ? [dune, film(2, 'Вонка', 'Wonka', 2023)]
               : [film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024)],
         },
+        '/3/movie/1/recommendations' => {
+          'page': int.parse(request.uri.queryParameters['page'] ?? '1'),
+          'total_pages': 2,
+          'results': request.uri.queryParameters['page'] == '2'
+              ? [film(4, 'Прибуття', 'Arrival', 2016)]
+              : [film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024), wonka],
+        },
         '/3/search/keyword' => {
           'results': [
             {'id': 9882, 'name': 'space'},
