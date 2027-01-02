@@ -2,28 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../search/models.dart';
+import '../../search/title_group.dart';
 import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
 import '../common/catalog_tile.dart';
 import '../common/device.dart';
 import '../common/film_strip.dart';
 import '../common/formatting.dart';
+import '../common/poster_image.dart';
 import '../common/theme.dart';
 import '../library/waiting_state.dart';
 import '../providers.dart';
 
-/// Постер фільму без роздач: такий самий, як на плитці.
-class MissingPoster extends ConsumerWidget {
-  const MissingPoster({super.key, required this.title});
+/// Постер фільму з каталогу: такий самий, як на плитці. Коли роздач немає,
+/// він сірий із замком.
+class DetailPoster extends ConsumerWidget {
+  const DetailPoster({super.key, required this.title, this.found});
 
   final TmdbTitle title;
+  final TitleGroup? found;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final request = CatalogRequest(title);
     final availability = ref.watch(detailAvailabilityProvider(request));
     final dates = ref.watch(releaseDatesProvider(request)).value;
-    final poster = CatalogPoster(title: title);
+    final found = this.found;
+    final poster = found != null && title.artwork.poster == null
+        ? PosterImage(group: found)
+        : CatalogPoster(title: title);
+    if (found != null) return poster;
     // Доки невідомо, замок був би передчасним.
     if (availability.isLoading || availability.hasError) return poster;
     return ColoredBox(
