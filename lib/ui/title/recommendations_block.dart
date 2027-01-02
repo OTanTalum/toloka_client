@@ -14,9 +14,16 @@ import '../search/catalog_page.dart';
 
 /// Схожі фільми за порадою TMDB. Якщо їх немає, блок не займає місця.
 class RecommendationsBlock extends ConsumerWidget {
-  const RecommendationsBlock({super.key, required this.group});
+  const RecommendationsBlock({
+    super.key,
+    required this.group,
+    this.instead = false,
+  });
 
   final TitleGroup group;
+
+  /// Замість фільму, якого немає, радимо лише те, що можна дивитися.
+  final bool instead;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,8 +43,6 @@ class RecommendationsBlock extends ConsumerWidget {
   ) {
     final tv = ref.watch(isTvProvider);
     final width = TileMetrics.of(context, tv: tv).poster;
-    // Замість фільму, якого немає, радимо лише те, що можна дивитися.
-    final instead = group.releases.isEmpty;
     final checked = instead && seen
         ? ref.watch(watchableProvider(group)).value
         : null;

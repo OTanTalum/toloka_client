@@ -13,21 +13,53 @@ import '../common/tiles.dart';
 import '../providers.dart';
 
 /// Скріншоти з опису роздачі. Якщо їх немає, блок не займає місця.
-class ScreenshotsBlock extends ConsumerWidget {
+///
+/// Під час пошуку роздач [group] змінюється, але показані скріншоти лишаються.
+/// Нові роздачі перевіряються, лише якщо в попередніх скріншотів не було.
+class ScreenshotsBlock extends ConsumerStatefulWidget {
   const ScreenshotsBlock({super.key, required this.group});
 
   final TitleGroup group;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final supported = ref
-        .watch(sourcesProvider)
-        .whereType<ScreenshotSource>()
-        .any((s) => group.releases.any((r) => r.source == s.id));
-    if (!supported) return const SizedBox.shrink();
-    final found = ref.watch(screenshotsProvider(group));
+  ConsumerState<ScreenshotsBlock> createState() => _ScreenshotsBlockState();
+}
+
+class _ScreenshotsBlockState extends ConsumerState<ScreenshotsBlock> {
+  /// Група, чиї роздачі перевіряються або вже показані.
+  TitleGroup? _asked;
+
+  /// Перша перевірка нічого не дала, тож наступні не займають місця.
+  bool _quiet = false;
+
+  Set<(String, String)> _candidates(TitleGroup group) {
+    final ids = {
+      for (final s in ref.watch(sourcesProvider).whereType<ScreenshotSource>())
+        s.id,
+    };
+    return {
+      for (final r in group.releases)
+        if (ids.contains(r.source)) (r.source, r.id),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final candidates = _candidates(widget.group);
+    if (_asked == null && candidates.isEmpty) return const SizedBox.shrink();
+    var asked = _asked ??= widget.group;
+    var found = ref.watch(screenshotsProvider(asked));
+    if (!found.isLoading &&
+        (found.value ?? const []).isEmpty &&
+        !_candidates(asked).containsAll(candidates)) {
+      _quiet = true;
+      asked = _asked = widget.group;
+      found = ref.watch(screenshotsProvider(asked));
+    }
     final images = found.value ?? const <Screenshot>[];
-    if (images.isEmpty && !found.isLoading) return const SizedBox.shrink();
+    if (images.isEmpty && (_quiet || !found.isLoading)) {
+      return const SizedBox.shrink();
+    }
     final width = TileMetrics.of(context, tv: ref.watch(isTvProvider)).wide;
     return TileRail(
       title: 'Скріншоти',

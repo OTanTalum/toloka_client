@@ -25,7 +25,7 @@ import 'screenshots.dart';
 
 /// Сторінка фільму з каталогу, наявність якого ще невідома або якого немає
 /// на трекерах. Щойно роздача знайдеться, стає звичайною.
-class CatalogTitlePage extends ConsumerWidget {
+class CatalogTitlePage extends ConsumerStatefulWidget {
   const CatalogTitlePage({
     super.key,
     required this.title,
@@ -36,20 +36,36 @@ class CatalogTitlePage extends ConsumerWidget {
   final Object heroTag;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final found = ref.watch(detailAvailabilityProvider(CatalogRequest(title))).value;
+  ConsumerState<CatalogTitlePage> createState() => _CatalogTitlePageState();
+}
+
+class _CatalogTitlePageState extends ConsumerState<CatalogTitlePage> {
+  /// Одна на всю сторінку: за нею запитуються опис, актори й зображення,
+  /// а нова група на кожну відповідь трекера завантажувала б їх знову.
+  late final _card = TitleGroup.unreleased(
+    names: [
+      widget.title.title,
+      if (widget.title.original != widget.title.title) widget.title.original,
+    ],
+    year: widget.title.year,
+    kind: widget.title.kind,
+  );
+
+  TitleGroup? _found;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.title;
+    final availability = ref.watch(
+      detailAvailabilityProvider(CatalogRequest(title)),
+    );
+    // Під час повторної перевірки вже знайдене лишається на екрані.
+    if (!availability.isLoading) _found = availability.value;
+    final found = _found;
     return TitlePage(
-      group:
-          found ??
-          TitleGroup.unreleased(
-            names: [
-              title.title,
-              if (title.original != title.title) title.original,
-            ],
-            year: title.year,
-            kind: title.kind,
-          ),
-      heroTag: heroTag,
+      group: found ?? _card,
+      card: _card,
+      heroTag: widget.heroTag,
       catalogTitle: title,
       complete: found == null,
       missing: found == null ? title : null,
@@ -66,9 +82,14 @@ class TitlePage extends ConsumerStatefulWidget {
     this.complete = false,
     this.missing,
     this.catalogTitle,
+    this.card,
   });
 
   final TitleGroup group;
+
+  /// Група, за якою запитуються опис, актори й зображення, коли [group]
+  /// змінюється під час пошуку роздач. null — [group] стала.
+  final TitleGroup? card;
   final Object heroTag;
   final TmdbTitle? catalogTitle;
 
@@ -95,13 +116,14 @@ class _TitlePageState extends ConsumerState<TitlePage> {
 
   @override
   Widget build(BuildContext context) {
-    final TitlePage(:group, :heroTag, :missing) = widget;
+    final TitlePage(:heroTag, :missing) = widget;
+    final group = widget.card ?? widget.group;
     final title = widget.catalogTitle;
     final DetailKey lookup = title == null
         ? (catalog: null, seed: group)
         : catalogKey(CatalogRequest(title));
     final scan = ref.watch(detailScanProvider(lookup)).value;
-    final current = scan?.group ?? group;
+    final current = scan?.group ?? widget.group;
     final tv = ref.watch(isTvProvider);
     final metrics = TileMetrics.of(context, tv: tv);
     final wide = MediaQuery.sizeOf(context).width >= TileMetrics.tabletWidth;
@@ -134,9 +156,12 @@ class _TitlePageState extends ConsumerState<TitlePage> {
         borderRadius: tileRadius,
         child: AspectRatio(
           aspectRatio: 2 / 3,
-          child: missing == null
+          child: title == null
               ? PosterImage(group: group)
-              : MissingPoster(title: missing),
+              : DetailPoster(
+                  title: title,
+                  found: missing == null ? widget.group : null,
+                ),
         ),
       ),
     );
@@ -255,9 +280,9 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                         ),
                 ),
                 // Ряди гортаються від краю до краю екрана.
-                ScreenshotsBlock(group: group),
+                ScreenshotsBlock(group: title == null ? group : current),
                 PeopleBlock(group: group),
-                RecommendationsBlock(group: group),
+                RecommendationsBlock(group: group, instead: missing != null),
                 if (missing == null)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: metrics.edge),
@@ -267,9 +292,10 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: metrics.edge),
                     child: Cascade(
-                      // Роздачі іншого сезону випливають наново.
+                      // Роздачі вибраного сезону випливають наново. Сезон,
+                      // який змінився сам під час пошуку, — ні.
                       // На телевізорі вони мають утримати фокус.
-                      key: tv ? null : ValueKey(season),
+                      key: tv ? null : ValueKey(_season),
                       enabled: !tv,
                       builder: (_, item) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -335,7 +361,8 @@ class _Info extends ConsumerWidget {
   final TitleGroup group;
 
   /// Група, з якою відкрито сторінку. На відміну від [group], вона не
-  /// змінюється під час пошуку роздач, тож опис не запитується знову.
+  /// змінюється під час пошуку роздач, тож назва не стрибає, а опис не
+  /// запитується знову.
   final TitleGroup catalog;
   final DetailKey lookup;
   final Release? best;
@@ -379,8 +406,8 @@ class _Info extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(group.name, style: text.headlineMedium),
-        if (group.originalName case final original?)
+        Text(catalog.name, style: text.headlineMedium),
+        if (catalog.originalName case final original?)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
