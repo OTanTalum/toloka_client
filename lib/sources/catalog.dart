@@ -10,6 +10,7 @@ class CatalogQuery {
     this.keywords = const {},
     this.years = anyYears,
     this.sort = SortOrder.newest,
+    this.trending = false,
   });
 
   /// Без цього порога перші місця займають аматорські стрічки без оцінок.
@@ -31,14 +32,19 @@ class CatalogQuery {
   /// Лише з [SortOrder.inCatalog].
   final SortOrder sort;
 
-  CatalogQuery sortedBy(SortOrder sort) => CatalogQuery(
-    kind: kind,
-    genres: genres,
-    anyGenre: anyGenre,
-    keywords: keywords,
-    years: years,
-    sort: sort,
-  );
+  /// Найпопулярніше за тиждень. Порядок задає TMDB, інших умов немає.
+  final bool trending;
+
+  CatalogQuery sortedBy(SortOrder sort) => trending
+      ? this
+      : CatalogQuery(
+          kind: kind,
+          genres: genres,
+          anyGenre: anyGenre,
+          keywords: keywords,
+          years: years,
+          sort: sort,
+        );
 
   /// Параметри запиту discover. Майбутні прем'єри не потрапляють.
   Map<String, String> parameters(DateTime now) {
@@ -69,13 +75,14 @@ class CatalogQuery {
   static String _join(Set<int> ids, {required bool any}) =>
       (ids.toList()..sort()).join(any ? '|' : ',');
 
-  (TitleKind, String, bool, String, Years, SortOrder) get _key => (
+  (TitleKind, String, bool, String, Years, SortOrder, bool) get _key => (
     kind,
     _join(genres, any: false),
     anyGenre,
     _join(keywords, any: true),
     years,
     sort,
+    trending,
   );
 
   @override

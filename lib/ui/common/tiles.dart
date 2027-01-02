@@ -163,9 +163,11 @@ class PosterTile extends ConsumerWidget {
     required this.heroTag,
     required this.onTap,
     this.note,
+    this.autofocus = false,
   });
 
   final TitleGroup group;
+  final bool autofocus;
 
   /// Напис унизу постера, наприклад назва трекера.
   final String? note;
@@ -183,6 +185,7 @@ class PosterTile extends ConsumerWidget {
     final tv = ref.watch(isTvProvider);
     final style = Theme.of(context).textTheme.titleSmall;
     return FocusableTile(
+      autofocus: autofocus,
       label: [describeGroup(group), ?note].join(', '),
       onTap: onTap,
       builder: (context, focused) => Column(
@@ -365,6 +368,7 @@ class TileRail extends ConsumerWidget {
     required this.itemHeight,
     required this.itemBuilder,
     this.cacheExtent,
+    this.onMore,
   });
 
   final String title;
@@ -376,20 +380,47 @@ class TileRail extends ConsumerWidget {
   /// Скільки готувати за краєм екрана; null — типово.
   final ScrollCacheExtent? cacheExtent;
 
+  /// Відкриває весь список. null — у ряді вже все.
+  final VoidCallback? onMore;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final metrics = TileMetrics.of(context, tv: tv);
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(metrics.edge, 24, metrics.edge, 12),
-          child: Semantics(
-            header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        // Пульт і клавіатура ходять самими плитками, для них «Більше» в кінці.
+        if (onMore != null && !tv)
+          Padding(
+            // Кнопка вища за текст, а відстань між рядами має бути та сама.
+            padding: EdgeInsets.fromLTRB(metrics.edge, 14, metrics.edge - 8, 2),
+            child: Row(
+              children: [
+                Expanded(child: heading),
+                ExcludeFocus(
+                  child: TextButton.icon(
+                    onPressed: onMore,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(Icons.chevron_right, size: 20),
+                    label: Text('Більше', semanticsLabel: 'Більше: $title'),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: EdgeInsets.fromLTRB(metrics.edge, 24, metrics.edge, 12),
+            child: heading,
           ),
-        ),
         SizedBox(
           height: itemHeight,
           child: ClipRect(
@@ -405,12 +436,17 @@ class TileRail extends ConsumerWidget {
                   scrollCacheExtent: cacheExtent,
                   clipBehavior: Clip.none,
                   padding: EdgeInsets.symmetric(horizontal: metrics.edge),
-                  itemCount: itemCount,
+                  itemCount: itemCount + (onMore == null ? 0 : 1),
                   separatorBuilder: (_, _) =>
                       const SizedBox(width: TileMetrics.gap),
                   itemBuilder: (context, index) => SizedBox(
                     width: itemWidth,
-                    child: item(index, itemBuilder(context, index)),
+                    child: item(
+                      index,
+                      index == itemCount
+                          ? _MoreTile(title: title, onTap: onMore!)
+                          : itemBuilder(context, index),
+                    ),
                   ),
                 ),
               ),
@@ -420,6 +456,44 @@ class TileRail extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Остання плитка ряду, веде до всього списку.
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({required this.title, required this.onTap});
+
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FocusableTile(
+    label: 'Більше: $title',
+    onTap: onTap,
+    builder: (context, focused) => Align(
+      alignment: Alignment.topCenter,
+      child: AspectRatio(
+        aspectRatio: 2 / 3,
+        child: TileFrame(
+          focused: focused,
+          child: ColoredBox(
+            color: AppColors.surface,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 8,
+              children: [
+                const Icon(
+                  Icons.arrow_forward,
+                  size: 32,
+                  color: AppColors.accent,
+                ),
+                Text('Більше', style: Theme.of(context).textTheme.titleSmall),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Контури плиток, поки дані вантажаться.

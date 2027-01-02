@@ -8,6 +8,13 @@ import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
 import '../providers.dart';
 
+/// Трекери мають і книжки, музику та ігри, у них немає якості відео.
+bool isVideo(Release release) => release.quality != null;
+
+/// Від найновішої.
+int compareByDate(Release a, Release b) =>
+    (b.addedOn ?? DateTime(0)).compareTo(a.addedOn ?? DateTime(0));
+
 /// Новинки для рядів головної.
 class HomeState {
   const HomeState({
@@ -73,7 +80,7 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
         final page = await source
             .latest(cancel: cancel)
             .timeout(source.timeout);
-        releases.addAll(page.releases.where(_isVideo));
+        releases.addAll(page.releases.where(isVideo));
         return;
       } on TimeoutException {
         cancel.cancel();
@@ -96,16 +103,11 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
       ref.read(sourcesProvider).whereType<LatestSource>().map(load),
     );
     if (releases.isEmpty) return HomeState(latest: before, failures: failures);
-    releases.sort(
-      (a, b) => (b.addedOn ?? DateTime(0)).compareTo(a.addedOn ?? DateTime(0)),
-    );
+    releases.sort(compareByDate);
     await store.cacheList(_cacheId, releases);
     if (ref.mounted) _identify(releases);
     return HomeState(latest: _group(releases), failures: failures);
   }
-
-  /// Трекери мають і книжки, музику та ігри, у них немає якості відео.
-  static bool _isVideo(Release release) => release.quality != null;
 
   List<TitleGroup> _group(List<Release> releases) =>
       mergeTitles(groupReleases(releases), (group) => _ids[group.key]);

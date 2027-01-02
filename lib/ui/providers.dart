@@ -289,8 +289,10 @@ final trendingProvider = FutureProvider.autoDispose
     .family<List<TmdbTitle>, TitleKind>((ref, kind) async {
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
-      return await ref.watch(tmdbProvider)?.trending(kind, cancel: cancel) ??
-          const [];
+      final page = await ref
+          .watch(tmdbProvider)
+          ?.trending(kind, cancel: cancel);
+      return page?.titles ?? const [];
     }, retry: _retryCatalog);
 
 /// Учасників конкурсів немає в API TMDB, тож вони мають окремий список.

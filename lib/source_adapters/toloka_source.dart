@@ -18,7 +18,7 @@ final tolokaBase = Uri.https('toloka.to', '/');
 class TolokaSource
     implements
         AccountSource,
-        LatestSource,
+        PagedLatestSource,
         ArtworkSource,
         ScreenshotSource,
         TorrentSource {
@@ -65,6 +65,18 @@ class TolokaSource
   Future<SourcePage> latest({required CancelSignal cancel}) async => compute(
     parseTolokaSearch,
     await _site.page(Uri(path: 'tracker.php'), cancel),
+  );
+
+  @override
+  Future<SourcePage> latestAfter(
+    String cursor, {
+    required CancelSignal cancel,
+  }) async => compute(
+    parseTolokaSearch,
+    await _site.page(
+      Uri(path: 'tracker.php', queryParameters: {'start': cursor}),
+      cancel,
+    ),
   );
 
   @override

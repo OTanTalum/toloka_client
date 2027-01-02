@@ -54,6 +54,12 @@ abstract interface class LatestSource implements ReleaseSource {
   Future<SourcePage> latest({required CancelSignal cancel});
 }
 
+/// Джерело, яке віддає й старіші роздачі, сторінка за сторінкою. Перша сторінка —
+/// [latest], її [SourcePage.nextCursor] веде до наступної.
+abstract interface class PagedLatestSource implements LatestSource {
+  Future<SourcePage> latestAfter(String cursor, {required CancelSignal cancel});
+}
+
 /// Джерело, якому потрібен вхід користувача.
 abstract interface class AccountSource implements ReleaseSource {
   /// Пароль лише надсилається сайту. Невдачу передає [SourceException].

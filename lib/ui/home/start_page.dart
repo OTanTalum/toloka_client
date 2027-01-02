@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../search/models.dart';
 import '../../search/title_group.dart';
+import '../../sources/catalog.dart';
 import '../../sources/tmdb.dart';
 import '../../storage/library_store.dart';
 import '../awards/awards_rail.dart';
@@ -25,6 +26,8 @@ import '../search/catalog_page.dart';
 import '../title/release_actions.dart';
 import 'home_page.dart';
 import 'home_state.dart';
+import 'latest_page.dart';
+import 'latest_state.dart';
 
 /// Головна: банер і ряди великих плиток.
 class StartPage extends ConsumerStatefulWidget {
@@ -128,23 +131,13 @@ class _StartPageState extends ConsumerState<StartPage> {
                     ),
                   ),
                 for (final k in TitleKind.values)
-                  _rail(
-                    'Останні релізи: ${k.plural.toLowerCase()}',
-                    latest.where((g) => g.kind == k),
-                    showSource: true,
-                  ),
+                  _rail(LatestSection.releases, latest, k),
                 SliverToBoxAdapter(
                   key: ValueKey(('awards', kind)),
                   child: AwardsRail(kind: kind),
                 ),
-                _rail(
-                  'Нове в 4K',
-                  latest.where((g) => g.quality == Quality.uhd4k),
-                ),
-                _rail(
-                  'З українським дубляжем',
-                  latest.where((g) => g.ukrainian == Ukrainian.dub),
-                ),
+                _rail(LatestSection.uhd, latest, kind),
+                _rail(LatestSection.dub, latest, kind),
                 const SliverToBoxAdapter(child: SizedBox(height: 32)),
               ],
             ),
@@ -155,21 +148,34 @@ class _StartPageState extends ConsumerState<StartPage> {
     );
   }
 
-  Widget _rail(
-    String title,
-    Iterable<TitleGroup> groups, {
-    bool showSource = false,
-  }) {
-    final items = groups.take(20).toList();
+  /// Решта — на сторінці розділу.
+  static const _railLength = 20;
+
+  Widget _rail(LatestSection section, List<TitleGroup> latest, TitleKind? kind) {
+    final groups = [
+      for (final g in latest)
+        if (section.has(g) && (kind == null || g.kind == kind)) g,
+    ];
+    final more = groups.length > _railLength || ref.watch(hasOlderProvider);
     return SliverToBoxAdapter(
-      child: items.isEmpty
+      child: groups.isEmpty
           ? const SizedBox.shrink()
           : _PosterRail(
               // Після перемикання типу ряд з'являється наново.
               key: ValueKey(ref.watch(homeKindProvider)),
-              title: title,
-              groups: items,
-              showSource: showSource,
+              title: section == LatestSection.releases && kind != null
+                  ? '${section.title}: ${kind.plural.toLowerCase()}'
+                  : section.title,
+              groups: groups.take(_railLength).toList(),
+              showSource: section.showSource,
+              onMore: more
+                  ? () => Navigator.of(context).push<void>(
+                      fadeRoute(
+                        context,
+                        LatestPage(section: section, kind: kind),
+                      ),
+                    )
+                  : null,
             ),
     );
   }
@@ -219,6 +225,7 @@ class _PosterRail extends ConsumerWidget {
     required this.title,
     required this.groups,
     required this.showSource,
+    this.onMore,
   });
 
   final String title;
@@ -226,23 +233,16 @@ class _PosterRail extends ConsumerWidget {
 
   /// Підписати, на якому трекері з'явилася роздача.
   final bool showSource;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final width = TileMetrics.of(context, tv: tv).poster;
-    final sources = showSource ? ref.watch(sourcesProvider) : const [];
-    String? note(TitleGroup group) {
-      final ids = {for (final r in group.releases) r.source};
-      final names = [
-        for (final s in sources)
-          if (ids.contains(s.id)) s.displayName,
-      ];
-      return names.isEmpty ? null : names.join(' · ');
-    }
-
+    final sources = ref.watch(sourcesProvider);
     return TileRail(
       title: title,
+      onMore: onMore,
       itemCount: groups.length,
       itemWidth: width,
       itemHeight: PosterTile.height(context, width, tv: tv),
@@ -252,7 +252,7 @@ class _PosterRail extends ConsumerWidget {
         return PosterTile(
           group: group,
           heroTag: tag,
-          note: note(group),
+          note: showSource ? sourceNames(sources, group) : null,
           onTap: () => ref.openTitle(group, heroTag: tag),
         );
       },
@@ -283,6 +283,19 @@ class _TrendRail extends ConsumerWidget {
       margin: tv ? 200 : 0,
       builder: (context, _, seen) => TileRail(
         title: name,
+        onMore: () => Navigator.of(context).push<void>(
+          fadeRoute(
+            context,
+            CatalogPage(
+              title: 'У тренді',
+              queries: {
+                for (final k in TitleKind.values)
+                  k: CatalogQuery(kind: k, trending: true),
+              },
+              kind: kind,
+            ),
+          ),
+        ),
         itemCount: titles.length,
         itemWidth: width,
         itemHeight: PosterTile.height(context, width, tv: tv),

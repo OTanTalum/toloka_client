@@ -17,7 +17,7 @@ class UtpSource
     implements
         AccountSource,
         ArtworkSource,
-        LatestSource,
+        PagedLatestSource,
         ScreenshotSource,
         TorrentSource {
   UtpSource(this._site, {this.pageGap = const Duration(milliseconds: 700)});
@@ -63,6 +63,17 @@ class UtpSource
   @override
   Future<SourcePage> latest({required CancelSignal cancel}) =>
       _list({'view': 'list', 'perPage': '100', ..._newestFirst}, cancel);
+
+  @override
+  Future<SourcePage> latestAfter(
+    String cursor, {
+    required CancelSignal cancel,
+  }) => _list({
+    'view': 'list',
+    'perPage': '100',
+    'page': cursor,
+    ..._newestFirst,
+  }, cancel);
 
   @override
   Future<Artwork> findArtwork(
