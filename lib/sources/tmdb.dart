@@ -264,6 +264,18 @@ class Tmdb {
     title.kind,
   );
 
+  /// Те саме сторінками, перша має номер 1.
+  Future<CatalogResults> similarTitles(
+    TmdbTitle title, {
+    int page = 1,
+    required CancelSignal cancel,
+  }) async => parseCatalogPage(
+    await _get('${_path(title)}/recommendations', {
+      if (page > 1) 'page': '$page',
+    }, cancel),
+    title.kind,
+  );
+
   /// Ознаки, за якими радник порівнює фільм чи серіал з іншими.
   Future<FilmTraits> filmTraits(
     TmdbTitle title, {

@@ -238,7 +238,7 @@ final wideImageProvider = FutureProvider.autoDispose.family<Uri?, TitleGroup>((
 
 /// Блоки сторінки фільму зникають мовчки, тож після збою вона питає ще:
 /// невдовзі, а якщо TMDB відмовив — коли мине пауза черги.
-Duration? _retryCatalog(int count, Object error) {
+Duration? retryCatalog(int count, Object error) {
   if (count >= 3 || error is! SourceException) return null;
   return switch (error.status) {
     SourceStatus.offline ||
@@ -256,7 +256,7 @@ final detailsProvider = FutureProvider.autoDispose
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       return await ref.watch(tmdbProvider)?.findDetails(group, cancel: cancel);
-    }, retry: _retryCatalog);
+    }, retry: retryCatalog);
 
 final castProvider = FutureProvider.autoDispose
     .family<List<TmdbPerson>, TitleGroup>((ref, group) async {
@@ -264,7 +264,7 @@ final castProvider = FutureProvider.autoDispose
       ref.onDispose(cancel.cancel);
       return await ref.watch(tmdbProvider)?.findCast(group, cancel: cancel) ??
           const [];
-    }, retry: _retryCatalog);
+    }, retry: retryCatalog);
 
 final crewProvider = FutureProvider.autoDispose
     .family<List<TmdbPerson>, TitleGroup>((ref, group) async {
@@ -272,7 +272,7 @@ final crewProvider = FutureProvider.autoDispose
       ref.onDispose(cancel.cancel);
       return await ref.watch(tmdbProvider)?.findCrew(group, cancel: cancel) ??
           const [];
-    }, retry: _retryCatalog);
+    }, retry: retryCatalog);
 
 final recommendationsProvider = FutureProvider.autoDispose
     .family<List<TmdbTitle>, TitleGroup>((ref, group) async {
@@ -282,7 +282,7 @@ final recommendationsProvider = FutureProvider.autoDispose
               .watch(tmdbProvider)
               ?.findRecommendations(group, cancel: cancel) ??
           const [];
-    }, retry: _retryCatalog);
+    }, retry: retryCatalog);
 
 /// Початок добірки TMDB для ряду головної. Без ключа TMDB порожньо.
 final catalogRailProvider = FutureProvider.autoDispose
@@ -297,7 +297,7 @@ final catalogRailProvider = FutureProvider.autoDispose
         for (final title in page?.titles ?? const <TmdbTitle>[])
           if (title.artwork.poster != null) title,
       ];
-    }, retry: _retryCatalog);
+    }, retry: retryCatalog);
 
 /// Учасників конкурсів немає в API TMDB, тож вони мають окремий список.
 final awardsProvider = FutureProvider<AwardsTable>(

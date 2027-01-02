@@ -24,6 +24,8 @@ import '../library/library_state.dart';
 import '../providers.dart';
 import '../search/catalog_page.dart';
 import '../title/release_actions.dart';
+import 'history_picks.dart';
+import 'history_picks_page.dart';
 import 'home_page.dart';
 import 'home_state.dart';
 import 'latest_page.dart';
@@ -103,6 +105,10 @@ class _StartPageState extends ConsumerState<StartPage> {
                 ),
                 if (unfinished.isNotEmpty)
                   SliverToBoxAdapter(child: _ContinueRail(entries: unfinished)),
+                SliverToBoxAdapter(
+                  key: ValueKey(('history', kind)),
+                  child: _HistoryRail(kind: kind),
+                ),
                 for (final failure
                     in home.value?.failures ?? const <SourceReport>[])
                   SliverToBoxAdapter(child: SourceNotice(report: failure)),
@@ -170,7 +176,11 @@ class _StartPageState extends ConsumerState<StartPage> {
   /// Решта — на сторінці розділу.
   static const _railLength = 20;
 
-  Widget _rail(LatestSection section, List<TitleGroup> latest, TitleKind? kind) {
+  Widget _rail(
+    LatestSection section,
+    List<TitleGroup> latest,
+    TitleKind? kind,
+  ) {
     final groups = [
       for (final g in latest)
         if (section.has(g) && (kind == null || g.kind == kind)) g,
@@ -308,6 +318,69 @@ class _CatalogRail extends ConsumerWidget {
           ? RailSkeleton(title: title)
           : const SizedBox.shrink();
     }
+    return _CatalogTiles(
+      title: title,
+      heroPrefix: heroPrefix,
+      titles: titles,
+      onMore: () => Navigator.of(context).push<void>(
+        fadeRoute(
+          context,
+          CatalogPage(
+            title: pageTitle,
+            queries: {for (final k in TitleKind.values) k: query(k)},
+            kind: kind,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Схоже на переглянуте. Без історії ряду немає.
+class _HistoryRail extends ConsumerWidget {
+  const _HistoryRail({required this.kind});
+
+  final TitleKind? kind;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final found = ref.watch(historyPicksProvider);
+    final titles = [
+      for (final title in found.value?.titles ?? const <TmdbTitle>[])
+        if (kind == null || title.kind == kind) title,
+    ];
+    if (titles.isEmpty) {
+      return found.isLoading && !found.hasValue && !found.hasError
+          ? const RailSkeleton(title: HistoryPicksPage.title)
+          : const SizedBox.shrink();
+    }
+    return _CatalogTiles(
+      title: HistoryPicksPage.title,
+      heroPrefix: 'history',
+      titles: titles.take(_StartPageState._railLength).toList(),
+      onMore: () =>
+          Navigator.of(context)
+              .push<void>(fadeRoute(context, HistoryPicksPage(kind: kind))),
+    );
+  }
+}
+
+/// Ряд плиток каталогу, які питають трекери, лише коли їх видно.
+class _CatalogTiles extends ConsumerWidget {
+  const _CatalogTiles({
+    required this.title,
+    required this.heroPrefix,
+    required this.titles,
+    required this.onMore,
+  });
+
+  final String title;
+  final String heroPrefix;
+  final List<TmdbTitle> titles;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final tv = ref.watch(isTvProvider);
     final width = TileMetrics.of(context, tv: tv).poster;
     return SeenBuilder(
@@ -315,16 +388,7 @@ class _CatalogRail extends ConsumerWidget {
       margin: tv ? 200 : 0,
       builder: (context, _, seen) => TileRail(
         title: title,
-        onMore: () => Navigator.of(context).push<void>(
-          fadeRoute(
-            context,
-            CatalogPage(
-              title: pageTitle,
-              queries: {for (final k in TitleKind.values) k: query(k)},
-              kind: kind,
-            ),
-          ),
-        ),
+        onMore: onMore,
         itemCount: titles.length,
         itemWidth: width,
         itemHeight: PosterTile.height(context, width, tv: tv),
