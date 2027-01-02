@@ -132,7 +132,14 @@ Tmdb fakeTmdb({
           ],
         },
         '/3/trending/movie/week' => {
-          'results': [if (trending) ...[dune, wonka]],
+          'page': int.parse(request.uri.queryParameters['page'] ?? '1'),
+          'total_pages': 2,
+          'results': [
+            if (trending)
+              if (request.uri.queryParameters['page'] == '2')
+                film(3, 'Дюна: Частина друга', 'Dune: Part Two', 2024)
+              else ...[dune, wonka],
+          ],
         },
         '/3/trending/tv/week' => {
           'results': [

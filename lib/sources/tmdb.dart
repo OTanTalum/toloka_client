@@ -367,28 +367,42 @@ class Tmdb {
     CatalogQuery query, {
     int page = 1,
     required CancelSignal cancel,
-  }) async => parseCatalogPage(
-    await _get(
-      'discover/${_type(query.kind)}',
-      {...query.parameters(DateTime.now()), 'page': '$page'},
-      cancel,
-      urgent: true,
-    ),
-    query.kind,
-  );
+  }) async => query.trending
+      ? await trending(query.kind, page: page, cancel: cancel)
+      : parseCatalogPage(
+          await _get(
+            'discover/${_type(query.kind)}',
+            {...query.parameters(DateTime.now()), 'page': '$page'},
+            cancel,
+            urgent: true,
+          ),
+          query.kind,
+        );
 
   /// Найпопулярніше за тиждень, від першого місця. Без постера плитка нічого
   /// не каже про незнайомий фільм.
-  Future<List<TmdbTitle>> trending(
+  Future<CatalogResults> trending(
     TitleKind kind, {
+    int page = 1,
     required CancelSignal cancel,
-  }) async => [
-    for (final title in parseCatalogPage(
-      await _get('trending/${_type(kind)}/week', const {}, cancel, urgent: true),
+  }) async {
+    final (:titles, :hasMore) = parseCatalogPage(
+      await _get(
+        'trending/${_type(kind)}/week',
+        {if (page > 1) 'page': '$page'},
+        cancel,
+        urgent: true,
+      ),
       kind,
-    ).titles)
-      if (title.artwork.poster != null) title,
-  ];
+    );
+    return (
+      titles: [
+        for (final title in titles)
+          if (title.artwork.poster != null) title,
+      ],
+      hasMore: hasMore,
+    );
+  }
 
   Future<TmdbTitle?> _find(
     TitleGroup group,

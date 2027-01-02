@@ -17,7 +17,7 @@ final mazepaBase = Uri.https('www.mazepa.to', '/');
 class MazepaSource
     implements
         AccountSource,
-        LatestSource,
+        PagedLatestSource,
         ArtworkSource,
         ScreenshotSource,
         TorrentSource {
@@ -69,6 +69,15 @@ class MazepaSource
   @override
   Future<SourcePage> latest({required CancelSignal cancel}) async =>
       compute(parseMazepaSearch, await _site.page(_tracker, cancel));
+
+  @override
+  Future<SourcePage> latestAfter(
+    String cursor, {
+    required CancelSignal cancel,
+  }) async => compute(
+    parseMazepaSearch,
+    await _site.page(_tracker.replace(query: cursor), cancel),
+  );
 
   @override
   Future<void> login(String username, String password) async {

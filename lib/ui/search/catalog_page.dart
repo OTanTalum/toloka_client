@@ -73,14 +73,15 @@ class _CatalogPageState extends ConsumerState<CatalogPage> {
                             selected: _kind,
                             onSelected: (kind) => setState(() => _kind = kind!),
                           ),
-                        SortChip(
-                          options: [
-                            for (final order in SortOrder.values)
-                              if (order.inCatalog) order,
-                          ],
-                          selected: _sort,
-                          onSelected: (sort) => setState(() => _sort = sort),
-                        ),
+                        if (!widget.queries[_kind]!.trending)
+                          SortChip(
+                            options: [
+                              for (final order in SortOrder.values)
+                                if (order.inCatalog) order,
+                            ],
+                            selected: _sort,
+                            onSelected: (sort) => setState(() => _sort = sort),
+                          ),
                       ],
                     ),
                   ),
@@ -155,25 +156,49 @@ class CatalogGrid extends ConsumerWidget {
           ),
         ),
         if (list.hasMore)
-          // Лінивий список будує рядок, лише коли до нього догорнули.
-          SliverList.builder(
-            itemCount: 1,
-            itemBuilder: (_, _) => Padding(
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: list.failed
-                    ? _Failure(onRetry: ref.read(provider.notifier).loadMore)
-                    : _More(
-                        key: ValueKey(titles.length),
-                        onShown: ref.read(provider.notifier).loadMore,
-                      ),
-              ),
-            ),
+          LoadMoreRow(
+            page: titles.length,
+            failed: list.failed,
+            onLoad: ref.read(provider.notifier).loadMore,
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
+}
+
+/// Кінець списку: догорнули — вантажиться наступна сторінка.
+class LoadMoreRow extends StatelessWidget {
+  const LoadMoreRow({
+    super.key,
+    required this.page,
+    required this.failed,
+    required this.onLoad,
+  });
+
+  /// Змінюється з кожною завантаженою сторінкою, щоб рядок спрацював знову.
+  final Object page;
+  final bool failed;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) =>
+      // Навіть лінивий список одразу будує перший рядок, хоч би як далеко він
+      // був, і сторінки вантажилися б одна за одною без прокручування.
+      SliverLayoutBuilder(
+        builder: (_, constraints) => SliverToBoxAdapter(
+          child: constraints.remainingCacheExtent <= 0
+              ? const SizedBox(height: 84)
+              : Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: failed
+                        ? _Failure(onRetry: onLoad)
+                        : _More(key: ValueKey(page), onShown: onLoad),
+                  ),
+                ),
+        ),
+      );
 }
 
 class _More extends StatefulWidget {
