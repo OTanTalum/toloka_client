@@ -35,14 +35,22 @@ ImdbRatings fakeImdb(
   return ImdbRatings(dio);
 }
 
+/// Запит ряду «Популярні …» з головної: популярне за останній рік.
+bool isGenreRail(Uri uri) =>
+    uri.path.contains('/discover/') &&
+    uri.queryParameters['sort_by'] == 'popularity.desc' &&
+    uri.queryParameters.keys.any((key) => key.endsWith('date.gte'));
+
 /// Каталог із двох «Дюн» на трекерах і «Вонки», якої там немає.
 /// [seen] отримує всі запити, [search] — назви, які знаходить пошук,
-/// [trending] — чи є тренди, [byId] — чи має відповідь за номером назву «Дюни».
+/// [trending] — чи є тренди, [genres] — чи є популярне в жанрах на головній,
+/// [byId] — чи має відповідь за номером назву «Дюни».
 Tmdb fakeTmdb({
   String overview = 'Пол Атрід летить на Арракіс.',
   List<Uri>? seen,
   List<String> search = const ['Дюна', 'Дюна: Частина друга'],
   bool trending = false,
+  bool genres = false,
   bool byId = false,
 }) {
   Map<String, Object?> film(int id, String title, String original, int year) =>
@@ -64,6 +72,7 @@ Tmdb fakeTmdb({
     seen?.add(request.uri);
     return reply(
       jsonEncode(switch (request.uri.path) {
+        _ when !genres && isGenreRail(request.uri) => {'results': []},
         '/3/search/multi' => {
           'results': [
             for (final item in [

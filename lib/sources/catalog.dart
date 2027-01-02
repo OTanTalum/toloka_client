@@ -9,6 +9,7 @@ class CatalogQuery {
     this.anyGenre = false,
     this.keywords = const {},
     this.years = anyYears,
+    this.recent = false,
     this.sort = SortOrder.newest,
     this.trending = false,
   });
@@ -19,6 +20,9 @@ class CatalogQuery {
   /// Кілька захоплених голосів ще не роблять фільм найкращим.
   static const _minRatingVotes = 200;
 
+  /// За рік фільм встигає з'явитися на трекерах, а показ у кіно — минути.
+  static const _recentDays = 365;
+
   final TitleKind kind;
   final Set<int> genres;
 
@@ -28,6 +32,9 @@ class CatalogQuery {
   /// Досить одного з них: разом слова майже ніколи не трапляються.
   final Set<int> keywords;
   final Years years;
+
+  /// Лише те, що вийшло за останній рік. Тоді [years] не діє.
+  final bool recent;
 
   /// Лише з [SortOrder.inCatalog].
   final SortOrder sort;
@@ -43,6 +50,7 @@ class CatalogQuery {
           anyGenre: anyGenre,
           keywords: keywords,
           years: years,
+          recent: recent,
           sort: sort,
         );
 
@@ -61,8 +69,13 @@ class CatalogQuery {
         SortOrder.rating || SortOrder.imdb => 'vote_average.desc',
         _ => '$date.desc',
       },
-      if (years.from case final from?) '$date.gte': '$from-01-01',
-      '$date.lte': years.to != null && last.compareTo(today) < 0 ? last : today,
+      if (recent)
+        '$date.gte': _day(DateTime(now.year, now.month, now.day - _recentDays))
+      else if (years.from case final from?)
+        '$date.gte': '$from-01-01',
+      '$date.lte': !recent && years.to != null && last.compareTo(today) < 0
+          ? last
+          : today,
       'vote_count.gte': '${rated ? _minRatingVotes : _minVotes}',
       if (genres.isNotEmpty) 'with_genres': _join(genres, any: anyGenre),
       if (keywords.isNotEmpty) 'with_keywords': _join(keywords, any: true),
@@ -75,12 +88,13 @@ class CatalogQuery {
   static String _join(Set<int> ids, {required bool any}) =>
       (ids.toList()..sort()).join(any ? '|' : ',');
 
-  (TitleKind, String, bool, String, Years, SortOrder, bool) get _key => (
+  (TitleKind, String, bool, String, Years, bool, SortOrder, bool) get _key => (
     kind,
     _join(genres, any: false),
     anyGenre,
     _join(keywords, any: true),
     years,
+    recent,
     sort,
     trending,
   );

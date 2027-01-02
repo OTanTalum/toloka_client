@@ -59,6 +59,24 @@ void main() {
     expect(rating, isNot(contains('primary_release_date.gte')));
   });
 
+  test('лише за останній рік', () {
+    const query = CatalogQuery(
+      kind: TitleKind.film,
+      recent: true,
+      sort: SortOrder.popular,
+    );
+    final parameters = query.parameters(DateTime(2026, 12, 25));
+    expect(parameters['sort_by'], 'popularity.desc');
+    expect(parameters['primary_release_date.gte'], '2025-12-25');
+    expect(parameters['primary_release_date.lte'], '2026-12-25');
+    expect(
+      query,
+      isNot(const CatalogQuery(kind: TitleKind.film, sort: SortOrder.popular)),
+    );
+    // Інший порядок не повертає старих фільмів.
+    expect(query.sortedBy(SortOrder.rating).recent, isTrue);
+  });
+
   test('ключові слова: досить одного, запити з різними словами різні', () {
     const query = CatalogQuery(kind: TitleKind.film, keywords: {4238, 818});
     expect(query.parameters(DateTime(2026))['with_keywords'], '818|4238');

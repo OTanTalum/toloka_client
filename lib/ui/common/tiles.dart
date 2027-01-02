@@ -498,9 +498,12 @@ class _MoreTile extends StatelessWidget {
 
 /// Контури плиток, поки дані вантажаться.
 class RailSkeleton extends ConsumerWidget {
-  const RailSkeleton({super.key, required this.title});
+  const RailSkeleton({super.key, required this.title, this.animated = true});
 
   final String title;
+
+  /// Ряд далеко від екрана лише займає місце, без зайвих кадрів.
+  final bool animated;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -512,16 +515,18 @@ class RailSkeleton extends ConsumerWidget {
         itemCount: 6,
         itemWidth: width,
         itemHeight: PosterTile.height(context, width, tv: tv),
-        itemBuilder: (_, _) => const Align(
-          alignment: Alignment.topCenter,
-          child: AspectRatio(
-            aspectRatio: 2 / 3,
-            child: Shimmer(
-              color: AppColors.surface,
-              highlight: AppColors.surfaceHigh,
-            ),
-          ),
-        ),
+        itemBuilder: (_, _) => animated
+            ? const Align(
+                alignment: Alignment.topCenter,
+                child: AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: Shimmer(
+                    color: AppColors.surface,
+                    highlight: AppColors.surfaceHigh,
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
       ),
     );
   }

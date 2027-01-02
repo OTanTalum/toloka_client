@@ -63,7 +63,8 @@ class _StartPageState extends ConsumerState<StartPage> {
     ];
     final loading = home.isLoading || (home.value?.loading ?? false);
     final trends = {
-      for (final k in TitleKind.values) k: ref.watch(trendingProvider(k)),
+      for (final k in TitleKind.values)
+        k: ref.watch(catalogRailProvider(_trending(k))),
     };
     final hasTrends = trends.values.any((t) => t.value?.isNotEmpty ?? false);
     final trendsLoading = trends.values.any((t) => t.isLoading && !t.hasValue);
@@ -110,7 +111,13 @@ class _StartPageState extends ConsumerState<StartPage> {
                     SliverToBoxAdapter(
                       // Після перемикання типу ряд з'являється наново.
                       key: ValueKey(('trends', k, kind)),
-                      child: _TrendRail(kind: k),
+                      child: _CatalogRail(
+                        title: 'У тренді: ${k.plural.toLowerCase()}',
+                        pageTitle: 'У тренді',
+                        heroPrefix: 'trending',
+                        query: _trending,
+                        kind: k,
+                      ),
                     ),
                 if (all.isEmpty && loading)
                   const SliverToBoxAdapter(
@@ -132,6 +139,15 @@ class _StartPageState extends ConsumerState<StartPage> {
                   ),
                 for (final k in TitleKind.values)
                   _rail(LatestSection.releases, latest, k),
+                if (ref.watch(tmdbProvider) != null)
+                  for (final genre in HomeGenre.values)
+                    SliverToBoxAdapter(
+                      key: ValueKey((genre, kind)),
+                      child: _GenreRail(
+                        genre: genre,
+                        kind: kind ?? TitleKind.film,
+                      ),
+                    ),
                 SliverToBoxAdapter(
                   key: ValueKey(('awards', kind)),
                   child: AwardsRail(kind: kind),
@@ -147,6 +163,9 @@ class _StartPageState extends ConsumerState<StartPage> {
       ),
     );
   }
+
+  static CatalogQuery _trending(TitleKind kind) =>
+      CatalogQuery(kind: kind, trending: true);
 
   /// Решта — на сторінці розділу.
   static const _railLength = 20;
@@ -260,20 +279,33 @@ class _PosterRail extends ConsumerWidget {
   }
 }
 
-/// Тренди TMDB. Плитка сама з'ясовує, чи є фільм на трекерах.
-class _TrendRail extends ConsumerWidget {
-  const _TrendRail({required this.kind});
+/// Добірка TMDB. Плитка сама з'ясовує, чи є фільм на трекерах.
+class _CatalogRail extends ConsumerWidget {
+  const _CatalogRail({
+    required this.title,
+    required this.pageTitle,
+    required this.heroPrefix,
+    required this.query,
+    required this.kind,
+  });
 
+  final String title;
+
+  /// Сторінка з повним списком має обидва типи.
+  final String pageTitle;
+
+  /// Той самий фільм може стояти в кількох рядах.
+  final String heroPrefix;
+  final CatalogQuery Function(TitleKind kind) query;
   final TitleKind kind;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final name = 'У тренді: ${kind.plural.toLowerCase()}';
-    final found = ref.watch(trendingProvider(kind));
+    final found = ref.watch(catalogRailProvider(query(kind)));
     final titles = found.value ?? const <TmdbTitle>[];
     if (titles.isEmpty) {
       return found.isLoading && !found.hasError
-          ? RailSkeleton(title: name)
+          ? RailSkeleton(title: title)
           : const SizedBox.shrink();
     }
     final tv = ref.watch(isTvProvider);
@@ -282,16 +314,13 @@ class _TrendRail extends ConsumerWidget {
       // Пульт переходить лише на плитку, яка вже існує.
       margin: tv ? 200 : 0,
       builder: (context, _, seen) => TileRail(
-        title: name,
+        title: title,
         onMore: () => Navigator.of(context).push<void>(
           fadeRoute(
             context,
             CatalogPage(
-              title: 'У тренді',
-              queries: {
-                for (final k in TitleKind.values)
-                  k: CatalogQuery(kind: k, trending: true),
-              },
+              title: pageTitle,
+              queries: {for (final k in TitleKind.values) k: query(k)},
               kind: kind,
             ),
           ),
@@ -304,12 +333,36 @@ class _TrendRail extends ConsumerWidget {
             ? CatalogTile(
                 key: ValueKey(titles[index].id),
                 title: titles[index],
-                heroPrefix: 'trending',
+                heroPrefix: heroPrefix,
               )
             : const SizedBox.shrink(),
       ),
     );
   }
+}
+
+/// Черга TMDB спершу виконує найновіші запити, тож ці ряди затримали б банер
+/// і тренди. Тому кожен вантажиться, лише коли до нього вже недалеко.
+class _GenreRail extends ConsumerWidget {
+  const _GenreRail({required this.genre, required this.kind});
+
+  final HomeGenre genre;
+  final TitleKind kind;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SeenBuilder(
+    // Пульт перестрибнув би ряд, який ще не завантажився.
+    margin: ref.watch(isTvProvider) ? 1200 : 600,
+    builder: (_, _, near) => near
+        ? _CatalogRail(
+            title: genre.title,
+            pageTitle: genre.title,
+            heroPrefix: genre.name,
+            query: genre.query,
+            kind: kind,
+          )
+        : RailSkeleton(title: genre.title, animated: false),
+  );
 }
 
 class _ContinueRail extends ConsumerWidget {

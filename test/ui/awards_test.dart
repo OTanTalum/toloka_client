@@ -58,10 +58,12 @@ void main() {
     await open(tester);
     expect(find.text('Оскар'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
-    await tester.pumpAndSettle();
+    await wait(tester);
     expect(find.text('Оскар'), findsNothing);
     expect(find.text('Золотий глобус'), findsOneWidget);
     expect(find.text('Еммі'), findsOneWidget);
+    // Ряди жанрів, що наблизилися до екрана, дочекалися своїх запитів.
+    await wait(tester);
   });
 
   testWidgets('після збою можна спробувати ще', (tester) async {

@@ -17,8 +17,10 @@ import 'package:toloka_client/ui/common/poster_image.dart';
 import 'package:toloka_client/ui/common/theme.dart';
 import 'package:toloka_client/ui/common/tiles.dart';
 import 'package:toloka_client/ui/common/tv_layout.dart';
+import 'package:toloka_client/ui/home/home_state.dart';
 import 'package:toloka_client/ui/home/start_page.dart';
 import 'package:toloka_client/ui/player/player_page.dart';
+import 'package:toloka_client/ui/search/catalog_page.dart';
 import 'package:toloka_client/ui/title/missing_notice.dart';
 import 'package:toloka_client/ui/title/person_page.dart';
 import 'package:toloka_client/ui/title/title_page.dart';
@@ -139,9 +141,81 @@ void main() {
     );
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Серіали'));
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('У тренді: фільми'), findsNothing);
     expect(find.text('У тренді: серіали'), findsOneWidget);
+  });
+
+  testWidgets('популярне за рік у жанрах вантажиться під час гортання', (
+    tester,
+  ) async {
+    final seen = <Uri>[];
+    await pumpApp(
+      tester,
+      size: const Size(400, 900),
+      tmdb: fakeTmdb(seen: seen, trending: true, genres: true),
+    );
+    Future<void> settle() async {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
+
+    List<String?> asked(String type) => [
+      for (final uri in seen)
+        if (uri.path == '/3/discover/$type')
+          uri.queryParameters['with_genres'] ??
+              uri.queryParameters['with_keywords'],
+    ];
+    Future<void> showAll() async {
+      for (final genre in HomeGenre.values) {
+        await tester.ensureVisible(
+          find.text(genre.title, skipOffstage: false),
+        );
+        await settle();
+      }
+    }
+
+    await settle();
+    expect(asked('movie'), isNot(contains('878')));
+    await showAll();
+    expect(asked('movie'), unorderedEquals(['53', '35', '18', '27', '878']));
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Популярна фантастика'),
+          matching: find.byType(TileRail),
+        ),
+        matching: find.byType(CatalogTile),
+      ),
+      findsWidgets,
+    );
+
+    // Повний список має ті самі умови й порядок.
+    await tester.tap(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Популярна фантастика'),
+          matching: find.byType(TileRail),
+        ),
+        matching: find.widgetWithText(TextButton, 'Більше'),
+      ),
+    );
+    await settle();
+    expect(
+      tester.widget<CatalogGrid>(find.byType(CatalogGrid)).query,
+      HomeGenre.fantastic.query(TitleKind.film),
+    );
+    await settle();
+  });
+
+  test('трилери й жахи серед серіалів знаходить ключове слово', () {
+    for (final genre in [HomeGenre.thriller, HomeGenre.horror]) {
+      final query = genre.query(TitleKind.series);
+      expect(query.genres, isEmpty);
+      expect(query.keywords, hasLength(1));
+    }
+    expect(HomeGenre.comedy.query(TitleKind.series).genres, {35});
   });
 
   testWidgets('тренди видно, навіть коли трекери не відповіли', (tester) async {
@@ -570,13 +644,15 @@ void main() {
         tester,
         size: size,
         tv: true,
-        tmdb: fakeTmdb(trending: true),
+        tmdb: fakeTmdb(trending: true, genres: true),
       );
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       final rails = <String>[];
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 10; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
+        // Перший стовпець: серед демонстраційних серіалів лише один.
+        if (i == 0) await press(tester, LogicalKeyboardKey.arrowLeft);
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
         final focused = FocusManager.instance.primaryFocus!.context!;
@@ -586,6 +662,9 @@ void main() {
         'У тренді: фільми',
         'У тренді: серіали',
         'Останні релізи: фільми',
+        'Останні релізи: серіали',
+        for (final genre in HomeGenre.values) genre.title,
+        'Кінонагороди',
       ]);
     });
 

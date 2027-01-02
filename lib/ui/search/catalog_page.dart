@@ -36,7 +36,7 @@ class CatalogPage extends ConsumerStatefulWidget {
 
 class _CatalogPageState extends ConsumerState<CatalogPage> {
   late TitleKind _kind = widget.kind;
-  SortOrder _sort = SortOrder.newest;
+  late SortOrder _sort = widget.queries[widget.kind]!.sort;
 
   @override
   Widget build(BuildContext context) {
