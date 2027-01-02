@@ -284,15 +284,19 @@ final recommendationsProvider = FutureProvider.autoDispose
           const [];
     }, retry: _retryCatalog);
 
-/// Тренди тижня для головної. Без ключа TMDB порожньо.
-final trendingProvider = FutureProvider.autoDispose
-    .family<List<TmdbTitle>, TitleKind>((ref, kind) async {
+/// Початок добірки TMDB для ряду головної. Без ключа TMDB порожньо.
+final catalogRailProvider = FutureProvider.autoDispose
+    .family<List<TmdbTitle>, CatalogQuery>((ref, query) async {
       final cancel = CancelSignal();
       ref.onDispose(cancel.cancel);
       final page = await ref
           .watch(tmdbProvider)
-          ?.trending(kind, cancel: cancel);
-      return page?.titles ?? const [];
+          ?.discover(query, cancel: cancel);
+      return [
+        // Без постера плитка нічого не каже про незнайомий фільм.
+        for (final title in page?.titles ?? const <TmdbTitle>[])
+          if (title.artwork.poster != null) title,
+      ];
     }, retry: _retryCatalog);
 
 /// Учасників конкурсів немає в API TMDB, тож вони мають окремий список.

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../search/models.dart';
 import '../../search/title_group.dart';
+import '../../sources/catalog.dart';
 import '../../sources/release_source.dart';
 import '../../sources/tmdb.dart';
 import '../providers.dart';
@@ -61,7 +62,7 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
 
   Future<void> refresh() async {
     if (!ref.mounted) return;
-    ref.invalidate(trendingProvider);
+    ref.invalidate(catalogRailProvider);
     final before = state.value?.latest ?? const <TitleGroup>[];
     state = AsyncData(HomeState(latest: before, loading: true));
     final next = await _load(before);
@@ -177,6 +178,36 @@ class HomeNotifier extends AsyncNotifier<HomeState> {
     final second = b.year;
     return first != null && second != null && (first - second).abs() <= 1;
   }
+}
+
+/// Ряди «Популярні …» з новинками одного жанру. Трилерів і жахів серед жанрів
+/// серіалів TMDB не має, тож там діє ключове слово.
+enum HomeGenre {
+  thriller('Популярні трилери', film: 53, seriesKeyword: 316362),
+  comedy('Популярні комедії', film: 35, series: 35),
+  drama('Популярні драми', film: 18, series: 18),
+  horror('Популярні жахи', film: 27, seriesKeyword: 315058),
+  fantastic('Популярна фантастика', film: 878, series: 10765);
+
+  const HomeGenre(
+    this.title, {
+    required this.film,
+    this.series,
+    this.seriesKeyword,
+  });
+
+  final String title;
+  final int film;
+  final int? series;
+  final int? seriesKeyword;
+
+  CatalogQuery query(TitleKind kind) => CatalogQuery(
+    kind: kind,
+    genres: {?(kind == TitleKind.film ? film : series)},
+    keywords: {if (kind == TitleKind.series) ?seriesKeyword},
+    recent: true,
+    sort: SortOrder.popular,
+  );
 }
 
 /// Що показує головна: null — і фільми, і серіали.

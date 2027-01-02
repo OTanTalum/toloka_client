@@ -133,7 +133,12 @@ void main() {
     expect(years(), [2024, 2021]);
     await toggleGenre(tester, 'Пригоди');
     expect(years(), [2024]);
-    expect(seen.where((uri) => uri.path.contains('/discover/')), isEmpty);
+    expect(
+      seen.where(
+        (uri) => uri.path.contains('/discover/') && !isGenreRail(uri),
+      ),
+      isEmpty,
+    );
   });
 
   testWidgets('за IMDb порядок змінюється, коли відомі всі оцінки', (
